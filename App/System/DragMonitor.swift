@@ -1,0 +1,715 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import GridCore
+import os
+import OSLog
+
+/// Configuration snapshot provided to `DragMonitor` by `AppModel`.
+struct DragMonitorConfiguration: Sendable {
+    let isEnabled: Bool
+    let settings: AppSettings
+    let layoutForDisplay: @MainActor (String) -> GridLayout
+    let onLiveLayoutUpdated: @MainActor (GridLayout, DisplayInfo, Bool) -> Void
+}
+
+private struct RawDragEvent: Sendable {
+    let type: CGEventType
+    let location: CGPoint
+    let flags: CGEventFlags
+}
+
+/// Bridges the C-function `CGEventTap` callback safely to an ordered `AsyncStream` without blocking input.
+private final class EventTapBridge: @unchecked Sendable {
+    private let machPortLock = OSAllocatedUnfairLock()
+    private var _machPort: CFMachPort?
+    let continuation: AsyncStream<RawDragEvent>.Continuation
+
+    init(continuation: AsyncStream<RawDragEvent>.Continuation) {
+        self.continuation = continuation
+    }
+
+    var machPort: CFMachPort? {
+        get {
+            machPortLock.lock()
+            defer { machPortLock.unlock() }
+            return _machPort
+        }
+        set {
+            machPortLock.lock()
+            defer { machPortLock.unlock() }
+            _machPort = newValue
+        }
+    }
+}
+
+private func dragMonitorEventTapCallback(
+    proxy: CGEventTapProxy,
+    type: CGEventType,
+    event: CGEvent,
+    userInfo: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+    guard let userInfo else { return Unmanaged.passUnretained(event) }
+    let bridge = Unmanaged<EventTapBridge>.fromOpaque(userInfo).takeUnretainedValue()
+
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        if let port = bridge.machPort {
+            CGEvent.tapEnable(tap: port, enable: true)
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
+    bridge.continuation.yield(
+        RawDragEvent(type: type, location: event.location, flags: event.flags)
+    )
+    return Unmanaged.passUnretained(event)
+}
+
+/// Monitors global mouse drags and modifier keys to:
+/// 1. Detect real window moves, show the snap overlay, and snap windows on drop.
+/// 2. Detect edge resizes on snapped windows and realign neighboring snapped windows in real time.
+@MainActor
+final class DragMonitor {
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.tessergrid.app",
+        category: "DragMonitor"
+    )
+
+    private struct LinkedResizeSession {
+        let display: DisplayInfo
+        let baseLayout: GridLayout
+        var latestLayout: GridLayout
+        let windowTarget: SnapTarget
+        let neighbors: [SnappedWindowEntry]
+        var suspendedEnhancedUIPIDs: Set<pid_t> = []
+        var movedColumnDivider: Int?
+        var movedRowDivider: Int?
+        var movedSplitIDs: Set<UUID> = []
+    }
+
+    private struct DragSession {
+        var window: ManagedWindow?
+        var initialFrame: CGRect?
+        let mouseDownLocation: CGPoint
+        var isConfirmedWindowDrag: Bool = false
+        var linkedResize: LinkedResizeSession?
+        var isCancelled: Bool = false
+        var sweepAnchorTarget: SnapTarget?
+        var activeDisplay: DisplayInfo?
+        var activeTarget: SnapTarget?
+        var isOverlayShowing: Bool = false
+    }
+
+    private let displayManager: DisplayManager
+    private let windowManager: WindowManager
+    private let overlayController: OverlayWindowController
+    private let configurationProvider: @MainActor () -> DragMonitorConfiguration
+
+    private nonisolated(unsafe) var retainedBridge: Unmanaged<EventTapBridge>?
+    private nonisolated(unsafe) var eventTapPort: CFMachPort?
+    private nonisolated(unsafe) var runLoopSource: CFRunLoopSource?
+    private nonisolated(unsafe) var fallbackGlobalMonitor: Any?
+    private nonisolated(unsafe) var eventConsumerTask: Task<Void, Never>?
+    private nonisolated(unsafe) var eventContinuation: AsyncStream<RawDragEvent>.Continuation?
+    private nonisolated(unsafe) var pendingSettleTask: Task<Void, Never>?
+
+    private var session: DragSession?
+    private var lastFrameCheckTime: TimeInterval = 0
+    private var lastLinkedResizeUpdateTime: TimeInterval = 0
+
+    private(set) var isRunning: Bool = false
+    private(set) var monitorMode: String = "Stopped"
+
+    init(
+        displayManager: DisplayManager,
+        windowManager: WindowManager,
+        overlayController: OverlayWindowController,
+        configurationProvider: @escaping @MainActor () -> DragMonitorConfiguration
+    ) {
+        self.displayManager = displayManager
+        self.windowManager = windowManager
+        self.overlayController = overlayController
+        self.configurationProvider = configurationProvider
+    }
+
+    deinit {
+        pendingSettleTask?.cancel()
+        eventContinuation?.finish()
+        eventConsumerTask?.cancel()
+        if let fallbackGlobalMonitor {
+            NSEvent.removeMonitor(fallbackGlobalMonitor)
+        }
+        if let source = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        if let port = eventTapPort {
+            CGEvent.tapEnable(tap: port, enable: false)
+            CFMachPortInvalidate(port)
+        }
+        retainedBridge?.release()
+    }
+
+    /// Cancels any queued post-drop settle verification (e.g., when the user immediately triggers Undo).
+    func cancelPendingSettle() {
+        pendingSettleTask?.cancel()
+        pendingSettleTask = nil
+    }
+
+    /// Starts global drag monitoring using an Accessibility-backed `CGEventTap` (`.defaultTap`),
+    /// falling back to `NSEvent.addGlobalMonitorForEvents` if needed.
+    @discardableResult
+    func start() -> Bool {
+        guard !isRunning else { return true }
+        guard AccessibilityPermissions.isTrusted else {
+            Self.logger.notice("DragMonitor not started: Accessibility permission not granted.")
+            return false
+        }
+
+        let (stream, continuation) = AsyncStream.makeStream(
+            of: RawDragEvent.self,
+            bufferingPolicy: .bufferingNewest(64)
+        )
+        self.eventContinuation = continuation
+        self.eventConsumerTask = Task { @MainActor [weak self] in
+            for await event in stream {
+                guard let self, !Task.isCancelled else { break }
+                self.handleEvent(type: event.type, location: event.location, flags: event.flags)
+            }
+        }
+
+        if startCGEventTap(continuation: continuation) {
+            isRunning = true
+            monitorMode = "CGEventTap"
+            Self.logger.info("DragMonitor started using CGEventTap (.defaultTap).")
+            return true
+        }
+
+        if startGlobalNSEventFallback(continuation: continuation) {
+            isRunning = true
+            monitorMode = "NSEvent"
+            Self.logger.info("DragMonitor started using NSEvent global monitor fallback.")
+            return true
+        }
+
+        stop()
+        Self.logger.error("DragMonitor failed to start.")
+        return false
+    }
+
+    func stop() {
+        cancelSession()
+        cancelPendingSettle()
+        eventContinuation?.finish()
+        eventContinuation = nil
+        eventConsumerTask?.cancel()
+        eventConsumerTask = nil
+
+        if let fallbackGlobalMonitor {
+            NSEvent.removeMonitor(fallbackGlobalMonitor)
+            self.fallbackGlobalMonitor = nil
+        }
+
+        if let source = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            runLoopSource = nil
+        }
+        if let port = eventTapPort {
+            CGEvent.tapEnable(tap: port, enable: false)
+            CFMachPortInvalidate(port)
+            eventTapPort = nil
+        }
+        if let retained = retainedBridge {
+            retained.release()
+            retainedBridge = nil
+        }
+        isRunning = false
+        monitorMode = "Stopped"
+    }
+
+    // MARK: - Tap Setup
+
+    private func startCGEventTap(continuation: AsyncStream<RawDragEvent>.Continuation) -> Bool {
+        let eventMask: CGEventMask =
+            (1 << CGEventType.leftMouseDown.rawValue)
+            | (1 << CGEventType.leftMouseDragged.rawValue)
+            | (1 << CGEventType.leftMouseUp.rawValue)
+            | (1 << CGEventType.rightMouseDown.rawValue)
+            | (1 << CGEventType.flagsChanged.rawValue)
+
+        let bridge = EventTapBridge(continuation: continuation)
+        let retained = Unmanaged.passRetained(bridge)
+        let userInfo = retained.toOpaque()
+
+        // Use `.defaultTap` (Accessibility permission) rather than `.listenOnly` (which requires
+        // a separate Input Monitoring permission on macOS 15+). We pass every event through unchanged.
+        guard let port = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: eventMask,
+            callback: dragMonitorEventTapCallback,
+            userInfo: userInfo
+        ) else {
+            retained.release()
+            return false
+        }
+
+        bridge.machPort = port
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: port, enable: true)
+
+        self.retainedBridge = retained
+        self.eventTapPort = port
+        self.runLoopSource = source
+        return true
+    }
+
+    private func startGlobalNSEventFallback(continuation: AsyncStream<RawDragEvent>.Continuation) -> Bool {
+        let mask: NSEvent.EventTypeMask = [
+            .leftMouseDown,
+            .leftMouseDragged,
+            .leftMouseUp,
+            .rightMouseDown,
+            .flagsChanged
+        ]
+        fallbackGlobalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { event in
+            guard let cgEvent = event.cgEvent else { return }
+            continuation.yield(
+                RawDragEvent(type: cgEvent.type, location: cgEvent.location, flags: cgEvent.flags)
+            )
+        }
+        return fallbackGlobalMonitor != nil
+    }
+
+    // MARK: - Event Handling
+
+    func handleEvent(type: CGEventType, location: CGPoint, flags: CGEventFlags) {
+        let config = configurationProvider()
+        guard AccessibilityPermissions.isTrusted else {
+            if session != nil {
+                cancelSession()
+            }
+            return
+        }
+
+        guard config.isEnabled || config.settings.enableLinkedWindowResizing else {
+            if session != nil {
+                cancelSession()
+            }
+            return
+        }
+
+        switch type {
+        case .leftMouseDown:
+            handleLeftMouseDown(at: location, config: config)
+        case .leftMouseDragged:
+            handleLeftMouseDragged(at: location, flags: flags, config: config)
+        case .flagsChanged:
+            handleFlagsChanged(at: location, flags: flags, config: config)
+        case .rightMouseDown:
+            if session != nil {
+                cancelSession()
+            }
+        case .leftMouseUp:
+            handleLeftMouseUp(at: location, flags: flags, config: config)
+        default:
+            break
+        }
+    }
+
+    private func handleLeftMouseDown(at location: CGPoint, config: DragMonitorConfiguration) {
+        cancelSession()
+        cancelPendingSettle()
+
+        let excluded = Set(config.settings.excludedBundleIdentifiers)
+        var candidate = windowManager.window(atAXPoint: location, excludingBundleIDs: excluded)
+        if candidate == nil,
+           let front = windowManager.frontmostWindow(excludingBundleIDs: excluded),
+           let frontFrame = windowManager.frame(of: front),
+           frontFrame.insetBy(dx: -8, dy: -8).contains(location) {
+            candidate = front
+        }
+
+        let initialFrame = candidate.flatMap { windowManager.frame(of: $0) }
+        session = DragSession(
+            window: candidate,
+            initialFrame: initialFrame,
+            mouseDownLocation: location
+        )
+        lastFrameCheckTime = ProcessInfo.processInfo.systemUptime
+        lastLinkedResizeUpdateTime = 0
+    }
+
+    private func handleLeftMouseDragged(
+        at location: CGPoint,
+        flags: CGEventFlags,
+        config: DragMonitorConfiguration
+    ) {
+        guard let currentSession = session, !currentSession.isCancelled else { return }
+
+        // Branch 1: Active linked window resize
+        if currentSession.linkedResize != nil {
+            updateLinkedResize(config: config, force: false)
+            return
+        }
+
+        // Branch 2: Classify drag into either a window move OR a window edge resize
+        if !currentSession.isConfirmedWindowDrag {
+            let dragDistance = hypot(
+                location.x - currentSession.mouseDownLocation.x,
+                location.y - currentSession.mouseDownLocation.y
+            )
+            guard dragDistance >= 4.0 else { return }
+
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - lastFrameCheckTime >= 0.025 else { return }
+            lastFrameCheckTime = now
+
+            guard classifyDragGesture(at: location, config: config) else { return }
+
+            // Re-read after classification
+            if session?.linkedResize != nil {
+                updateLinkedResize(config: config, force: true)
+                return
+            }
+        }
+
+        guard config.isEnabled, session?.isConfirmedWindowDrag == true else { return }
+        updateOverlay(at: location, flags: flags, config: config)
+    }
+
+    private func handleFlagsChanged(
+        at location: CGPoint,
+        flags: CGEventFlags,
+        config: DragMonitorConfiguration
+    ) {
+        guard config.isEnabled, let currentSession = session, !currentSession.isCancelled else { return }
+        guard currentSession.linkedResize == nil else { return }
+        if !currentSession.isConfirmedWindowDrag {
+            guard classifyDragGesture(at: location, config: config) else { return }
+            guard session?.isConfirmedWindowDrag == true else { return }
+        }
+        updateOverlay(at: location, flags: flags, config: config)
+    }
+
+    /// Inspects how the window under drag changed relative to `initialFrame` and enters either
+    /// move-to-snap mode or linked-resize mode.
+    private func classifyDragGesture(at location: CGPoint, config: DragMonitorConfiguration) -> Bool {
+        guard var currentSession = session else { return false }
+
+        if currentSession.window == nil {
+            let excluded = Set(config.settings.excludedBundleIdentifiers)
+            if let resolved = windowManager.window(atAXPoint: location, excludingBundleIDs: excluded)
+                ?? windowManager.frontmostWindow(excludingBundleIDs: excluded),
+               let frame = windowManager.frame(of: resolved) {
+                currentSession.window = resolved
+                currentSession.initialFrame = frame
+                session = currentSession
+                return false
+            }
+        }
+
+        guard let window = currentSession.window,
+              let initialFrame = currentSession.initialFrame,
+              let liveFrame = windowManager.frame(of: window) else {
+            return false
+        }
+
+        let originMoved = abs(liveFrame.origin.x - initialFrame.origin.x) > 1.5
+            || abs(liveFrame.origin.y - initialFrame.origin.y) > 1.5
+        let sizeChanged = abs(liveFrame.size.width - initialFrame.size.width) > 1.5
+            || abs(liveFrame.size.height - initialFrame.size.height) > 1.5
+
+        if sizeChanged {
+            guard config.settings.enableLinkedWindowResizing else { return false }
+            guard let display = displayManager.display(forAXWindowFrame: initialFrame) else { return false }
+            let layout = config.layoutForDisplay(display.id)
+            guard let target = windowManager.resolvedSnappedTarget(
+                for: window,
+                initialFrame: initialFrame,
+                on: display,
+                layout: layout
+            ) else {
+                return false
+            }
+
+            let excluded = Set(config.settings.excludedBundleIdentifiers)
+            let neighbors = windowManager.alignedSnappedWindows(
+                on: display,
+                layout: layout,
+                excluding: window.key,
+                excludingBundleIDs: excluded
+            )
+            let neighborPIDs = Set(neighbors.map(\.window.pid))
+            let suspendedPIDs = windowManager.suspendEnhancedUI(forPIDs: neighborPIDs)
+
+            currentSession.linkedResize = LinkedResizeSession(
+                display: display,
+                baseLayout: layout,
+                latestLayout: layout,
+                windowTarget: target,
+                neighbors: neighbors,
+                suspendedEnhancedUIPIDs: suspendedPIDs
+            )
+            session = currentSession
+            Self.logger.debug(
+                "Started linked resize for \(window.appName ?? "window", privacy: .private) with \(neighbors.count) neighbor(s)."
+            )
+            return true
+        }
+
+        guard originMoved else { return false }
+        currentSession.isConfirmedWindowDrag = true
+        session = currentSession
+        Self.logger.debug("Confirmed window drag for \(window.appName ?? "window", privacy: .private).")
+        return true
+    }
+
+    private func updateLinkedResize(config: DragMonitorConfiguration, force: Bool) {
+        guard var currentSession = session,
+              var linked = currentSession.linkedResize,
+              let window = currentSession.window,
+              let initialFrame = currentSession.initialFrame else {
+            return
+        }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        if !force && (now - lastLinkedResizeUpdateTime) < 0.020 {
+            return
+        }
+        lastLinkedResizeUpdateTime = now
+
+        guard let liveFrame = windowManager.frame(of: window) else { return }
+        guard let result = LinkedResizeCalculator.applyTargetResize(
+            initialFrame: initialFrame,
+            liveFrame: liveFrame,
+            target: linked.windowTarget,
+            in: linked.baseLayout,
+            containerRect: linked.display.visibleFrameAX
+        ) else {
+            return
+        }
+
+        guard result.updatedLayout != linked.latestLayout || force else { return }
+
+        linked.latestLayout = result.updatedLayout
+        linked.movedColumnDivider = result.movedColumnDivider ?? linked.movedColumnDivider
+        linked.movedRowDivider = result.movedRowDivider ?? linked.movedRowDivider
+        linked.movedSplitIDs.formUnion(result.movedSplitIDs)
+        currentSession.linkedResize = linked
+        session = currentSession
+
+        let aggregateResult = LinkedResizeResult(
+            updatedLayout: result.updatedLayout,
+            movedColumnDivider: linked.movedColumnDivider,
+            movedRowDivider: linked.movedRowDivider,
+            movedSplitIDs: linked.movedSplitIDs
+        )
+
+        // Realign neighboring snapped windows that border the moving divider(s).
+        // Never call setFrame on the window currently being dragged by the user!
+        for neighbor in linked.neighbors {
+            if LinkedResizeCalculator.targetAffectedByResize(
+                neighbor.target,
+                result: aggregateResult,
+                in: linked.baseLayout
+            ) {
+                let targetFrame = FrameCalculator.rect(
+                    for: neighbor.target,
+                    in: result.updatedLayout,
+                    containerRect: linked.display.visibleFrameAX
+                )
+                _ = windowManager.setFrame(
+                    targetFrame,
+                    for: neighbor.window,
+                    recordUndo: false,
+                    constrainingTo: linked.display.visibleFrameAX,
+                    manageEnhancedUI: false
+                )
+            }
+        }
+
+        config.onLiveLayoutUpdated(result.updatedLayout, linked.display, false)
+    }
+
+    private func handleLeftMouseUp(
+        at location: CGPoint,
+        flags: CGEventFlags,
+        config: DragMonitorConfiguration
+    ) {
+        guard let finishedSession = session else { return }
+
+        // Finalize linked window resize if active
+        if finishedSession.linkedResize != nil {
+            updateLinkedResize(config: config, force: true)
+            if let finalLinked = session?.linkedResize {
+                windowManager.restoreEnhancedUI(forPIDs: finalLinked.suspendedEnhancedUIPIDs)
+                if finalLinked.latestLayout != finalLinked.baseLayout {
+                    config.onLiveLayoutUpdated(finalLinked.latestLayout, finalLinked.display, true)
+                }
+            }
+            session = nil
+            return
+        }
+
+        session = nil
+        overlayController.hide()
+
+        guard config.isEnabled,
+              !finishedSession.isCancelled,
+              finishedSession.isConfirmedWindowDrag,
+              finishedSession.isOverlayShowing,
+              isTriggerActive(config.settings.dragTrigger, in: flags),
+              let window = finishedSession.window,
+              let display = finishedSession.activeDisplay,
+              let target = finishedSession.activeTarget else {
+            return
+        }
+
+        let layout = config.layoutForDisplay(display.id)
+        let targetFrame = FrameCalculator.rect(
+            for: target,
+            in: layout,
+            containerRect: display.visibleFrameAX
+        )
+
+        // Snap immediately, then verify after WindowServer completes its drag-end frame commit.
+        _ = windowManager.snap(
+            window,
+            to: target,
+            in: layout,
+            on: display,
+            overrideUndoFrame: finishedSession.initialFrame
+        )
+
+        cancelPendingSettle()
+        pendingSettleTask = Task { @MainActor [weak self, weak windowManager] in
+            try? await Task.sleep(for: .milliseconds(45))
+            guard !Task.isCancelled,
+                  let windowManager,
+                  let settledFrame = windowManager.frame(of: window) else {
+                return
+            }
+            let drifted = abs(settledFrame.origin.x - targetFrame.origin.x) > 2.0
+                || abs(settledFrame.origin.y - targetFrame.origin.y) > 2.0
+                || abs(settledFrame.size.width - targetFrame.size.width) > 2.0
+                || abs(settledFrame.size.height - targetFrame.size.height) > 2.0
+            if drifted {
+                _ = windowManager.setFrame(
+                    targetFrame,
+                    for: window,
+                    recordUndo: false,
+                    constrainingTo: display.visibleFrameAX
+                )
+            }
+            self?.pendingSettleTask = nil
+        }
+    }
+
+    private func updateOverlay(
+        at location: CGPoint,
+        flags: CGEventFlags,
+        config: DragMonitorConfiguration
+    ) {
+        guard var currentSession = session else { return }
+
+        guard isTriggerActive(config.settings.dragTrigger, in: flags) else {
+            if currentSession.isOverlayShowing {
+                overlayController.hide()
+                currentSession.isOverlayShowing = false
+                currentSession.activeTarget = nil
+                currentSession.sweepAnchorTarget = nil
+                session = currentSession
+            }
+            return
+        }
+
+        guard let display = displayManager.display(containingAXPoint: location) ?? displayManager.primaryDisplay else {
+            return
+        }
+
+        let layout = config.layoutForDisplay(display.id)
+        if currentSession.activeDisplay?.id != display.id {
+            currentSession.sweepAnchorTarget = nil
+        }
+
+        let (sweepFlag, sweepSymbol) = secondarySweepModifier(for: config.settings.dragTrigger)
+        let isSweeping = flags.contains(sweepFlag)
+
+        let resolvedTarget: SnapTarget?
+        if isSweeping {
+            let singleTile = ZoneHitTester.hitTestTarget(
+                point: location,
+                in: layout,
+                containerRect: display.visibleFrameAX,
+                dividerSpanThreshold: 0,
+                clampToBounds: true
+            )
+            if currentSession.sweepAnchorTarget == nil {
+                currentSession.sweepAnchorTarget = currentSession.activeTarget ?? singleTile
+            }
+            if let anchor = currentSession.sweepAnchorTarget, let current = singleTile {
+                resolvedTarget = FrameCalculator.unionTarget(
+                    from: anchor,
+                    to: current,
+                    in: layout,
+                    containerRect: display.visibleFrameAX
+                )
+            } else {
+                resolvedTarget = singleTile
+            }
+        } else {
+            currentSession.sweepAnchorTarget = nil
+            let threshold = config.settings.enableDividerAutoSpan
+                ? CGFloat(config.settings.dividerSpanThreshold)
+                : 0
+            resolvedTarget = ZoneHitTester.hitTestTarget(
+                point: location,
+                in: layout,
+                containerRect: display.visibleFrameAX,
+                dividerSpanThreshold: threshold,
+                clampToBounds: true
+            )
+        }
+
+        currentSession.activeDisplay = display
+        currentSession.activeTarget = resolvedTarget
+        currentSession.isOverlayShowing = true
+        session = currentSession
+
+        overlayController.show(
+            on: display,
+            layout: layout,
+            highlightedTarget: resolvedTarget,
+            isSweepSpanning: isSweeping,
+            triggerModifier: config.settings.dragTrigger,
+            sweepModifierSymbol: sweepSymbol
+        )
+    }
+
+    private func cancelSession() {
+        if let suspendedPIDs = session?.linkedResize?.suspendedEnhancedUIPIDs, !suspendedPIDs.isEmpty {
+            windowManager.restoreEnhancedUI(forPIDs: suspendedPIDs)
+        }
+        session = nil
+        overlayController.hide()
+    }
+
+    private func isTriggerActive(_ trigger: DragTriggerModifier, in flags: CGEventFlags) -> Bool {
+        switch trigger {
+        case .none: true
+        case .shift: flags.contains(.maskShift)
+        case .option: flags.contains(.maskAlternate)
+        case .control: flags.contains(.maskControl)
+        case .command: flags.contains(.maskCommand)
+        }
+    }
+
+    private func secondarySweepModifier(for trigger: DragTriggerModifier) -> (CGEventFlags, String) {
+        switch trigger {
+        case .option: (.maskShift, "⇧")
+        case .shift, .control, .command, .none: (.maskAlternate, "⌥")
+        }
+    }
+}

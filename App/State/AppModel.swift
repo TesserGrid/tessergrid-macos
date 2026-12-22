@@ -1,0 +1,637 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import GridCore
+import Observation
+import OSLog
+
+@MainActor
+@Observable
+final class AppModel {
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.tessergrid.app",
+        category: "AppModel"
+    )
+
+    private let store: PresetStore
+    let displayManager: DisplayManager
+    let windowManager: WindowManager
+    private let overlayController: OverlayWindowController
+    private let editorController: GridEditorController
+    private let settingsController: SettingsWindowController
+    private let hotkeyManager: HotkeyManager
+    private var dragMonitor: DragMonitor?
+
+    private(set) var state: WorkspaceState
+    private(set) var hasAccessibilityAccess: Bool
+    private(set) var isDragMonitorActive: Bool = false
+    private(set) var isGridEditorOpen: Bool = false
+    private(set) var launchAtLoginError: String?
+    private(set) var cachedActiveDisplayID: String?
+
+    var isDragToSnapEnabled: Bool {
+        get { state.settings.enableDragToSnap }
+        set {
+            state.settings.enableDragToSnap = newValue
+            persist()
+            syncDragMonitorState()
+        }
+    }
+
+    @ObservationIgnored
+    private nonisolated(unsafe) var permissionPollTask: Task<Void, Never>?
+
+    init(
+        store: PresetStore = .default(),
+        displayManager: DisplayManager = DisplayManager(),
+        windowManager: WindowManager = WindowManager(),
+        overlayController: OverlayWindowController = OverlayWindowController(),
+        editorController: GridEditorController = GridEditorController(),
+        settingsController: SettingsWindowController = SettingsWindowController(),
+        hotkeyManager: HotkeyManager = HotkeyManager()
+    ) {
+        self.store = store
+        self.displayManager = displayManager
+        self.windowManager = windowManager
+        self.overlayController = overlayController
+        self.editorController = editorController
+        self.settingsController = settingsController
+        self.hotkeyManager = hotkeyManager
+
+        do {
+            self.state = try store.load()
+        } catch {
+            let backupURL = store.backupCorruptFile()
+            Self.logger.error(
+                "Failed to load persisted state (\(error.localizedDescription, privacy: .public)); backed up to \(backupURL?.lastPathComponent ?? "none", privacy: .public) and loaded defaults."
+            )
+            self.state = .initialDefault()
+        }
+
+        self.hasAccessibilityAccess = AccessibilityPermissions.isTrusted
+        self.cachedActiveDisplayID = displayManager.primaryDisplay?.id
+
+        // Sync Launch at Login flag with actual system state on startup
+        self.state.settings.launchAtLogin = LaunchAtLoginManager.isEnabled
+
+        self.displayManager.onDisplaysChanged = { [weak self] in
+            guard let self else { return }
+            self.refreshCachedActiveDisplay()
+            self.editorController.updateDisplays(self.displayManager.displays)
+        }
+
+        self.windowManager.onExternalAppActivated = { [weak self] in
+            self?.refreshCachedActiveDisplay()
+        }
+
+        self.dragMonitor = DragMonitor(
+            displayManager: displayManager,
+            windowManager: windowManager,
+            overlayController: overlayController
+        ) { [weak self] in
+            guard let self else {
+                return DragMonitorConfiguration(
+                    isEnabled: false,
+                    settings: AppSettings(),
+                    layoutForDisplay: { _ in .defaultTwoByFour() },
+                    onLiveLayoutUpdated: { _, _, _ in }
+                )
+            }
+            return DragMonitorConfiguration(
+                isEnabled: self.isDragToSnapEnabled && !self.isGridEditorOpen,
+                settings: self.state.settings,
+                layoutForDisplay: { [weak self] displayID in
+                    self?.state.layout(forDisplayID: displayID) ?? .defaultTwoByFour()
+                },
+                onLiveLayoutUpdated: { [weak self] updatedLayout, display, shouldPersist in
+                    guard let self else { return }
+                    self.state.upsertLayout(updatedLayout)
+                    self.state.assign(layoutID: updatedLayout.id, toDisplayID: display.id)
+                    if shouldPersist {
+                        self.persist()
+                    }
+                }
+            )
+        }
+
+        self.hotkeyManager.onAction = { [weak self] action in
+            self?.handleShortcutAction(action)
+        }
+        self.hotkeyManager.register(bindings: self.state.settings.shortcuts)
+
+        if hasAccessibilityAccess {
+            syncDragMonitorState()
+        } else {
+            startPermissionPolling()
+        }
+    }
+
+    deinit {
+        permissionPollTask?.cancel()
+    }
+
+    // MARK: - Active Context
+
+    var layouts: [GridLayout] {
+        state.layouts
+    }
+
+    var displays: [DisplayInfo] {
+        displayManager.displays
+    }
+
+    /// Display hosting the currently focused external window (cached to avoid AX IPC during SwiftUI `body`).
+    var activeDisplay: DisplayInfo? {
+        if let cachedID = cachedActiveDisplayID,
+           let match = displayManager.displays.first(where: { $0.id == cachedID }) {
+            return match
+        }
+        return displayManager.primaryDisplay
+    }
+
+    /// Queries Accessibility live for the display currently hosting the focused external window.
+    private func liveActiveDisplay() -> DisplayInfo? {
+        if let window = frontmostWindow(),
+           let frame = windowManager.frame(of: window),
+           let display = displayManager.display(forAXWindowFrame: frame) {
+            cachedActiveDisplayID = display.id
+            return display
+        }
+        let fallback = displayManager.primaryDisplay
+        cachedActiveDisplayID = fallback?.id
+        return fallback
+    }
+
+    func refreshCachedActiveDisplay() {
+        guard hasAccessibilityAccess else {
+            cachedActiveDisplayID = displayManager.primaryDisplay?.id
+            return
+        }
+        _ = liveActiveDisplay()
+    }
+
+    var activeDisplayID: String {
+        activeDisplay?.id ?? "primary"
+    }
+
+    var activeLayout: GridLayout {
+        state.layout(forDisplayID: activeDisplayID)
+    }
+
+    var excludedBundleIDs: Set<String> {
+        Set(state.settings.excludedBundleIdentifiers)
+    }
+
+    var excludedBundleIdentifierList: [String] {
+        state.settings.excludedBundleIdentifiers
+    }
+
+    var dragTrigger: DragTriggerModifier {
+        get { state.settings.dragTrigger }
+        set {
+            state.settings.dragTrigger = newValue
+            persist()
+        }
+    }
+
+    var dividerSpanThreshold: Double {
+        get { state.settings.dividerSpanThreshold }
+        set {
+            state.settings.dividerSpanThreshold = max(0, newValue)
+            persist()
+        }
+    }
+
+    var enableDividerAutoSpan: Bool {
+        get { state.settings.enableDividerAutoSpan }
+        set {
+            state.settings.enableDividerAutoSpan = newValue
+            persist()
+        }
+    }
+
+    var enableLinkedWindowResizing: Bool {
+        get { state.settings.enableLinkedWindowResizing }
+        set {
+            state.settings.enableLinkedWindowResizing = newValue
+            persist()
+            syncDragMonitorState()
+        }
+    }
+
+    var launchAtLogin: Bool {
+        get { state.settings.launchAtLogin }
+        set {
+            switch LaunchAtLoginManager.setEnabled(newValue) {
+            case .success(let actualState):
+                state.settings.launchAtLogin = actualState
+                launchAtLoginError = nil
+                persist()
+            case .failure(let error):
+                state.settings.launchAtLogin = LaunchAtLoginManager.isEnabled
+                launchAtLoginError = "Could not update Launch at Login: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    // MARK: - Window Snapping Actions
+
+    func snapFrontWindow(to span: CellSpan, showFeedback: Bool = false) {
+        snapFrontWindow(to: .regular(span), showFeedback: showFeedback)
+    }
+
+    func snapFrontWindow(to target: SnapTarget, showFeedback: Bool = false) {
+        guard ensureAccessibility() else { return }
+        dragMonitor?.cancelPendingSettle()
+        guard let window = frontmostWindow(),
+              let display = displayForWindow(window) else {
+            return
+        }
+
+        cachedActiveDisplayID = display.id
+        let layout = state.layout(forDisplayID: display.id)
+        let clamped = layout.clamped(target)
+        let success = windowManager.snap(window, to: clamped, in: layout, on: display)
+        if success && showFeedback {
+            overlayController.flashSnapFeedback(on: display, layout: layout, target: clamped)
+        }
+    }
+
+    func snapFrontWindowFullGrid(showFeedback: Bool = false) {
+        guard let display = liveActiveDisplay() else { return }
+        let layout = state.layout(forDisplayID: display.id)
+        snapFrontWindow(to: layout.fullGridTarget, showFeedback: showFeedback)
+    }
+
+    func moveFrontWindow(_ direction: GridDirection, showFeedback: Bool = false) {
+        transformFrontWindowTarget(showFeedback: showFeedback) { target, layout, bounds in
+            FrameCalculator.movedTarget(target, direction: direction, in: layout, containerRect: bounds)
+        }
+    }
+
+    func expandFrontWindow(_ direction: GridDirection, showFeedback: Bool = false) {
+        transformFrontWindowTarget(showFeedback: showFeedback) { target, layout, bounds in
+            FrameCalculator.expandedTarget(target, direction: direction, in: layout, containerRect: bounds)
+        }
+    }
+
+    func shrinkFrontWindow(_ direction: GridDirection, showFeedback: Bool = false) {
+        transformFrontWindowTarget(showFeedback: showFeedback) { target, layout, bounds in
+            FrameCalculator.shrunkTarget(target, direction: direction, in: layout, containerRect: bounds)
+        }
+    }
+
+    func undoLastSnap(showFeedback: Bool = false) {
+        guard ensureAccessibility() else { return }
+        dragMonitor?.cancelPendingSettle()
+        guard let window = frontmostWindow() else {
+            return
+        }
+        let restored = windowManager.undoLastSnap(for: window)
+        if restored && showFeedback, let display = displayForWindow(window) {
+            cachedActiveDisplayID = display.id
+            overlayController.flashToast(on: display, title: "Restored Window", subtitle: window.appName ?? "")
+        }
+    }
+
+    func cycleNextLayout(showFeedback: Bool = false) {
+        guard !state.layouts.isEmpty else { return }
+        let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay
+        let current = targetDisplay.map { state.layout(forDisplayID: $0.id) } ?? activeLayout
+        let currentIndex = state.layouts.firstIndex(where: { $0.id == current.id }) ?? 0
+        let nextLayout = state.layouts[(currentIndex + 1) % state.layouts.count]
+        selectLayout(nextLayout, for: targetDisplay)
+        if showFeedback, let targetDisplay {
+            overlayController.flashToast(
+                on: targetDisplay,
+                title: nextLayout.name,
+                subtitle: nextLayout.isMosaic
+                    ? "Dynamic Mosaic • \(nextLayout.summaryLabel)"
+                    : "\(nextLayout.rowCount) rows × \(nextLayout.columnCount) columns"
+            )
+        }
+    }
+
+    // MARK: - Shortcuts
+
+    func shortcutBinding(for action: ShortcutAction) -> ShortcutBinding? {
+        state.settings.shortcuts[action]
+    }
+
+    func setShortcut(_ binding: ShortcutBinding?, for action: ShortcutAction) {
+        if let binding {
+            // Remove duplicate binding from any other action to prevent collisions
+            for (existingAction, existingBinding) in state.settings.shortcuts
+            where existingAction != action && existingBinding == binding {
+                state.settings.shortcuts.removeValue(forKey: existingAction)
+            }
+            state.settings.shortcuts[action] = binding
+        } else {
+            state.settings.shortcuts.removeValue(forKey: action)
+        }
+        persist()
+        hotkeyManager.register(bindings: state.settings.shortcuts)
+    }
+
+    func resetShortcutsToDefaults() {
+        state.settings.shortcuts = ShortcutBinding.defaults
+        persist()
+        hotkeyManager.register(bindings: state.settings.shortcuts)
+    }
+
+    func setHotkeysPaused(_ paused: Bool) {
+        hotkeyManager.setPaused(paused)
+    }
+
+    func handleShortcutAction(_ action: ShortcutAction) {
+        switch action {
+        case .moveLeft: moveFrontWindow(.left, showFeedback: true)
+        case .moveRight: moveFrontWindow(.right, showFeedback: true)
+        case .moveUp: moveFrontWindow(.up, showFeedback: true)
+        case .moveDown: moveFrontWindow(.down, showFeedback: true)
+        case .expandLeft: expandFrontWindow(.left, showFeedback: true)
+        case .expandRight: expandFrontWindow(.right, showFeedback: true)
+        case .expandUp: expandFrontWindow(.up, showFeedback: true)
+        case .expandDown: expandFrontWindow(.down, showFeedback: true)
+        case .shrinkLeft: shrinkFrontWindow(.left, showFeedback: true)
+        case .shrinkRight: shrinkFrontWindow(.right, showFeedback: true)
+        case .shrinkUp: shrinkFrontWindow(.up, showFeedback: true)
+        case .shrinkDown: shrinkFrontWindow(.down, showFeedback: true)
+        case .snapFullGrid: snapFrontWindowFullGrid(showFeedback: true)
+        case .undoLastSnap: undoLastSnap(showFeedback: true)
+        case .toggleGridEditor:
+            if isGridEditorOpen {
+                editorController.close()
+            } else {
+                openGridEditor()
+            }
+        case .cycleNextLayout: cycleNextLayout(showFeedback: true)
+        }
+    }
+
+    // MARK: - Excluded Apps
+
+    func addExcludedBundleID(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !state.settings.excludedBundleIdentifiers.contains(trimmed) else {
+            return
+        }
+        state.settings.excludedBundleIdentifiers.append(trimmed)
+        state.settings.excludedBundleIdentifiers.sort()
+        windowManager.removeTrackedWindows(forBundleID: trimmed)
+        persist()
+    }
+
+    func removeExcludedBundleID(_ bundleID: String) {
+        state.settings.excludedBundleIdentifiers.removeAll { $0 == bundleID }
+        persist()
+    }
+
+    // MARK: - Layout Selection & Quick Track Editing
+
+    func selectLayout(_ layout: GridLayout, for display: DisplayInfo? = nil) {
+        let targetDisplay = display ?? liveActiveDisplay() ?? displayManager.primaryDisplay
+        let displayID = targetDisplay?.id ?? activeDisplayID
+        let previousLayout = state.layout(forDisplayID: displayID)
+
+        state.assign(layoutID: layout.id, toDisplayID: displayID)
+        if targetDisplay?.isPrimary ?? true {
+            state.defaultLayoutID = layout.id
+        }
+        persist()
+
+        if let targetDisplay {
+            windowManager.realignSnappedWindows(
+                on: targetDisplay,
+                from: previousLayout,
+                to: layout,
+                excludingBundleIDs: excludedBundleIDs
+            )
+        }
+    }
+
+    func addTrack(axis: TrackAxis) {
+        mutateActiveLayout { layout in
+            _ = layout.addTrack(axis: axis)
+        }
+    }
+
+    func removeTrack(axis: TrackAxis) {
+        mutateActiveLayout { layout in
+            _ = layout.removeTrack(axis: axis)
+        }
+    }
+
+    func equalizeActiveLayout() {
+        mutateActiveLayout { layout in
+            layout.equalize()
+        }
+    }
+
+    func setWindowGap(_ gap: Double, for display: DisplayInfo? = nil) {
+        let clamped = min(max(gap, 0), 48)
+        mutateLayout(for: display) { layout in
+            layout.cellGap = clamped
+        }
+    }
+
+    func setOuterMargin(_ margin: Double, for display: DisplayInfo? = nil) {
+        let clamped = min(max(margin, 0), 48)
+        mutateLayout(for: display) { layout in
+            layout.outerMargin = clamped
+        }
+    }
+
+    // MARK: - Windows (Editor & Settings)
+
+    func openSettings() {
+        settingsController.show(model: self)
+    }
+
+    func openGridEditor(for display: DisplayInfo? = nil) {
+        displayManager.refresh()
+        guard let targetDisplay = display ?? liveActiveDisplay() ?? displayManager.primaryDisplay else {
+            return
+        }
+
+        isGridEditorOpen = true
+        overlayController.hide()
+
+        editorController.open(
+            displays: displayManager.displays,
+            targetDisplay: targetDisplay,
+            allLayouts: state.layouts,
+            layoutForDisplay: { [weak self] chosenDisplay in
+                self?.state.layout(forDisplayID: chosenDisplay.id) ?? .defaultTwoByFour()
+            },
+            onSaveAndApply: { [weak self] savedLayout, savedDisplay in
+                guard let self else { return }
+                let previousLayout = self.state.layout(forDisplayID: savedDisplay.id)
+                self.state.upsertLayout(savedLayout)
+                self.state.assign(layoutID: savedLayout.id, toDisplayID: savedDisplay.id)
+                if savedDisplay.isPrimary {
+                    self.state.defaultLayoutID = savedLayout.id
+                }
+                self.persist()
+                self.windowManager.realignSnappedWindows(
+                    on: savedDisplay,
+                    from: previousLayout,
+                    to: savedLayout,
+                    excludingBundleIDs: self.excludedBundleIDs
+                )
+            },
+            onCreateLayout: { [weak self] newLayout, createdDisplay in
+                guard let self else { return }
+                self.state.upsertLayout(newLayout)
+                self.state.assign(layoutID: newLayout.id, toDisplayID: createdDisplay.id)
+                self.persist()
+            },
+            onDeleteLayout: { [weak self] layoutID in
+                guard let self else { return false }
+                let deleted = self.state.deleteLayout(id: layoutID)
+                if deleted {
+                    self.persist()
+                }
+                return deleted
+            },
+            onClose: { [weak self] in
+                self?.isGridEditorOpen = false
+            }
+        )
+    }
+
+    // MARK: - Permissions & Monitoring
+
+    func refreshAccessibilityStatus() {
+        hasAccessibilityAccess = AccessibilityPermissions.isTrusted
+        if hasAccessibilityAccess {
+            permissionPollTask?.cancel()
+            permissionPollTask = nil
+            syncDragMonitorState()
+        } else {
+            dragMonitor?.stop()
+            isDragMonitorActive = false
+        }
+    }
+
+    func requestAccessibilityAccess() {
+        hasAccessibilityAccess = AccessibilityPermissions.requestAccessIfNeeded()
+        if hasAccessibilityAccess {
+            syncDragMonitorState()
+        } else {
+            AccessibilityPermissions.openSystemSettings()
+            permissionPollTask?.cancel()
+            permissionPollTask = nil
+            startPermissionPolling()
+        }
+    }
+
+    // MARK: - Private Helpers
+
+    private func syncDragMonitorState() {
+        guard let dragMonitor else { return }
+        let shouldMonitor = isDragToSnapEnabled || state.settings.enableLinkedWindowResizing
+        if hasAccessibilityAccess && shouldMonitor {
+            isDragMonitorActive = dragMonitor.start()
+        } else {
+            dragMonitor.stop()
+            isDragMonitorActive = false
+        }
+    }
+
+    private func frontmostWindow() -> ManagedWindow? {
+        windowManager.frontmostWindow(excludingBundleIDs: excludedBundleIDs)
+    }
+
+    private func displayForWindow(_ window: ManagedWindow) -> DisplayInfo? {
+        if let frame = windowManager.frame(of: window),
+           let display = displayManager.display(forAXWindowFrame: frame) {
+            return display
+        }
+        return displayManager.primaryDisplay
+    }
+
+    private func transformFrontWindowTarget(
+        showFeedback: Bool,
+        _ transform: (SnapTarget, GridLayout, CGRect) -> SnapTarget
+    ) {
+        guard ensureAccessibility() else { return }
+        dragMonitor?.cancelPendingSettle()
+        guard let window = frontmostWindow(),
+              let currentFrame = windowManager.frame(of: window),
+              let display = displayManager.display(forAXWindowFrame: currentFrame) ?? displayManager.primaryDisplay else {
+            return
+        }
+
+        cachedActiveDisplayID = display.id
+        let layout = state.layout(forDisplayID: display.id)
+        let currentTarget = FrameCalculator.nearestTarget(
+            for: currentFrame,
+            in: layout,
+            containerRect: display.visibleFrameAX
+        )
+        let nextTarget = transform(currentTarget, layout, display.visibleFrameAX)
+        let success = windowManager.snap(window, to: nextTarget, in: layout, on: display)
+        if success && showFeedback {
+            overlayController.flashSnapFeedback(on: display, layout: layout, target: nextTarget)
+        }
+    }
+
+    private func mutateActiveLayout(_ edit: (inout GridLayout) -> Void) {
+        mutateLayout(for: nil, edit)
+    }
+
+    private func mutateLayout(for display: DisplayInfo?, _ edit: (inout GridLayout) -> Void) {
+        let targetDisplay = display ?? liveActiveDisplay() ?? displayManager.primaryDisplay
+        let displayID = targetDisplay?.id ?? activeDisplayID
+        let previousLayout = state.layout(forDisplayID: displayID)
+        var updatedLayout = previousLayout
+        edit(&updatedLayout)
+        state.upsertLayout(updatedLayout)
+        persist()
+
+        if let targetDisplay {
+            windowManager.realignSnappedWindows(
+                on: targetDisplay,
+                from: previousLayout,
+                to: updatedLayout,
+                excludingBundleIDs: excludedBundleIDs
+            )
+        }
+    }
+
+    private func ensureAccessibility() -> Bool {
+        refreshAccessibilityStatus()
+        guard hasAccessibilityAccess else {
+            requestAccessibilityAccess()
+            return false
+        }
+        return true
+    }
+
+    private func startPermissionPolling() {
+        guard permissionPollTask == nil else { return }
+        permissionPollTask = Task { [weak self] in
+            var intervalSeconds: Double = 1.5
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(intervalSeconds))
+                guard let self else { return }
+                if AccessibilityPermissions.isTrusted {
+                    self.hasAccessibilityAccess = true
+                    self.permissionPollTask = nil
+                    self.syncDragMonitorState()
+                    return
+                }
+                intervalSeconds = min(intervalSeconds * 2.0, 10.0)
+            }
+        }
+    }
+
+    private func persist() {
+        do {
+            try store.save(state)
+        } catch {
+            Self.logger.error("Failed to persist workspace state: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}

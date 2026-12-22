@@ -1,0 +1,409 @@
+import AppKit
+import GridCore
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Bindable var model: AppModel
+    var navigation: SettingsNavigationState
+
+    @State private var manualBundleID: String = ""
+    @State private var selectedDisplayID: String = ""
+
+    var body: some View {
+        Group {
+            switch navigation.selectedTab {
+            case .general:
+                generalTab
+            case .shortcuts:
+                shortcutsTab
+            case .grid:
+                gridTab
+            case .excludedApps:
+                excludedAppsTab
+            }
+        }
+        .frame(minWidth: 580, maxWidth: .infinity, minHeight: 460, maxHeight: .infinity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: navigation.selectedTab)
+        .onAppear {
+            model.refreshCachedActiveDisplay()
+            if selectedDisplayID.isEmpty {
+                selectedDisplayID = model.activeDisplayID
+            }
+        }
+        .onChange(of: navigation.recordingAction) { _, activeAction in
+            model.setHotkeysPaused(activeAction != nil)
+        }
+        .onDisappear {
+            navigation.recordingAction = nil
+            model.setHotkeysPaused(false)
+        }
+    }
+
+    // MARK: - General Tab
+
+    private var generalTab: some View {
+        Form {
+            Section("Permissions") {
+                HStack(spacing: 12) {
+                    Image(systemName: model.hasAccessibilityAccess ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                        .font(.title2)
+                        .foregroundStyle(model.hasAccessibilityAccess ? .green : .orange)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.hasAccessibilityAccess ? "Accessibility Permission Granted" : "Accessibility Permission Needed")
+                            .fontWeight(.medium)
+                        Text(
+                            model.hasAccessibilityAccess
+                                ? "TesserGrid can monitor drags, resize linked windows, and snap windows across displays."
+                                : "Grant Accessibility access in System Settings to enable window snapping."
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+
+                    if !model.hasAccessibilityAccess {
+                        Button("Grant Access…") {
+                            model.requestAccessibilityAccess()
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
+            Section("Drag-to-Snap & Resizing") {
+                Toggle("Enable Drag-to-Snap Overlay", isOn: $model.isDragToSnapEnabled)
+
+                Picker("Activation Key", selection: $model.dragTrigger) {
+                    ForEach(DragTriggerModifier.allCases, id: \.self) { trigger in
+                        Text(trigger.displayName).tag(trigger)
+                    }
+                }
+
+                Toggle("Auto-Span Across Dividers & Corners", isOn: $model.enableDividerAutoSpan)
+
+                if model.enableDividerAutoSpan {
+                    HStack {
+                        Text("Divider Span Sensitivity")
+                            .accessibilityHidden(true)
+                        Spacer()
+                        Slider(value: $model.dividerSpanThreshold, in: 8...48, step: 2) {
+                            Text("Divider Span Sensitivity")
+                        }
+                        .labelsHidden()
+                        .accessibilityValue("\(Int(model.dividerSpanThreshold)) points")
+                        .frame(width: 180)
+                        Text("\(Int(model.dividerSpanThreshold)) pt")
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                Toggle("Linked Window Resizing", isOn: $model.enableLinkedWindowResizing)
+                    .help("Resizing an interior edge of a snapped window automatically realigns neighboring snapped windows.")
+            }
+
+            Section("Startup") {
+                Toggle("Launch TesserGrid at Login", isOn: $model.launchAtLogin)
+
+                if let error = model.launchAtLoginError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    // MARK: - Shortcuts Tab
+
+    private var shortcutsTab: some View {
+        VStack(spacing: 0) {
+            Form {
+                ForEach(ShortcutCategory.allCases) { category in
+                    Section(category.rawValue) {
+                        ForEach(category.actions) { action in
+                            HStack {
+                                Text(action.title)
+                                Spacer()
+                                ShortcutRecorderButton(
+                                    actionTitle: action.title,
+                                    binding: model.shortcutBinding(for: action),
+                                    isRecording: navigation.recordingAction == action,
+                                    onStartRecording: {
+                                        navigation.recordingAction = action
+                                    },
+                                    onStopRecording: {
+                                        if navigation.recordingAction == action {
+                                            navigation.recordingAction = nil
+                                        }
+                                    },
+                                    onSelect: { newBinding in
+                                        model.setShortcut(newBinding, for: action)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+
+            HStack {
+                Text("Click any shortcut to record • Press Esc to cancel • Delete to clear")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Reset to Defaults") {
+                    model.resetShortcutsToDefaults()
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(.bar)
+        }
+    }
+
+    // MARK: - Grid & Spacing Tab
+
+    private var gridTab: some View {
+        let displays = model.displays
+        let targetDisplay = displays.first(where: { $0.id == selectedDisplayID }) ?? model.activeDisplay
+        let layout = targetDisplay.map { model.state.layout(forDisplayID: $0.id) } ?? model.activeLayout
+
+        return Form {
+            Section("Display & Preset") {
+                if displays.count > 1 {
+                    Picker("Monitor", selection: $selectedDisplayID) {
+                        ForEach(displays) { display in
+                            Text(display.localizedName).tag(display.id)
+                        }
+                    }
+                } else if let onlyDisplay = targetDisplay {
+                    LabeledContent("Monitor", value: onlyDisplay.localizedName)
+                }
+
+                Picker("Assigned Grid", selection: Binding(
+                    get: { layout.id },
+                    set: { newID in
+                        if let found = model.layouts.first(where: { $0.id == newID }) {
+                            model.selectLayout(found, for: targetDisplay)
+                        }
+                    }
+                )) {
+                    ForEach(model.layouts) { preset in
+                        Text("\(preset.name) (\(preset.summaryLabel))")
+                            .tag(preset.id)
+                    }
+                }
+
+                GridMiniPreview(layout: layout)
+                    .frame(height: 132)
+                    .padding(.vertical, 4)
+
+                HStack {
+                    Spacer()
+                    Button {
+                        model.openGridEditor(for: targetDisplay)
+                    } label: {
+                        Label("Open Interactive Grid Editor…", systemImage: "slider.horizontal.3")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+
+            Section("Spacing") {
+                HStack {
+                    Text("Window Gap")
+                        .accessibilityHidden(true)
+                    Spacer()
+                    Slider(
+                        value: Binding(
+                            get: { layout.cellGap },
+                            set: { model.setWindowGap($0, for: targetDisplay) }
+                        ),
+                        in: 0...48,
+                        step: 2
+                    ) {
+                        Text("Window Gap")
+                    }
+                    .labelsHidden()
+                    .accessibilityValue("\(Int(layout.cellGap)) points")
+                    .frame(width: 190)
+                    Text("\(Int(layout.cellGap)) pt")
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                        .accessibilityHidden(true)
+                }
+
+                HStack {
+                    Text("Screen Margin")
+                        .accessibilityHidden(true)
+                    Spacer()
+                    Slider(
+                        value: Binding(
+                            get: { layout.outerMargin },
+                            set: { model.setOuterMargin($0, for: targetDisplay) }
+                        ),
+                        in: 0...48,
+                        step: 2
+                    ) {
+                        Text("Screen Margin")
+                    }
+                    .labelsHidden()
+                    .accessibilityValue("\(Int(layout.outerMargin)) points")
+                    .frame(width: 190)
+                    Text("\(Int(layout.outerMargin)) pt")
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    // MARK: - Excluded Apps Tab
+
+    private var excludedAppsTab: some View {
+        Form {
+            Section {
+                HStack(spacing: 10) {
+                    Menu("Add Running App…") {
+                        let runningApps = runningExternalApps()
+                        if runningApps.isEmpty {
+                            Text("No other running apps found")
+                        } else {
+                            ForEach(runningApps, id: \.bundleID) { item in
+                                Button(item.name) {
+                                    model.addExcludedBundleID(item.bundleID)
+                                }
+                            }
+                        }
+                    }
+                    .frame(width: 170)
+
+                    TextField("or enter bundle ID (e.g. com.apple.Chess)", text: $manualBundleID)
+                        .textFieldStyle(.roundedBorder)
+
+                    Button("Add") {
+                        model.addExcludedBundleID(manualBundleID)
+                        manualBundleID = ""
+                    }
+                    .disabled(manualBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            } header: {
+                Text("Ignore Applications")
+            } footer: {
+                Text("Excluded apps are skipped by drag-to-snap, linked resizing, and global keyboard shortcuts.")
+            }
+
+            Section("Excluded Bundle Identifiers") {
+                if model.excludedBundleIdentifierList.isEmpty {
+                    Text("No excluded apps.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(model.excludedBundleIdentifierList, id: \.self) { bundleID in
+                        HStack {
+                            Text(bundleID)
+                                .font(.system(.body, design: .monospaced))
+                            Spacer()
+                            Button(role: .destructive) {
+                                model.removeExcludedBundleID(bundleID)
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Remove \(bundleID)")
+                            .help("Remove \(bundleID)")
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func runningExternalApps() -> [(name: String, bundleID: String)] {
+        let ownBundle = Bundle.main.bundleIdentifier
+        let excluded = model.excludedBundleIDs
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app -> (String, String)? in
+                guard let bundleID = app.bundleIdentifier,
+                      bundleID != ownBundle,
+                      !excluded.contains(bundleID) else {
+                    return nil
+                }
+                return (app.localizedName ?? bundleID, bundleID)
+            }
+            .sorted { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
+    }
+}
+
+/// Live miniature grid diagram rendered inside the Grid & Spacing settings tab.
+private struct GridMiniPreview: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let layout: GridCore.GridLayout
+    private let theme = SystemThemeObserver.shared
+
+    private var accentColor: Color {
+        theme.accentColor
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let scaledLayout = GridCore.GridLayout(
+                id: layout.id,
+                name: layout.name,
+                columnDividers: layout.columnDividers,
+                rowDividers: layout.rowDividers,
+                outerMargin: min(10, layout.outerMargin * 0.35),
+                cellGap: min(8, layout.cellGap * 0.35),
+                minTrackFraction: layout.minTrackFraction,
+                mosaicRoot: layout.mosaicRoot
+            )
+            let container = CGRect(origin: .zero, size: geometry.size)
+            let tiles = FrameCalculator.tiles(for: scaledLayout, in: container)
+
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                    )
+
+                ForEach(tiles) { tile in
+                    let isFirst = tile.displayIndex == 1
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(isFirst ? accentColor.opacity(0.28) : accentColor.opacity(0.10))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .strokeBorder(
+                                    isFirst ? accentColor : accentColor.opacity(0.42),
+                                    lineWidth: isFirst ? 1.5 : 1
+                                )
+                        )
+                        .frame(width: tile.rect.width, height: tile.rect.height)
+                        .position(x: tile.rect.midX, y: tile.rect.midY)
+                }
+            }
+            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.84), value: layout)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Grid preview: \(layout.name), \(layout.summaryLabel)")
+    }
+}

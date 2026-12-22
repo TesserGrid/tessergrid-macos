@@ -1,0 +1,95 @@
+import Foundation
+import Testing
+@testable import GridCore
+
+@Suite("PresetStore & WorkspaceState")
+struct PresetStoreTests {
+    @Test("Fresh store loads default 2x4 preset and Command drag trigger")
+    func freshStoreDefaults() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GridCoreTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = PresetStore(fileURL: tempDir.appendingPathComponent("state.json"))
+        let state = try store.load()
+
+        #expect(!state.layouts.isEmpty)
+        let defaultLayout = state.layout(forDisplayID: "unknown-display")
+        #expect(defaultLayout.rowCount == 2)
+        #expect(defaultLayout.columnCount == 4)
+        #expect(state.settings.dragTrigger == .command)
+    }
+
+    @Test("Save and reload preserves custom layouts, display mappings, and settings")
+    func roundTripPersistence() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GridCoreTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = PresetStore(fileURL: tempDir.appendingPathComponent("nested/state.json"))
+        var state = WorkspaceState.initialDefault()
+
+        let ultrawide = GridLayout(
+            name: "Ultrawide Focus",
+            columnDividers: [0.2, 0.8],
+            rowDividers: [0.6],
+            outerMargin: 12,
+            cellGap: 10
+        )
+        state.upsertLayout(ultrawide)
+        let assigned = state.assign(layoutID: ultrawide.id, toDisplayID: "DISPLAY-UUID-1")
+        #expect(assigned)
+        state.settings.dragTrigger = .none
+        state.settings.dividerSpanThreshold = 30
+
+        try store.save(state)
+        let reloaded = try store.load()
+
+        #expect(reloaded == state)
+        #expect(reloaded.layout(forDisplayID: "DISPLAY-UUID-1") == ultrawide)
+        #expect(reloaded.settings.dragTrigger == .none)
+    }
+
+    @Test("Deleting layouts reassigns displays and refuses to delete the last layout")
+    func deleteLayoutInvariants() {
+        let first = GridLayout.defaultTwoByFour()
+        let second = GridLayout.uniform(name: "Halves", rows: 1, columns: 2)
+        var state = WorkspaceState(
+            layouts: [first, second],
+            displayAssignments: ["DISP-A": second.id],
+            defaultLayoutID: first.id
+        )
+
+        let deletedSecond = state.deleteLayout(id: second.id)
+        #expect(deletedSecond)
+        #expect(state.layouts.count == 1)
+        #expect(state.layout(forDisplayID: "DISP-A").id == first.id)
+
+        // Last remaining layout cannot be deleted
+        let deletedFirst = state.deleteLayout(id: first.id)
+        #expect(!deletedFirst)
+        #expect(state.layouts.count == 1)
+    }
+
+    @Test("Corrupt state file throws on load and can be backed up without losing original bytes")
+    func corruptStateBackup() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GridCoreTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        let stateURL = tempDir.appendingPathComponent("state.json")
+        let corruptPayload = Data("{not valid json".utf8)
+        try corruptPayload.write(to: stateURL)
+
+        let store = PresetStore(fileURL: stateURL)
+        #expect(throws: Error.self) {
+            _ = try store.load()
+        }
+
+        let backupURL = store.backupCorruptFile(timestamp: 12345)
+        #expect(backupURL != nil)
+        #expect(backupURL?.lastPathComponent == "state.corrupt-12345.json")
+        #expect(try Data(contentsOf: backupURL!) == corruptPayload)
+    }
+}

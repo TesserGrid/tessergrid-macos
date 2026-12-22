@@ -1,0 +1,188 @@
+import Foundation
+
+/// Full persisted application state: layouts, per-display assignments, and preferences.
+public struct WorkspaceState: Codable, Equatable, Sendable {
+    public static let currentSchemaVersion = 1
+
+    public var schemaVersion: Int
+    public var layouts: [GridLayout]
+    /// Maps a stable display identifier (e.g., CGDisplay UUID string) to a `GridLayout.id`.
+    public var displayAssignments: [String: UUID]
+    /// Fallback layout used for displays without an explicit assignment.
+    public var defaultLayoutID: UUID
+    public var settings: AppSettings
+
+    public init(
+        schemaVersion: Int = WorkspaceState.currentSchemaVersion,
+        layouts: [GridLayout],
+        displayAssignments: [String: UUID] = [:],
+        defaultLayoutID: UUID? = nil,
+        settings: AppSettings = AppSettings()
+    ) {
+        let nonEmptyLayouts = layouts.isEmpty ? GridLayout.starterPresets() : layouts
+        self.schemaVersion = schemaVersion
+        self.layouts = nonEmptyLayouts
+        if let requestedDefault = defaultLayoutID,
+           nonEmptyLayouts.contains(where: { $0.id == requestedDefault }) {
+            self.defaultLayoutID = requestedDefault
+        } else {
+            self.defaultLayoutID = nonEmptyLayouts[0].id
+        }
+
+        let validIDs = Set(nonEmptyLayouts.map(\.id))
+        self.displayAssignments = displayAssignments.filter { validIDs.contains($0.value) }
+        self.settings = settings
+    }
+
+    public static func initialDefault() -> WorkspaceState {
+        let presets = GridLayout.starterPresets()
+        return WorkspaceState(
+            layouts: presets,
+            displayAssignments: [:],
+            defaultLayoutID: presets[0].id,
+            settings: AppSettings()
+        )
+    }
+
+    /// Returns the assigned layout for `displayID`, or the default layout if none is assigned.
+    public func layout(forDisplayID displayID: String) -> GridLayout {
+        if let assignedID = displayAssignments[displayID],
+           let found = layouts.first(where: { $0.id == assignedID }) {
+            return found
+        }
+        if let fallback = layouts.first(where: { $0.id == defaultLayoutID }) {
+            return fallback
+        }
+        return layouts[0]
+    }
+
+    /// Assigns `layoutID` to `displayID` if `layoutID` exists in `layouts`.
+    @discardableResult
+    public mutating func assign(layoutID: UUID, toDisplayID displayID: String) -> Bool {
+        guard layouts.contains(where: { $0.id == layoutID }) else { return false }
+        displayAssignments[displayID] = layoutID
+        return true
+    }
+
+    /// Inserts a new layout or replaces an existing one with the same `id`.
+    public mutating func upsertLayout(_ layout: GridLayout) {
+        if let idx = layouts.firstIndex(where: { $0.id == layout.id }) {
+            layouts[idx] = layout
+        } else {
+            layouts.append(layout)
+        }
+    }
+
+    /// Deletes a layout by ID. Refuses to delete the last remaining layout.
+    @discardableResult
+    public mutating func deleteLayout(id: UUID) -> Bool {
+        guard layouts.count > 1,
+              let idx = layouts.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        layouts.remove(at: idx)
+        if defaultLayoutID == id {
+            defaultLayoutID = layouts[0].id
+        }
+        for (displayID, assignedID) in displayAssignments where assignedID == id {
+            displayAssignments[displayID] = defaultLayoutID
+        }
+        return true
+    }
+}
+
+/// Errors raised when reading or validating persisted workspace state.
+public enum PresetStoreError: Error, LocalizedError, Sendable {
+    case fileTooLarge(bytes: Int, limit: Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .fileTooLarge(let bytes, let limit):
+            "State file size (\(bytes) bytes) exceeds safety limit (\(limit) bytes)."
+        }
+    }
+}
+
+/// JSON file store for `WorkspaceState`.
+public struct PresetStore: Sendable {
+    /// Safety cap (2 MB) preventing malformed or unexpectedly massive files from exhausting memory.
+    public static let maxFileSizeBytes = 2 * 1024 * 1024
+
+    public let fileURL: URL
+
+    public init(fileURL: URL) {
+        self.fileURL = fileURL
+    }
+
+    /// Default storage path: `~/Library/Application Support/TesserGrid/state.json`.
+    public static func defaultFileURL(fileManager: FileManager = .default) -> URL {
+        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+        return appSupport
+            .appendingPathComponent("TesserGrid", isDirectory: true)
+            .appendingPathComponent("state.json", isDirectory: false)
+    }
+
+    public static func `default`() -> PresetStore {
+        PresetStore(fileURL: defaultFileURL())
+    }
+
+    /// Loads persisted state, returning `WorkspaceState.initialDefault()` if the file does not exist yet.
+    public func load() throws -> WorkspaceState {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else {
+            return .initialDefault()
+        }
+        let attributes = try fm.attributesOfItem(atPath: fileURL.path)
+        if let size = (attributes[.size] as? NSNumber)?.intValue, size > Self.maxFileSizeBytes {
+            throw PresetStoreError.fileTooLarge(bytes: size, limit: Self.maxFileSizeBytes)
+        }
+        let data = try Data(contentsOf: fileURL)
+        if data.count > Self.maxFileSizeBytes {
+            throw PresetStoreError.fileTooLarge(bytes: data.count, limit: Self.maxFileSizeBytes)
+        }
+        let decoder = JSONDecoder()
+        let decoded = try decoder.decode(WorkspaceState.self, from: data)
+        // Re-validate invariants through designated initializer
+        return WorkspaceState(
+            schemaVersion: decoded.schemaVersion,
+            layouts: decoded.layouts,
+            displayAssignments: decoded.displayAssignments,
+            defaultLayoutID: decoded.defaultLayoutID,
+            settings: decoded.settings
+        )
+    }
+
+    /// Copies a corrupt state file aside with a timestamped filename so subsequent saves do not destroy it.
+    @discardableResult
+    public func backupCorruptFile(timestamp: Int = Int(Date().timeIntervalSince1970)) -> URL? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: fileURL.path) else { return nil }
+        let stem = fileURL.deletingPathExtension().lastPathComponent
+        let ext = fileURL.pathExtension
+        let backupName = ext.isEmpty ? "\(stem).corrupt-\(timestamp)" : "\(stem).corrupt-\(timestamp).\(ext)"
+        let backupURL = fileURL.deletingLastPathComponent().appendingPathComponent(backupName)
+        do {
+            if fm.fileExists(atPath: backupURL.path) {
+                try fm.removeItem(at: backupURL)
+            }
+            try fm.copyItem(at: fileURL, to: backupURL)
+            return backupURL
+        } catch {
+            return nil
+        }
+    }
+
+    /// Atomically writes `state` as pretty-printed JSON, creating parent directories if needed.
+    public func save(_ state: WorkspaceState) throws {
+        let fm = FileManager.default
+        let parentDir = fileURL.deletingLastPathComponent()
+        if !fm.fileExists(atPath: parentDir.path) {
+            try fm.createDirectory(at: parentDir, withIntermediateDirectories: true)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(state)
+        try data.write(to: fileURL, options: .atomic)
+    }
+}
