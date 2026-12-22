@@ -48,6 +48,7 @@ struct TesserGridAppTests {
         #expect(model.isDragToSnapEnabled == true)
 
         model.isDragToSnapEnabled = false
+        model.lockGridLayout = true
         model.addExcludedBundleID("  com.example.App  ")
         model.addExcludedBundleID("com.example.App") // duplicate ignored
         #expect(model.excludedBundleIdentifierList == ["com.example.App"])
@@ -58,9 +59,10 @@ struct TesserGridAppTests {
         #expect(model.shortcutBinding(for: .cycleNextLayout) == existingMoveLeft)
         #expect(model.shortcutBinding(for: .moveLeft) == nil)
 
-        // Reloading from disk preserves persisted toggle and excluded apps
+        // Reloading from disk preserves persisted toggle, grid lock, and excluded apps
         let reloaded = AppModel(store: store, enableOnboardingPrompt: false)
         #expect(reloaded.isDragToSnapEnabled == false)
+        #expect(reloaded.lockGridLayout == true)
         #expect(reloaded.excludedBundleIdentifierList == ["com.example.App"])
         #expect(reloaded.shortcutBinding(for: .cycleNextLayout) == existingMoveLeft)
 
@@ -247,6 +249,13 @@ struct TesserGridAppTests {
             flags: [.maskAlternate],
             dragTrigger: .none,
             isDragToSnapEnabled: true
+        ))
+        // When Lock Grid Layout is enabled, linked resize is always blocked even without modifiers
+        #expect(DragMonitor.shouldSuppressLinkedResize(
+            flags: [],
+            dragTrigger: .command,
+            isDragToSnapEnabled: true,
+            lockGridLayout: true
         ))
     }
 

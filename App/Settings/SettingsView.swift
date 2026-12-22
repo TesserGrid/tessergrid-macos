@@ -112,7 +112,17 @@ struct SettingsView: View {
                 }
 
                 Toggle("Linked Window Resizing", isOn: $model.enableLinkedWindowResizing)
+                    .disabled(model.lockGridLayout)
                     .help("Resizing an interior edge of a snapped window automatically realigns neighboring snapped windows.")
+
+                Toggle("Lock Grid Layout", isOn: $model.lockGridLayout)
+                    .help("Blocks window resizes and drags from altering grid dividers outside the Grid Editor.")
+
+                if model.lockGridLayout {
+                    Text("Grid dividers are locked. Drag-to-snap and sweeping continue to work, while linked window resizing is paused.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section("Startup") {

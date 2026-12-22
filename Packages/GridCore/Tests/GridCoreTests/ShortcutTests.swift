@@ -35,6 +35,7 @@ struct ShortcutTests {
         #expect(decoded.dividerSpanThreshold == 20)
         #expect(!decoded.enableDividerAutoSpan)
         #expect(decoded.enableLinkedWindowResizing == true)
+        #expect(decoded.lockGridLayout == false)
         #expect(decoded.shortcuts == ShortcutBinding.defaults)
         #expect(decoded.excludedBundleIdentifiers == ["com.example.game"])
     }

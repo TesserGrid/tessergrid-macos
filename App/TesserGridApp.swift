@@ -248,6 +248,9 @@ private struct MenuBarContentView: View {
             .disabled(!model.hasAccessibilityAccess)
 
         Toggle("Linked Window Resizing", isOn: $model.enableLinkedWindowResizing)
+            .disabled(!model.hasAccessibilityAccess || model.lockGridLayout)
+
+        Toggle("Lock Grid Layout", isOn: $model.lockGridLayout)
             .disabled(!model.hasAccessibilityAccess)
 
         Menu("Drag Trigger: \(model.dragTrigger.displayName)") {
@@ -264,7 +267,7 @@ private struct MenuBarContentView: View {
             }
         }
 
-        if model.hasAccessibilityAccess && (model.isDragToSnapEnabled || model.enableLinkedWindowResizing) {
+        if model.hasAccessibilityAccess && (model.isDragToSnapEnabled || (model.enableLinkedWindowResizing && !model.lockGridLayout)) {
             if !model.isDragMonitorActive {
                 Button("Drag Monitor Inactive — Retry") {
                     model.refreshAccessibilityStatus()

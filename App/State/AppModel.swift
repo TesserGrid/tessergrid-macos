@@ -109,7 +109,7 @@ final class AppModel {
                     self?.state.layout(forDisplayID: displayID) ?? .defaultTwoByFour()
                 },
                 onLiveLayoutUpdated: { [weak self] updatedLayout, display, shouldPersist in
-                    guard let self else { return }
+                    guard let self, !self.state.settings.lockGridLayout else { return }
                     self.state.upsertLayout(updatedLayout)
                     self.state.assign(layoutID: updatedLayout.id, toDisplayID: display.id)
                     if shouldPersist {
@@ -233,6 +233,15 @@ final class AppModel {
         get { state.settings.enableLinkedWindowResizing }
         set {
             state.settings.enableLinkedWindowResizing = newValue
+            persist()
+            syncDragMonitorState()
+        }
+    }
+
+    var lockGridLayout: Bool {
+        get { state.settings.lockGridLayout }
+        set {
+            state.settings.lockGridLayout = newValue
             persist()
             syncDragMonitorState()
         }
@@ -626,7 +635,8 @@ final class AppModel {
 
     private func syncDragMonitorState() {
         guard let dragMonitor else { return }
-        let shouldMonitor = isDragToSnapEnabled || state.settings.enableLinkedWindowResizing
+        let linkedResizeActive = state.settings.enableLinkedWindowResizing && !state.settings.lockGridLayout
+        let shouldMonitor = isDragToSnapEnabled || linkedResizeActive
         if hasAccessibilityAccess && shouldMonitor {
             isDragMonitorActive = dragMonitor.start()
         } else {

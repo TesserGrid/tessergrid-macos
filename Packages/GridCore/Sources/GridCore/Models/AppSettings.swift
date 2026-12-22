@@ -36,6 +36,8 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     public var enableDividerAutoSpan: Bool
     /// Whether resizing a snapped window's edge automatically realigns adjacent snapped windows.
     public var enableLinkedWindowResizing: Bool
+    /// When `true`, blocks all automatic grid divider resizing outside the Grid Editor (including during drags/sweeps).
+    public var lockGridLayout: Bool
     /// Whether to start TesserGrid automatically at macOS login.
     public var launchAtLogin: Bool
     /// Bundle identifiers ignored by drag-to-snap and shortcuts.
@@ -49,6 +51,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         dividerSpanThreshold: Double = 24,
         enableDividerAutoSpan: Bool = true,
         enableLinkedWindowResizing: Bool = true,
+        lockGridLayout: Bool = false,
         launchAtLogin: Bool = false,
         excludedBundleIdentifiers: [String] = [],
         shortcuts: [ShortcutAction: ShortcutBinding] = ShortcutBinding.defaults
@@ -58,6 +61,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.dividerSpanThreshold = max(0, dividerSpanThreshold)
         self.enableDividerAutoSpan = enableDividerAutoSpan
         self.enableLinkedWindowResizing = enableLinkedWindowResizing
+        self.lockGridLayout = lockGridLayout
         self.launchAtLogin = launchAtLogin
         self.excludedBundleIdentifiers = excludedBundleIdentifiers
         self.shortcuts = shortcuts
@@ -76,6 +80,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
             Bool.self,
             forKey: .enableLinkedWindowResizing
         ) ?? true
+        self.lockGridLayout = try container.decodeIfPresent(Bool.self, forKey: .lockGridLayout) ?? false
         self.launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         self.excludedBundleIdentifiers = try container.decodeIfPresent(
             [String].self,

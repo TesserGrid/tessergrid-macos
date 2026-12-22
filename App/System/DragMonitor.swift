@@ -294,7 +294,8 @@ final class DragMonitor {
             return
         }
 
-        guard config.isEnabled || config.settings.enableLinkedWindowResizing else {
+        let linkedResizeAllowed = config.settings.enableLinkedWindowResizing && !config.settings.lockGridLayout
+        guard config.isEnabled || linkedResizeAllowed else {
             if session != nil {
                 cancelSession()
             }
@@ -354,8 +355,16 @@ final class DragMonitor {
     ) {
         guard let currentSession = session, !currentSession.isCancelled else { return }
 
-        // Branch 1: Active linked window resize
+        // Branch 1: Active linked window resize (blocked if grid is locked or sweep/trigger modifiers are pressed)
         if currentSession.linkedResize != nil {
+            if config.settings.lockGridLayout
+                || Self.shouldSuppressLinkedResize(
+                    flags: flags,
+                    dragTrigger: config.settings.dragTrigger,
+                    isDragToSnapEnabled: config.isEnabled
+                ) {
+                return
+            }
             updateLinkedResize(config: config, force: false)
             return
         }
@@ -470,13 +479,16 @@ final class DragMonitor {
         return checkedAnyAxis
     }
 
-    /// Returns `true` when active modifier flags indicate a drag-to-snap or sweep-span gesture,
-    /// in which case Linked Window Resizing must never be activated.
+    /// Returns `true` when active modifier flags or the grid lock setting block linked grid resizing.
     static func shouldSuppressLinkedResize(
         flags: CGEventFlags,
         dragTrigger: DragTriggerModifier,
-        isDragToSnapEnabled: Bool
+        isDragToSnapEnabled: Bool,
+        lockGridLayout: Bool = false
     ) -> Bool {
+        if lockGridLayout {
+            return true
+        }
         let (sweepFlag, _) = secondarySweepModifier(for: dragTrigger)
         if flags.contains(sweepFlag) {
             return true
@@ -524,12 +536,13 @@ final class DragMonitor {
             )
 
         if isTrueEdgeResize {
-            guard config.settings.enableLinkedWindowResizing else { return false }
+            guard config.settings.enableLinkedWindowResizing, !config.settings.lockGridLayout else { return false }
             let combinedFlags = flags.union(currentSession.mouseDownFlags)
             guard !Self.shouldSuppressLinkedResize(
                 flags: combinedFlags,
                 dragTrigger: config.settings.dragTrigger,
-                isDragToSnapEnabled: config.isEnabled
+                isDragToSnapEnabled: config.isEnabled,
+                lockGridLayout: config.settings.lockGridLayout
             ) else {
                 return false
             }
@@ -652,10 +665,19 @@ final class DragMonitor {
 
         // Finalize linked window resize if active
         if finishedSession.linkedResize != nil {
-            updateLinkedResize(config: config, force: true)
+            let blockedByLockOrModifier = config.settings.lockGridLayout
+                || Self.shouldSuppressLinkedResize(
+                    flags: flags,
+                    dragTrigger: config.settings.dragTrigger,
+                    isDragToSnapEnabled: config.isEnabled,
+                    lockGridLayout: config.settings.lockGridLayout
+                )
+            if !blockedByLockOrModifier {
+                updateLinkedResize(config: config, force: true)
+            }
             if let finalLinked = session?.linkedResize {
                 windowManager.restoreEnhancedUI(forPIDs: finalLinked.suspendedEnhancedUIPIDs)
-                if finalLinked.latestLayout != finalLinked.baseLayout {
+                if !config.settings.lockGridLayout, finalLinked.latestLayout != finalLinked.baseLayout {
                     config.onLiveLayoutUpdated(finalLinked.latestLayout, finalLinked.display, true)
                 }
             }
