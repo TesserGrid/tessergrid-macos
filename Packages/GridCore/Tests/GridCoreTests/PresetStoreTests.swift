@@ -109,4 +109,67 @@ struct PresetStoreTests {
             _ = try PresetStore.importLayouts(from: emptyData)
         }
     }
+
+    @Test("Workspace assignments override display defaults per Space and migrate cleanly from schema v1")
+    func workspaceAssignmentsAndV1Migration() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GridCoreTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = PresetStore(fileURL: tempDir.appendingPathComponent("state.json"))
+        let base = GridLayout.defaultTwoByFour()
+        let focus = GridLayout.mosaic(name: "Focus + Stack", root: .focusAndStack())
+        let halves = GridLayout.uniform(name: "Halves", rows: 1, columns: 2)
+
+        var state = WorkspaceState(
+            layouts: [base, focus, halves],
+            displayAssignments: ["DISP-1": base.id],
+            defaultLayoutID: base.id
+        )
+
+        // Assign distinct grids to Space A and Space B on the same display
+        let assignedA = state.assign(layoutID: focus.id, toDisplayID: "DISP-1", spaceID: "SPACE-A")
+        let assignedB = state.assign(layoutID: halves.id, toDisplayID: "DISP-1", spaceID: "SPACE-B")
+        #expect(assignedA)
+        #expect(assignedB)
+
+        #expect(state.hasWorkspaceAssignment(forDisplayID: "DISP-1", spaceID: "SPACE-A"))
+        #expect(state.layout(forDisplayID: "DISP-1", spaceID: "SPACE-A").id == focus.id)
+        #expect(state.layout(forDisplayID: "DISP-1", spaceID: "SPACE-B").id == halves.id)
+        // Unassigned Space C falls back to display assignment
+        #expect(!state.hasWorkspaceAssignment(forDisplayID: "DISP-1", spaceID: "SPACE-C"))
+        #expect(state.layout(forDisplayID: "DISP-1", spaceID: "SPACE-C").id == base.id)
+
+        // Persist and reload
+        try store.save(state)
+        var reloaded = try store.load()
+        #expect(reloaded.layout(forDisplayID: "DISP-1", spaceID: "SPACE-A").id == focus.id)
+        #expect(reloaded.layout(forDisplayID: "DISP-1", spaceID: "SPACE-B").id == halves.id)
+
+        // Clearing workspace override falls back to display assignment
+        reloaded.clearWorkspaceAssignment(forDisplayID: "DISP-1", spaceID: "SPACE-A")
+        #expect(!reloaded.hasWorkspaceAssignment(forDisplayID: "DISP-1", spaceID: "SPACE-A"))
+        #expect(reloaded.layout(forDisplayID: "DISP-1", spaceID: "SPACE-A").id == base.id)
+
+        // Deleting a layout removes workspace overrides targeting it
+        let deletedHalves = reloaded.deleteLayout(id: halves.id)
+        #expect(deletedHalves)
+        #expect(!reloaded.hasWorkspaceAssignment(forDisplayID: "DISP-1", spaceID: "SPACE-B"))
+        #expect(reloaded.layout(forDisplayID: "DISP-1", spaceID: "SPACE-B").id == base.id)
+
+        // Schema v1 JSON without `workspaceAssignments` decodes cleanly
+        let v1JSON = """
+        {
+          "schemaVersion": 1,
+          "layouts": \(String(decoding: try JSONEncoder().encode([base]), as: UTF8.self)),
+          "displayAssignments": { "DISP-1": "\(base.id.uuidString)" },
+          "defaultLayoutID": "\(base.id.uuidString)",
+          "settings": {}
+        }
+        """
+        let migrated = try JSONDecoder().decode(WorkspaceState.self, from: Data(v1JSON.utf8))
+        #expect(migrated.schemaVersion == WorkspaceState.currentSchemaVersion)
+        #expect(migrated.workspaceAssignments.isEmpty)
+        #expect(migrated.layout(forDisplayID: "DISP-1", spaceID: "SPACE-X").id == base.id)
+    }
 }

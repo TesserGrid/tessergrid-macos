@@ -5,6 +5,13 @@ import GridCore
 import Observation
 import OSLog
 
+/// Controls whether a grid assignment targets the active macOS Space, a specific Space, or the monitor default.
+enum LayoutAssignmentScope: Equatable {
+    case activeWorkspace
+    case workspace(spaceID: String)
+    case displayDefault
+}
+
 @MainActor
 @Observable
 final class AppModel {
@@ -15,6 +22,7 @@ final class AppModel {
 
     private let store: PresetStore
     let displayManager: DisplayManager
+    let spaceManager: SpaceManager
     let windowManager: WindowManager
     let updateChecker: UpdateChecker
     private let overlayController: OverlayWindowController
@@ -46,6 +54,7 @@ final class AppModel {
     init(
         store: PresetStore = .default(),
         displayManager: DisplayManager = DisplayManager(),
+        spaceManager: SpaceManager = SpaceManager(),
         windowManager: WindowManager = WindowManager(),
         updateChecker: UpdateChecker = UpdateChecker(),
         overlayController: OverlayWindowController = OverlayWindowController(),
@@ -56,6 +65,7 @@ final class AppModel {
     ) {
         self.store = store
         self.displayManager = displayManager
+        self.spaceManager = spaceManager
         self.windowManager = windowManager
         self.updateChecker = updateChecker
         self.overlayController = overlayController
@@ -81,8 +91,14 @@ final class AppModel {
 
         self.displayManager.onDisplaysChanged = { [weak self] in
             guard let self else { return }
+            self.spaceManager.refresh()
             self.refreshCachedActiveDisplay()
             self.editorController.updateDisplays(self.displayManager.displays)
+        }
+
+        self.spaceManager.onActiveSpaceChanged = { [weak self] in
+            guard let self else { return }
+            self.refreshCachedActiveDisplay()
         }
 
         self.windowManager.onExternalAppActivated = { [weak self] in
@@ -99,19 +115,23 @@ final class AppModel {
                     isEnabled: false,
                     settings: AppSettings(),
                     layoutForDisplay: { _ in .defaultTwoByFour() },
-                    onLiveLayoutUpdated: { _, _, _ in }
+                    activeSpaceIDForDisplay: { _ in nil },
+                    onLiveLayoutUpdated: { _, _, _, _ in }
                 )
             }
             return DragMonitorConfiguration(
                 isEnabled: self.isDragToSnapEnabled && !self.isGridEditorOpen,
                 settings: self.state.settings,
                 layoutForDisplay: { [weak self] displayID in
-                    self?.state.layout(forDisplayID: displayID) ?? .defaultTwoByFour()
+                    self?.activeLayout(forDisplayID: displayID) ?? .defaultTwoByFour()
                 },
-                onLiveLayoutUpdated: { [weak self] updatedLayout, display, shouldPersist in
+                activeSpaceIDForDisplay: { [weak self] displayID in
+                    self?.activeSpaceID(forDisplayID: displayID)
+                },
+                onLiveLayoutUpdated: { [weak self] updatedLayout, display, spaceID, shouldPersist in
                     guard let self, !self.state.settings.lockGridLayout else { return }
                     self.state.upsertLayout(updatedLayout)
-                    self.state.assign(layoutID: updatedLayout.id, toDisplayID: display.id)
+                    self.state.assign(layoutID: updatedLayout.id, toDisplayID: display.id, spaceID: spaceID)
                     if shouldPersist {
                         self.persist()
                     }
@@ -193,8 +213,45 @@ final class AppModel {
         activeDisplay?.id ?? "primary"
     }
 
+    var activeSpace: SpaceInfo? {
+        spaceManager.activeSpace(forDisplayID: activeDisplayID)
+    }
+
+    var activeSpaceID: String? {
+        activeSpace?.id
+    }
+
+    func activeSpace(forDisplayID displayID: String) -> SpaceInfo? {
+        spaceManager.activeSpace(forDisplayID: displayID)
+    }
+
+    func activeSpaceID(forDisplayID displayID: String) -> String? {
+        spaceManager.activeSpaceID(forDisplayID: displayID)
+    }
+
+    func userSpaces(forDisplayID displayID: String) -> [SpaceInfo] {
+        spaceManager.userSpaces(forDisplayID: displayID)
+    }
+
+    func activeLayout(forDisplayID displayID: String) -> GridLayout {
+        state.layout(forDisplayID: displayID, spaceID: activeSpaceID(forDisplayID: displayID))
+    }
+
+    func layout(forDisplayID displayID: String, spaceID: String?) -> GridLayout {
+        state.layout(forDisplayID: displayID, spaceID: spaceID)
+    }
+
+    func hasExplicitWorkspaceLayout(forDisplayID displayID: String, spaceID: String?) -> Bool {
+        guard let spaceID, !spaceID.isEmpty else { return false }
+        return state.hasWorkspaceAssignment(forDisplayID: displayID, spaceID: spaceID)
+    }
+
+    var hasExplicitActiveWorkspaceLayout: Bool {
+        hasExplicitWorkspaceLayout(forDisplayID: activeDisplayID, spaceID: activeSpaceID)
+    }
+
     var activeLayout: GridLayout {
-        state.layout(forDisplayID: activeDisplayID)
+        activeLayout(forDisplayID: activeDisplayID)
     }
 
     var excludedBundleIDs: Set<String> {
@@ -277,9 +334,10 @@ final class AppModel {
         }
 
         cachedActiveDisplayID = display.id
-        let layout = state.layout(forDisplayID: display.id)
+        let spaceID = activeSpaceID(forDisplayID: display.id)
+        let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         let clamped = layout.clamped(target)
-        let success = windowManager.snap(window, to: clamped, in: layout, on: display)
+        let success = windowManager.snap(window, to: clamped, in: layout, on: display, spaceID: spaceID)
         if success && showFeedback {
             overlayController.flashSnapFeedback(on: display, layout: layout, target: clamped)
         }
@@ -287,7 +345,7 @@ final class AppModel {
 
     func snapFrontWindowFullGrid(showFeedback: Bool = false) {
         guard let display = liveActiveDisplay() else { return }
-        let layout = state.layout(forDisplayID: display.id)
+        let layout = activeLayout(forDisplayID: display.id)
         snapFrontWindow(to: layout.fullGridTarget, showFeedback: showFeedback)
     }
 
@@ -321,8 +379,10 @@ final class AppModel {
             return
         }
 
-        let sourceLayout = state.layout(forDisplayID: sourceDisplay.id)
-        let destLayout = state.layout(forDisplayID: destinationDisplay.id)
+        let sourceSpaceID = activeSpaceID(forDisplayID: sourceDisplay.id)
+        let destSpaceID = activeSpaceID(forDisplayID: destinationDisplay.id)
+        let sourceLayout = state.layout(forDisplayID: sourceDisplay.id, spaceID: sourceSpaceID)
+        let destLayout = state.layout(forDisplayID: destinationDisplay.id, spaceID: destSpaceID)
         let sourceTarget = FrameCalculator.nearestTarget(
             for: currentFrame,
             in: sourceLayout,
@@ -354,7 +414,13 @@ final class AppModel {
         }
 
         cachedActiveDisplayID = destinationDisplay.id
-        let success = windowManager.snap(window, to: destinationTarget, in: destLayout, on: destinationDisplay)
+        let success = windowManager.snap(
+            window,
+            to: destinationTarget,
+            in: destLayout,
+            on: destinationDisplay,
+            spaceID: destSpaceID
+        )
         if success && showFeedback {
             overlayController.flashSnapFeedback(on: destinationDisplay, layout: destLayout, target: destinationTarget)
         }
@@ -376,17 +442,19 @@ final class AppModel {
     func cycleNextLayout(showFeedback: Bool = false) {
         guard !state.layouts.isEmpty else { return }
         let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay
-        let current = targetDisplay.map { state.layout(forDisplayID: $0.id) } ?? activeLayout
+        let current = targetDisplay.map { activeLayout(forDisplayID: $0.id) } ?? activeLayout
         let currentIndex = state.layouts.firstIndex(where: { $0.id == current.id }) ?? 0
         let nextLayout = state.layouts[(currentIndex + 1) % state.layouts.count]
-        selectLayout(nextLayout, for: targetDisplay)
+        selectLayout(nextLayout, for: targetDisplay, scope: .activeWorkspace)
         if showFeedback, let targetDisplay {
+            let spacePrefix = activeSpace(forDisplayID: targetDisplay.id).map { "\($0.displayName) • " } ?? ""
+            let layoutSummary = nextLayout.isMosaic
+                ? "Dynamic Mosaic • \(nextLayout.summaryLabel)"
+                : "\(nextLayout.rowCount) rows × \(nextLayout.columnCount) columns"
             overlayController.flashToast(
                 on: targetDisplay,
                 title: nextLayout.name,
-                subtitle: nextLayout.isMosaic
-                    ? "Dynamic Mosaic • \(nextLayout.summaryLabel)"
-                    : "\(nextLayout.rowCount) rows × \(nextLayout.columnCount) columns"
+                subtitle: "\(spacePrefix)\(layoutSummary)"
             )
         }
     }
@@ -470,22 +538,53 @@ final class AppModel {
 
     // MARK: - Layout Selection & Quick Track Editing
 
-    func selectLayout(_ layout: GridLayout, for display: DisplayInfo? = nil) {
+    func selectLayout(
+        _ layout: GridLayout,
+        for display: DisplayInfo? = nil,
+        scope: LayoutAssignmentScope = .activeWorkspace
+    ) {
         let targetDisplay = display ?? liveActiveDisplay() ?? displayManager.primaryDisplay
         let displayID = targetDisplay?.id ?? activeDisplayID
-        let previousLayout = state.layout(forDisplayID: displayID)
+        let targetSpaceID = resolveSpaceID(for: displayID, scope: scope)
+        let previousLayout = state.layout(forDisplayID: displayID, spaceID: targetSpaceID)
 
-        state.assign(layoutID: layout.id, toDisplayID: displayID)
-        if targetDisplay?.isPrimary ?? true {
+        state.assign(layoutID: layout.id, toDisplayID: displayID, spaceID: targetSpaceID)
+        if targetSpaceID == nil && (targetDisplay?.isPrimary ?? true) {
             state.defaultLayoutID = layout.id
         }
         persist()
 
         if let targetDisplay {
+            let shouldRealign = targetSpaceID == nil || targetSpaceID == activeSpaceID(forDisplayID: targetDisplay.id)
+            if shouldRealign {
+                windowManager.realignSnappedWindows(
+                    on: targetDisplay,
+                    spaceID: targetSpaceID ?? activeSpaceID(forDisplayID: targetDisplay.id),
+                    from: previousLayout,
+                    to: layout,
+                    excludingBundleIDs: excludedBundleIDs
+                )
+            }
+        }
+    }
+
+    func clearWorkspaceAssignment(for display: DisplayInfo? = nil, spaceID: String? = nil) {
+        let targetDisplay = display ?? liveActiveDisplay() ?? displayManager.primaryDisplay
+        let displayID = targetDisplay?.id ?? activeDisplayID
+        guard let resolvedSpaceID = spaceID ?? activeSpaceID(forDisplayID: displayID) else {
+            return
+        }
+        let previousLayout = state.layout(forDisplayID: displayID, spaceID: resolvedSpaceID)
+        state.clearWorkspaceAssignment(forDisplayID: displayID, spaceID: resolvedSpaceID)
+        let updatedLayout = state.layout(forDisplayID: displayID, spaceID: resolvedSpaceID)
+        persist()
+
+        if let targetDisplay, resolvedSpaceID == activeSpaceID(forDisplayID: targetDisplay.id) {
             windowManager.realignSnappedWindows(
                 on: targetDisplay,
+                spaceID: resolvedSpaceID,
                 from: previousLayout,
-                to: layout,
+                to: updatedLayout,
                 excludingBundleIDs: excludedBundleIDs
             )
         }
@@ -509,16 +608,16 @@ final class AppModel {
         }
     }
 
-    func setWindowGap(_ gap: Double, for display: DisplayInfo? = nil) {
+    func setWindowGap(_ gap: Double, for display: DisplayInfo? = nil, scope: LayoutAssignmentScope = .activeWorkspace) {
         let clamped = min(max(gap, 0), 48)
-        mutateLayout(for: display) { layout in
+        mutateLayout(for: display, scope: scope) { layout in
             layout.cellGap = clamped
         }
     }
 
-    func setOuterMargin(_ margin: Double, for display: DisplayInfo? = nil) {
+    func setOuterMargin(_ margin: Double, for display: DisplayInfo? = nil, scope: LayoutAssignmentScope = .activeWorkspace) {
         let clamped = min(max(margin, 0), 48)
-        mutateLayout(for: display) { layout in
+        mutateLayout(for: display, scope: scope) { layout in
             layout.outerMargin = clamped
         }
     }
@@ -553,8 +652,12 @@ final class AppModel {
         settingsController.show(model: self, initialTab: initialTab)
     }
 
-    func openGridEditor(for display: DisplayInfo? = nil) {
+    func openGridEditor(
+        for display: DisplayInfo? = nil,
+        scope: LayoutAssignmentScope = .activeWorkspace
+    ) {
         displayManager.refresh()
+        spaceManager.refresh()
         guard let targetDisplay = display ?? liveActiveDisplay() ?? displayManager.primaryDisplay else {
             return
         }
@@ -562,33 +665,61 @@ final class AppModel {
         isGridEditorOpen = true
         overlayController.hide()
 
+        let resolvedScope: (DisplayInfo) -> (spaceID: String?, label: String?) = { [weak self] chosenDisplay in
+            guard let self else { return (nil, nil) }
+            switch scope {
+            case .displayDefault:
+                return (nil, "Monitor Default")
+            case .workspace(let explicitSpaceID):
+                if chosenDisplay.id == targetDisplay.id {
+                    let name = self.spaceManager.space(withID: explicitSpaceID, onDisplayID: chosenDisplay.id)?.displayName
+                        ?? "Workspace"
+                    return (explicitSpaceID, name)
+                }
+                let active = self.activeSpace(forDisplayID: chosenDisplay.id)
+                return (active?.id, active?.displayName)
+            case .activeWorkspace:
+                let active = self.activeSpace(forDisplayID: chosenDisplay.id)
+                return (active?.id, active?.displayName)
+            }
+        }
+
         editorController.open(
             displays: displayManager.displays,
             targetDisplay: targetDisplay,
             allLayouts: state.layouts,
             layoutForDisplay: { [weak self] chosenDisplay in
-                self?.state.layout(forDisplayID: chosenDisplay.id) ?? .defaultTwoByFour()
+                let targetSpace = resolvedScope(chosenDisplay).spaceID
+                return self?.state.layout(forDisplayID: chosenDisplay.id, spaceID: targetSpace) ?? .defaultTwoByFour()
+            },
+            workspaceLabelForDisplay: { chosenDisplay in
+                resolvedScope(chosenDisplay).label
             },
             onSaveAndApply: { [weak self] savedLayout, savedDisplay in
                 guard let self else { return }
-                let previousLayout = self.state.layout(forDisplayID: savedDisplay.id)
+                let targetSpaceID = resolvedScope(savedDisplay).spaceID
+                let previousLayout = self.state.layout(forDisplayID: savedDisplay.id, spaceID: targetSpaceID)
                 self.state.upsertLayout(savedLayout)
-                self.state.assign(layoutID: savedLayout.id, toDisplayID: savedDisplay.id)
-                if savedDisplay.isPrimary {
+                self.state.assign(layoutID: savedLayout.id, toDisplayID: savedDisplay.id, spaceID: targetSpaceID)
+                if targetSpaceID == nil && savedDisplay.isPrimary {
                     self.state.defaultLayoutID = savedLayout.id
                 }
                 self.persist()
-                self.windowManager.realignSnappedWindows(
-                    on: savedDisplay,
-                    from: previousLayout,
-                    to: savedLayout,
-                    excludingBundleIDs: self.excludedBundleIDs
-                )
+                if targetSpaceID == nil || targetSpaceID == self.activeSpaceID(forDisplayID: savedDisplay.id) {
+                    self.windowManager.realignSnappedWindows(
+                        on: savedDisplay,
+                        spaceID: targetSpaceID ?? self.activeSpaceID(forDisplayID: savedDisplay.id),
+                        from: previousLayout,
+                        to: savedLayout,
+                        excludingBundleIDs: self.excludedBundleIDs
+                    )
+                }
             },
             onCreateLayout: { [weak self] newLayout, createdDisplay in
                 guard let self else { return }
+                let targetSpaceID = resolvedScope(createdDisplay).spaceID
                 self.state.upsertLayout(newLayout)
-                self.state.assign(layoutID: newLayout.id, toDisplayID: createdDisplay.id)
+                self.state.assign(layoutID: newLayout.id, toDisplayID: createdDisplay.id, spaceID: targetSpaceID)
                 self.persist()
             },
             onDeleteLayout: { [weak self] layoutID in
@@ -670,35 +801,54 @@ final class AppModel {
         }
 
         cachedActiveDisplayID = display.id
-        let layout = state.layout(forDisplayID: display.id)
+        let spaceID = activeSpaceID(forDisplayID: display.id)
+        let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         let currentTarget = FrameCalculator.nearestTarget(
             for: currentFrame,
             in: layout,
             containerRect: display.visibleFrameAX
         )
         let nextTarget = transform(currentTarget, layout, display.visibleFrameAX)
-        let success = windowManager.snap(window, to: nextTarget, in: layout, on: display)
+        let success = windowManager.snap(window, to: nextTarget, in: layout, on: display, spaceID: spaceID)
         if success && showFeedback {
             overlayController.flashSnapFeedback(on: display, layout: layout, target: nextTarget)
         }
     }
 
-    private func mutateActiveLayout(_ edit: (inout GridLayout) -> Void) {
-        mutateLayout(for: nil, edit)
+    private func resolveSpaceID(for displayID: String, scope: LayoutAssignmentScope) -> String? {
+        switch scope {
+        case .activeWorkspace:
+            activeSpaceID(forDisplayID: displayID)
+        case .workspace(let explicitSpaceID):
+            explicitSpaceID.isEmpty ? nil : explicitSpaceID
+        case .displayDefault:
+            nil
+        }
     }
 
-    private func mutateLayout(for display: DisplayInfo?, _ edit: (inout GridLayout) -> Void) {
+    private func mutateActiveLayout(_ edit: (inout GridLayout) -> Void) {
+        mutateLayout(for: nil, scope: .activeWorkspace, edit)
+    }
+
+    private func mutateLayout(
+        for display: DisplayInfo?,
+        scope: LayoutAssignmentScope = .activeWorkspace,
+        _ edit: (inout GridLayout) -> Void
+    ) {
         let targetDisplay = display ?? liveActiveDisplay() ?? displayManager.primaryDisplay
         let displayID = targetDisplay?.id ?? activeDisplayID
-        let previousLayout = state.layout(forDisplayID: displayID)
+        let targetSpaceID = resolveSpaceID(for: displayID, scope: scope)
+        let previousLayout = state.layout(forDisplayID: displayID, spaceID: targetSpaceID)
         var updatedLayout = previousLayout
         edit(&updatedLayout)
         state.upsertLayout(updatedLayout)
         persist()
 
-        if let targetDisplay {
+        if let targetDisplay,
+           targetSpaceID == nil || targetSpaceID == activeSpaceID(forDisplayID: targetDisplay.id) {
             windowManager.realignSnappedWindows(
                 on: targetDisplay,
+                spaceID: targetSpaceID ?? activeSpaceID(forDisplayID: targetDisplay.id),
                 from: previousLayout,
                 to: updatedLayout,
                 excludingBundleIDs: excludedBundleIDs

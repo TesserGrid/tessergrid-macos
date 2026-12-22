@@ -21,10 +21,11 @@ struct ManagedWindow {
     }
 }
 
-/// Tracks a window that was snapped into a specific grid cell span or dynamic mosaic tile(s) on a display.
+/// Tracks a window that was snapped into a specific grid cell span or dynamic mosaic tile(s) on a display & Space.
 struct SnappedWindowEntry {
     let window: ManagedWindow
     let displayID: String
+    let spaceID: String?
     let target: SnapTarget
 }
 
@@ -188,9 +189,17 @@ final class WindowManager {
         to span: CellSpan,
         in layout: GridLayout,
         on display: DisplayInfo,
+        spaceID: String? = nil,
         overrideUndoFrame: CGRect? = nil
     ) -> Bool {
-        snap(window, to: .regular(span), in: layout, on: display, overrideUndoFrame: overrideUndoFrame)
+        snap(
+            window,
+            to: .regular(span),
+            in: layout,
+            on: display,
+            spaceID: spaceID,
+            overrideUndoFrame: overrideUndoFrame
+        )
     }
 
     /// Snaps `window` into any `SnapTarget` (regular or dynamic mosaic) of `layout` on `display`.
@@ -200,6 +209,7 @@ final class WindowManager {
         to target: SnapTarget,
         in layout: GridLayout,
         on display: DisplayInfo,
+        spaceID: String? = nil,
         overrideUndoFrame: CGRect? = nil
     ) -> Bool {
         let clampedTarget = layout.clamped(target)
@@ -219,6 +229,7 @@ final class WindowManager {
             snappedWindows[window.key] = SnappedWindowEntry(
                 window: window,
                 displayID: display.id,
+                spaceID: spaceID,
                 target: clampedTarget
             )
         }
@@ -235,15 +246,19 @@ final class WindowManager {
         return setFrame(previousFrame, for: window, recordUndo: false, constrainingTo: nil)
     }
 
-    /// Resolves the `SnapTarget` for `window` on `display` if it was snapped (or matches a tile within tolerance).
+    /// Resolves the `SnapTarget` for `window` on `display` (and optional `spaceID`) if it was snapped
+    /// (or matches a tile within tolerance).
     func resolvedSnappedTarget(
         for window: ManagedWindow,
         initialFrame: CGRect,
         on display: DisplayInfo,
+        spaceID: String? = nil,
         layout: GridLayout,
         tolerance: CGFloat = 24
     ) -> SnapTarget? {
-        if let entry = snappedWindows[window.key], entry.displayID == display.id {
+        if let entry = snappedWindows[window.key],
+           entry.displayID == display.id,
+           (spaceID == nil || entry.spaceID == nil || entry.spaceID == spaceID) {
             let clamped = layout.clamped(entry.target)
             let expected = FrameCalculator.rect(
                 for: clamped,
@@ -272,9 +287,11 @@ final class WindowManager {
         return nil
     }
 
-    /// Returns all currently tracked snapped windows on `display` whose live frames still align with `layout`.
+    /// Returns all currently tracked snapped windows on `display` (scoped to `spaceID` when provided)
+    /// whose live frames still align with `layout`.
     func alignedSnappedWindows(
         on display: DisplayInfo,
+        spaceID: String? = nil,
         layout: GridLayout,
         excluding excludedKey: WindowKey? = nil,
         excludingBundleIDs excludedBundles: Set<String> = [],
@@ -285,6 +302,9 @@ final class WindowManager {
 
         for (key, entry) in snappedWindows {
             if key == excludedKey || entry.displayID != display.id {
+                continue
+            }
+            if let spaceID, let entrySpaceID = entry.spaceID, entrySpaceID != spaceID {
                 continue
             }
             if let bundleID = entry.window.bundleIdentifier, excludedBundles.contains(bundleID) {
@@ -310,9 +330,11 @@ final class WindowManager {
         return result
     }
 
-    /// Realigns all currently snapped windows on `display` after `layout` spacing, dividers, or mode change.
+    /// Realigns all currently snapped windows on `display` (scoped to `spaceID` when provided)
+    /// after `layout` spacing, dividers, or mode change.
     func realignSnappedWindows(
         on display: DisplayInfo,
+        spaceID: String? = nil,
         from previousLayout: GridLayout,
         to updatedLayout: GridLayout,
         excluding excludedKey: WindowKey? = nil,
@@ -320,6 +342,7 @@ final class WindowManager {
     ) {
         let aligned = alignedSnappedWindows(
             on: display,
+            spaceID: spaceID,
             layout: previousLayout,
             excluding: excludedKey,
             excludingBundleIDs: excludedBundles
@@ -350,6 +373,7 @@ final class WindowManager {
             snappedWindows[entry.window.key] = SnappedWindowEntry(
                 window: entry.window,
                 displayID: display.id,
+                spaceID: spaceID ?? entry.spaceID,
                 target: mappedTarget
             )
         }

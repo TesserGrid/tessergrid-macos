@@ -24,6 +24,7 @@
 		A10000160000000000000001 /* ShortcutRecorderButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000180000000000000001 /* ShortcutRecorderButton.swift */; };
 		A10000170000000000000001 /* SystemThemeObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000190000000000000001 /* SystemThemeObserver.swift */; };
 		A10000190000000000000001 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000210000000000000001 /* UpdateChecker.swift */; };
+		A10000220000000000000001 /* SpaceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000240000000000000001 /* SpaceManager.swift */; };
 		A10000180000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000200000000000000001 /* Assets.xcassets */; };
 		A10000040000000000000001 /* GridCore in Frameworks */ = {isa = PBXBuildFile; productRef = A80000010000000000000001 /* GridCore */; };
 		A10000200000000000000001 /* TesserGridAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000220000000000000001 /* TesserGridAppTests.swift */; };
@@ -58,6 +59,7 @@
 		A20000180000000000000001 /* ShortcutRecorderButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorderButton.swift; sourceTree = "<group>"; };
 		A20000190000000000000001 /* SystemThemeObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemThemeObserver.swift; sourceTree = "<group>"; };
 		A20000210000000000000001 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
+		A20000240000000000000001 /* SpaceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceManager.swift; sourceTree = "<group>"; };
 		A20000040000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000050000000000000001 /* TesserGrid.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TesserGrid.entitlements; sourceTree = "<group>"; };
 		A20000200000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -128,6 +130,7 @@
 				A20000150000000000000001 /* LaunchAtLoginManager.swift */,
 				A20000190000000000000001 /* SystemThemeObserver.swift */,
 				A20000210000000000000001 /* UpdateChecker.swift */,
+				A20000240000000000000001 /* SpaceManager.swift */,
 			);
 			path = System;
 			sourceTree = "<group>";
@@ -312,6 +315,7 @@
 				A10000160000000000000001 /* ShortcutRecorderButton.swift in Sources */,
 				A10000170000000000000001 /* SystemThemeObserver.swift in Sources */,
 				A10000190000000000000001 /* UpdateChecker.swift in Sources */,
+				A10000220000000000000001 /* SpaceManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

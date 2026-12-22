@@ -336,4 +336,107 @@ struct TesserGridAppTests {
         }
         #expect(SettingsTab(toolbarIdentifier: NSToolbarItem.Identifier("com.tessergrid.settings.unknown")) == nil)
     }
+
+    @Test("SpaceManager parses separate-display and shared-Main managed spaces cleanly")
+    func spaceManagerParsing() {
+        let separateRaw: [[String: Any]] = [
+            [
+                "Display Identifier": "DISP-UUID-1",
+                "Current Space": ["uuid": "SPACE-2", "id64": NSNumber(value: 20), "type": NSNumber(value: 0)],
+                "Spaces": [
+                    ["uuid": "SPACE-1", "id64": NSNumber(value: 10), "type": NSNumber(value: 0)],
+                    ["uuid": "SPACE-2", "id64": NSNumber(value: 20), "type": NSNumber(value: 0)],
+                    ["uuid": "FULLSCREEN-1", "id64": NSNumber(value: 30), "type": NSNumber(value: 4)]
+                ]
+            ]
+        ]
+        let separate = SpaceManager.parseManagedDisplaySpaces(separateRaw)
+        #expect(separate.activeSpace(forDisplayID: "DISP-UUID-1")?.id == "SPACE-2")
+        #expect(separate.activeSpace(forDisplayID: "DISP-UUID-1")?.displayName == "Desktop 2")
+        let allSpaces = separate.spaces(forDisplayID: "DISP-UUID-1")
+        #expect(allSpaces.count == 3)
+        #expect(allSpaces[0].desktopIndex == 1)
+        #expect(allSpaces[1].desktopIndex == 2)
+        #expect(allSpaces[2].isUserDesktop == false)
+        #expect(allSpaces[2].desktopIndex == nil)
+
+        // Shared Spaces mode ("Main") falls back for any display ID
+        let sharedRaw: [[String: Any]] = [
+            [
+                "Display Identifier": "Main",
+                "Current Space": ["uuid": "", "id64": NSNumber(value: 42), "type": NSNumber(value: 0)],
+                "Spaces": [
+                    ["uuid": "", "id64": NSNumber(value: 41), "type": NSNumber(value: 0)],
+                    ["uuid": "", "id64": NSNumber(value: 42), "type": NSNumber(value: 0)]
+                ]
+            ]
+        ]
+        let shared = SpaceManager.parseManagedDisplaySpaces(sharedRaw)
+        #expect(shared.activeSpace(forDisplayID: "ANY-MONITOR")?.id == "space-42")
+        #expect(shared.activeSpace(forDisplayID: "ANY-MONITOR")?.displayName == "Desktop 2")
+    }
+
+    @Test("AppModel assigns and switches different grids per workspace on the same monitor")
+    func appModelPerWorkspaceLayouts() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let displayID = DisplayManager().primaryDisplay?.id ?? "primary"
+        var activeSpaceUUID = "SPACE-DESK-1"
+
+        let spaceManager = SpaceManager(observeSystemNotifications: false) {
+            let s1 = SpaceInfo(
+                id: "SPACE-DESK-1",
+                cgSpaceID: 1,
+                displayID: displayID,
+                desktopIndex: 1,
+                isUserDesktop: true,
+                isCurrent: activeSpaceUUID == "SPACE-DESK-1"
+            )
+            let s2 = SpaceInfo(
+                id: "SPACE-DESK-2",
+                cgSpaceID: 2,
+                displayID: displayID,
+                desktopIndex: 2,
+                isUserDesktop: true,
+                isCurrent: activeSpaceUUID == "SPACE-DESK-2"
+            )
+            let active = activeSpaceUUID == "SPACE-DESK-1" ? s1 : s2
+            return SpaceSnapshot(
+                spacesByDisplayID: [displayID: [s1, s2]],
+                activeSpaceByDisplayID: [displayID: active],
+                sharedSpaces: [],
+                sharedActiveSpace: nil
+            )
+        }
+
+        let model = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
+        let layouts = model.layouts
+        #expect(layouts.count >= 2)
+        let layoutA = layouts[0]
+        let layoutB = layouts[1]
+
+        // Monitor default = layoutA, Desktop 2 override = layoutB
+        model.selectLayout(layoutA, scope: .displayDefault)
+        model.selectLayout(layoutB, scope: .workspace(spaceID: "SPACE-DESK-2"))
+
+        // While on Desktop 1 -> inherits layoutA
+        #expect(model.activeLayout.id == layoutA.id)
+        #expect(!model.hasExplicitActiveWorkspaceLayout)
+
+        // Switch to Desktop 2 -> resolves layoutB
+        activeSpaceUUID = "SPACE-DESK-2"
+        spaceManager.refresh()
+        #expect(model.activeLayout.id == layoutB.id)
+        #expect(model.hasExplicitActiveWorkspaceLayout)
+
+        // Reloading from disk preserves per-workspace assignments
+        let reloaded = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
+        #expect(reloaded.activeLayout.id == layoutB.id)
+
+        // Clearing workspace override restores monitor default (layoutA)
+        reloaded.clearWorkspaceAssignment()
+        #expect(reloaded.activeLayout.id == layoutA.id)
+        #expect(!reloaded.hasExplicitActiveWorkspaceLayout)
+    }
 }

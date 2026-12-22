@@ -10,6 +10,7 @@ struct SettingsView: View {
 
     @State private var manualBundleID: String = ""
     @State private var selectedDisplayID: String = ""
+    @State private var selectedSpaceID: String = ""
     @State private var transferStatusMessage: String?
     @State private var transferStatusIsError: Bool = false
     @State private var copiedBrewCommand: Bool = false
@@ -32,9 +33,19 @@ struct SettingsView: View {
         .frame(minWidth: 580, maxWidth: .infinity, minHeight: 460, maxHeight: .infinity)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: navigation.selectedTab)
         .onAppear {
+            model.spaceManager.refresh()
             model.refreshCachedActiveDisplay()
             if selectedDisplayID.isEmpty {
                 selectedDisplayID = model.activeDisplayID
+            }
+            if selectedSpaceID.isEmpty, let activeSpace = model.activeSpaceID(forDisplayID: selectedDisplayID) {
+                selectedSpaceID = activeSpace
+            }
+        }
+        .onChange(of: selectedDisplayID) { _, newDisplayID in
+            let validSpaceIDs = Set(model.userSpaces(forDisplayID: newDisplayID).map(\.id))
+            if !selectedSpaceID.isEmpty && !validSpaceIDs.contains(selectedSpaceID) {
+                selectedSpaceID = model.activeSpaceID(forDisplayID: newDisplayID) ?? ""
             }
         }
         .onChange(of: navigation.recordingAction) { _, activeAction in
@@ -263,10 +274,18 @@ struct SettingsView: View {
     private var gridTab: some View {
         let displays = model.displays
         let targetDisplay = displays.first(where: { $0.id == selectedDisplayID }) ?? model.activeDisplay
-        let layout = targetDisplay.map { model.state.layout(forDisplayID: $0.id) } ?? model.activeLayout
+        let targetDisplayID = targetDisplay?.id ?? model.activeDisplayID
+        let spaces = model.userSpaces(forDisplayID: targetDisplayID)
+        let activeSpaceID = model.activeSpaceID(forDisplayID: targetDisplayID)
+        let effectiveSpaceID: String? = (!selectedSpaceID.isEmpty && spaces.contains(where: { $0.id == selectedSpaceID }))
+            ? selectedSpaceID
+            : nil
+        let assignmentScope: LayoutAssignmentScope = effectiveSpaceID.map { .workspace(spaceID: $0) } ?? .displayDefault
+        let layout = model.layout(forDisplayID: targetDisplayID, spaceID: effectiveSpaceID)
+        let hasWorkspaceOverride = model.hasExplicitWorkspaceLayout(forDisplayID: targetDisplayID, spaceID: effectiveSpaceID)
 
         return Form {
-            Section("Display & Preset") {
+            Section("Display, Workspace & Preset") {
                 if displays.count > 1 {
                     Picker("Monitor", selection: $selectedDisplayID) {
                         ForEach(displays) { display in
@@ -277,17 +296,54 @@ struct SettingsView: View {
                     LabeledContent("Monitor", value: onlyDisplay.localizedName)
                 }
 
+                if !spaces.isEmpty {
+                    Picker("Workspace", selection: $selectedSpaceID) {
+                        Text("All Workspaces (Monitor Default)").tag("")
+                        ForEach(spaces) { space in
+                            let isCurrent = space.id == activeSpaceID
+                            let hasCustom = model.hasExplicitWorkspaceLayout(forDisplayID: targetDisplayID, spaceID: space.id)
+                            let suffix = [
+                                isCurrent ? "Active" : nil,
+                                hasCustom ? "Custom" : nil
+                            ].compactMap { $0 }.joined(separator: " • ")
+                            Text(suffix.isEmpty ? space.displayName : "\(space.displayName) (\(suffix))")
+                                .tag(space.id)
+                        }
+                    }
+                }
+
                 Picker("Assigned Grid", selection: Binding(
                     get: { layout.id },
                     set: { newID in
                         if let found = model.layouts.first(where: { $0.id == newID }) {
-                            model.selectLayout(found, for: targetDisplay)
+                            model.selectLayout(found, for: targetDisplay, scope: assignmentScope)
                         }
                     }
                 )) {
                     ForEach(model.layouts) { preset in
                         Text("\(preset.name) (\(preset.summaryLabel))")
                             .tag(preset.id)
+                    }
+                }
+
+                if let effectiveSpaceID {
+                    HStack {
+                        Text(
+                            hasWorkspaceOverride
+                                ? "Using a custom grid for this workspace."
+                                : "Inheriting this monitor's default grid."
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                        Spacer()
+
+                        if hasWorkspaceOverride {
+                            Button("Use Monitor Default") {
+                                model.clearWorkspaceAssignment(for: targetDisplay, spaceID: effectiveSpaceID)
+                            }
+                            .controlSize(.small)
+                        }
                     }
                 }
 
@@ -298,7 +354,7 @@ struct SettingsView: View {
                 HStack {
                     Spacer()
                     Button {
-                        model.openGridEditor(for: targetDisplay)
+                        model.openGridEditor(for: targetDisplay, scope: assignmentScope)
                     } label: {
                         Label("Open Interactive Grid Editor…", systemImage: "slider.horizontal.3")
                     }
@@ -314,7 +370,7 @@ struct SettingsView: View {
                     Slider(
                         value: Binding(
                             get: { layout.cellGap },
-                            set: { model.setWindowGap($0, for: targetDisplay) }
+                            set: { model.setWindowGap($0, for: targetDisplay, scope: assignmentScope) }
                         ),
                         in: 0...48,
                         step: 2
@@ -338,7 +394,7 @@ struct SettingsView: View {
                     Slider(
                         value: Binding(
                             get: { layout.outerMargin },
-                            set: { model.setOuterMargin($0, for: targetDisplay) }
+                            set: { model.setOuterMargin($0, for: targetDisplay, scope: assignmentScope) }
                         ),
                         in: 0...48,
                         step: 2

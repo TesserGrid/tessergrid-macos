@@ -1,21 +1,28 @@
 import Foundation
 
-/// Full persisted application state: layouts, per-display assignments, and preferences.
+/// Full persisted application state: layouts, per-display and per-workspace assignments, and preferences.
 public struct WorkspaceState: Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 1
+    public static let currentSchemaVersion = 2
 
     public var schemaVersion: Int
     public var layouts: [GridLayout]
     /// Maps a stable display identifier (e.g., CGDisplay UUID string) to a `GridLayout.id`.
     public var displayAssignments: [String: UUID]
+    /// Maps a composite `(displayID, spaceID)` workspace key (`"<displayID>::<spaceID>"`) to a `GridLayout.id`.
+    public var workspaceAssignments: [String: UUID]
     /// Fallback layout used for displays without an explicit assignment.
     public var defaultLayoutID: UUID
     public var settings: AppSettings
+
+    public static func workspaceAssignmentKey(displayID: String, spaceID: String) -> String {
+        "\(displayID)::\(spaceID)"
+    }
 
     public init(
         schemaVersion: Int = WorkspaceState.currentSchemaVersion,
         layouts: [GridLayout],
         displayAssignments: [String: UUID] = [:],
+        workspaceAssignments: [String: UUID] = [:],
         defaultLayoutID: UUID? = nil,
         settings: AppSettings = AppSettings()
     ) {
@@ -31,7 +38,26 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
 
         let validIDs = Set(nonEmptyLayouts.map(\.id))
         self.displayAssignments = displayAssignments.filter { validIDs.contains($0.value) }
+        self.workspaceAssignments = workspaceAssignments.filter { validIDs.contains($0.value) }
         self.settings = settings
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        let layouts = try container.decode([GridLayout].self, forKey: .layouts)
+        let displayAssignments = try container.decodeIfPresent([String: UUID].self, forKey: .displayAssignments) ?? [:]
+        let workspaceAssignments = try container.decodeIfPresent([String: UUID].self, forKey: .workspaceAssignments) ?? [:]
+        let defaultLayoutID = try container.decodeIfPresent(UUID.self, forKey: .defaultLayoutID)
+        let settings = try container.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
+        self.init(
+            schemaVersion: max(schemaVersion, Self.currentSchemaVersion),
+            layouts: layouts,
+            displayAssignments: displayAssignments,
+            workspaceAssignments: workspaceAssignments,
+            defaultLayoutID: defaultLayoutID,
+            settings: settings
+        )
     }
 
     public static func initialDefault() -> WorkspaceState {
@@ -39,13 +65,28 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         return WorkspaceState(
             layouts: presets,
             displayAssignments: [:],
+            workspaceAssignments: [:],
             defaultLayoutID: presets[0].id,
             settings: AppSettings()
         )
     }
 
-    /// Returns the assigned layout for `displayID`, or the default layout if none is assigned.
-    public func layout(forDisplayID displayID: String) -> GridLayout {
+    /// Returns whether `(displayID, spaceID)` has an explicit workspace-level grid assignment.
+    public func hasWorkspaceAssignment(forDisplayID displayID: String, spaceID: String) -> Bool {
+        let key = Self.workspaceAssignmentKey(displayID: displayID, spaceID: spaceID)
+        guard let assignedID = workspaceAssignments[key] else { return false }
+        return layouts.contains(where: { $0.id == assignedID })
+    }
+
+    /// Returns the assigned layout for `(displayID, spaceID)`, falling back to `displayID` and then `defaultLayoutID`.
+    public func layout(forDisplayID displayID: String, spaceID: String? = nil) -> GridLayout {
+        if let spaceID, !spaceID.isEmpty {
+            let key = Self.workspaceAssignmentKey(displayID: displayID, spaceID: spaceID)
+            if let workspaceLayoutID = workspaceAssignments[key],
+               let found = layouts.first(where: { $0.id == workspaceLayoutID }) {
+                return found
+            }
+        }
         if let assignedID = displayAssignments[displayID],
            let found = layouts.first(where: { $0.id == assignedID }) {
             return found
@@ -56,12 +97,23 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         return layouts[0]
     }
 
-    /// Assigns `layoutID` to `displayID` if `layoutID` exists in `layouts`.
+    /// Assigns `layoutID` to `(displayID, spaceID)` when `spaceID` is provided, or to `displayID` otherwise.
     @discardableResult
-    public mutating func assign(layoutID: UUID, toDisplayID displayID: String) -> Bool {
+    public mutating func assign(layoutID: UUID, toDisplayID displayID: String, spaceID: String? = nil) -> Bool {
         guard layouts.contains(where: { $0.id == layoutID }) else { return false }
-        displayAssignments[displayID] = layoutID
+        if let spaceID, !spaceID.isEmpty {
+            let key = Self.workspaceAssignmentKey(displayID: displayID, spaceID: spaceID)
+            workspaceAssignments[key] = layoutID
+        } else {
+            displayAssignments[displayID] = layoutID
+        }
         return true
+    }
+
+    /// Clears a workspace-specific override so `(displayID, spaceID)` inherits the display's assigned layout.
+    public mutating func clearWorkspaceAssignment(forDisplayID displayID: String, spaceID: String) {
+        let key = Self.workspaceAssignmentKey(displayID: displayID, spaceID: spaceID)
+        workspaceAssignments.removeValue(forKey: key)
     }
 
     /// Inserts a new layout or replaces an existing one with the same `id`.
@@ -87,6 +139,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         for (displayID, assignedID) in displayAssignments where assignedID == id {
             displayAssignments[displayID] = defaultLayoutID
         }
+        workspaceAssignments = workspaceAssignments.filter { $0.value != id }
         return true
     }
 }
@@ -202,6 +255,7 @@ public struct PresetStore: Sendable {
             schemaVersion: decoded.schemaVersion,
             layouts: decoded.layouts,
             displayAssignments: decoded.displayAssignments,
+            workspaceAssignments: decoded.workspaceAssignments,
             defaultLayoutID: decoded.defaultLayoutID,
             settings: decoded.settings
         )

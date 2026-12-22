@@ -26,6 +26,9 @@ private struct MenuBarContentView: View {
 
     var body: some View {
         let active = model.activeLayout
+        let activeSpaceName = model.activeSpace?.displayName
+        let sectionTitle = activeSpaceName.map { "\(active.name) (\(active.summaryLabel)) — \($0)" }
+            ?? "\(active.name) (\(active.summaryLabel))"
 
         if !model.hasAccessibilityAccess {
             Button("Grant Accessibility Permission…") {
@@ -37,7 +40,7 @@ private struct MenuBarContentView: View {
             Divider()
         }
 
-        Section("\(active.name) (\(active.summaryLabel))") {
+        Section(sectionTitle) {
             Button("Edit Grid Layout…") {
                 model.openGridEditor()
             }
@@ -45,12 +48,26 @@ private struct MenuBarContentView: View {
             Menu("Switch Layout") {
                 ForEach(model.layouts) { layout in
                     Button {
-                        model.selectLayout(layout)
+                        model.selectLayout(layout, scope: .activeWorkspace)
                     } label: {
                         if layout.id == active.id {
                             Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
                         } else {
                             Text("\(layout.name) (\(layout.summaryLabel))")
+                        }
+                    }
+                }
+
+                if model.activeSpace != nil {
+                    Divider()
+
+                    Button("Set Current Layout as Monitor Default") {
+                        model.selectLayout(active, scope: .displayDefault)
+                    }
+
+                    if model.hasExplicitActiveWorkspaceLayout {
+                        Button("Use Monitor Default on \(activeSpaceName ?? "Workspace")") {
+                            model.clearWorkspaceAssignment()
                         }
                     }
                 }

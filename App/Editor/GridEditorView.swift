@@ -29,6 +29,7 @@ final class GridEditorViewModel {
     var isPresented: Bool = false
     var displays: [DisplayInfo]
     var targetDisplay: DisplayInfo
+    var workspaceLabel: String?
     var allLayouts: [GridCore.GridLayout]
     var draftLayout: GridCore.GridLayout
     var activeDivider: ActiveDivider?
@@ -47,6 +48,7 @@ final class GridEditorViewModel {
     init(
         displays: [DisplayInfo],
         targetDisplay: DisplayInfo,
+        workspaceLabel: String? = nil,
         allLayouts: [GridCore.GridLayout],
         initialLayout: GridCore.GridLayout,
         onSelectDisplay: @escaping @MainActor (DisplayInfo) -> Void,
@@ -57,6 +59,7 @@ final class GridEditorViewModel {
     ) {
         self.displays = displays
         self.targetDisplay = targetDisplay
+        self.workspaceLabel = workspaceLabel
         self.allLayouts = allLayouts
         self.draftLayout = initialLayout
         self.onSelectDisplay = onSelectDisplay
@@ -1153,6 +1156,19 @@ struct GridEditorView: View {
                     }
                     .labelsHidden()
                     .frame(width: 150)
+                }
+
+                if let workspaceLabel = viewModel.workspaceLabel, !workspaceLabel.isEmpty {
+                    Label(workspaceLabel, systemImage: "macwindow.on.rectangle")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(Color.primary.opacity(0.08))
+                        )
+                        .accessibilityLabel("Target workspace: \(workspaceLabel)")
                 }
 
                 Divider()

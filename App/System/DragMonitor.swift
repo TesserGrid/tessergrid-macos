@@ -10,7 +10,8 @@ struct DragMonitorConfiguration: Sendable {
     let isEnabled: Bool
     let settings: AppSettings
     let layoutForDisplay: @MainActor (String) -> GridLayout
-    let onLiveLayoutUpdated: @MainActor (GridLayout, DisplayInfo, Bool) -> Void
+    let activeSpaceIDForDisplay: @MainActor (String) -> String?
+    let onLiveLayoutUpdated: @MainActor (GridLayout, DisplayInfo, String?, Bool) -> Void
 }
 
 private struct RawDragEvent: Sendable {
@@ -77,6 +78,7 @@ final class DragMonitor {
 
     private struct LinkedResizeSession {
         let display: DisplayInfo
+        let spaceID: String?
         let baseLayout: GridLayout
         var latestLayout: GridLayout
         let windowTarget: SnapTarget
@@ -547,11 +549,13 @@ final class DragMonitor {
                 return false
             }
             guard let display = displayManager.display(forAXWindowFrame: initialFrame) else { return false }
+            let spaceID = config.activeSpaceIDForDisplay(display.id)
             let layout = config.layoutForDisplay(display.id)
             guard let target = windowManager.resolvedSnappedTarget(
                 for: window,
                 initialFrame: initialFrame,
                 on: display,
+                spaceID: spaceID,
                 layout: layout
             ) else {
                 return false
@@ -560,6 +564,7 @@ final class DragMonitor {
             let excluded = Set(config.settings.excludedBundleIdentifiers)
             let neighbors = windowManager.alignedSnappedWindows(
                 on: display,
+                spaceID: spaceID,
                 layout: layout,
                 excluding: window.key,
                 excludingBundleIDs: excluded
@@ -569,6 +574,7 @@ final class DragMonitor {
 
             currentSession.linkedResize = LinkedResizeSession(
                 display: display,
+                spaceID: spaceID,
                 baseLayout: layout,
                 latestLayout: layout,
                 windowTarget: target,
@@ -653,7 +659,7 @@ final class DragMonitor {
             }
         }
 
-        config.onLiveLayoutUpdated(result.updatedLayout, linked.display, false)
+        config.onLiveLayoutUpdated(result.updatedLayout, linked.display, linked.spaceID, false)
     }
 
     private func handleLeftMouseUp(
@@ -678,7 +684,7 @@ final class DragMonitor {
             if let finalLinked = session?.linkedResize {
                 windowManager.restoreEnhancedUI(forPIDs: finalLinked.suspendedEnhancedUIPIDs)
                 if !config.settings.lockGridLayout, finalLinked.latestLayout != finalLinked.baseLayout {
-                    config.onLiveLayoutUpdated(finalLinked.latestLayout, finalLinked.display, true)
+                    config.onLiveLayoutUpdated(finalLinked.latestLayout, finalLinked.display, finalLinked.spaceID, true)
                 }
             }
             session = nil
@@ -699,6 +705,7 @@ final class DragMonitor {
             return
         }
 
+        let spaceID = config.activeSpaceIDForDisplay(display.id)
         let layout = config.layoutForDisplay(display.id)
         let targetFrame = FrameCalculator.rect(
             for: target,
@@ -712,6 +719,7 @@ final class DragMonitor {
             to: target,
             in: layout,
             on: display,
+            spaceID: spaceID,
             overrideUndoFrame: finishedSession.initialFrame
         )
 
