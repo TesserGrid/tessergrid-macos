@@ -53,7 +53,9 @@ final class OverlayWindowController {
         highlightedTarget: SnapTarget?,
         isSweepSpanning: Bool,
         triggerModifier: DragTriggerModifier,
-        sweepModifierSymbol: String
+        sweepModifierSymbol: String,
+        workspaceName: String? = nil,
+        isGridLocked: Bool = false
     ) {
         // Avoid redundant @Observable writes and SwiftUI re-renders when drag stays in the same zone
         if isVisible,
@@ -63,7 +65,9 @@ final class OverlayWindowController {
            viewModel.highlightedTarget == highlightedTarget,
            viewModel.isSweepSpanning == isSweepSpanning,
            viewModel.triggerModifier == triggerModifier,
-           viewModel.sweepModifierSymbol == sweepModifierSymbol {
+           viewModel.sweepModifierSymbol == sweepModifierSymbol,
+           viewModel.workspaceName == workspaceName,
+           viewModel.isGridLocked == isGridLocked {
             return
         }
 
@@ -78,6 +82,8 @@ final class OverlayWindowController {
         if viewModel.triggerModifier != triggerModifier { viewModel.triggerModifier = triggerModifier }
         if viewModel.sweepModifierSymbol != sweepModifierSymbol { viewModel.sweepModifierSymbol = sweepModifierSymbol }
         if viewModel.displayName != display.localizedName { viewModel.displayName = display.localizedName }
+        if viewModel.workspaceName != workspaceName { viewModel.workspaceName = workspaceName }
+        if viewModel.isGridLocked != isGridLocked { viewModel.isGridLocked = isGridLocked }
 
         positionPanel(on: display)
         presentPanel()

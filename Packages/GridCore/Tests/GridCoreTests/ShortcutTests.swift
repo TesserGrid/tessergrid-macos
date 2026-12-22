@@ -16,6 +16,7 @@ struct ShortcutTests {
         #expect(ShortcutBinding.defaults[.snapFullGrid]?.displayString == "⌃⌥↩")
         #expect(ShortcutBinding.defaults[.undoLastSnap]?.displayString == "⌃⌥Z")
         #expect(ShortcutBinding.defaults[.toggleGridEditor]?.displayString == "⌃⌥G")
+        #expect(ShortcutBinding.defaults[.toggleLockGridLayout]?.displayString == "⌃⌥L")
     }
 
     @Test("Legacy AppSettings JSON decodes cleanly with default shortcuts and linked resizing")
@@ -32,6 +33,7 @@ struct ShortcutTests {
         let decoded = try JSONDecoder().decode(AppSettings.self, from: Data(legacyJSON.utf8))
         #expect(decoded.enableDragToSnap == true)
         #expect(decoded.dragTrigger == .option)
+        #expect(decoded.sweepModifier == .automatic)
         #expect(decoded.dividerSpanThreshold == 20)
         #expect(!decoded.enableDividerAutoSpan)
         #expect(decoded.enableLinkedWindowResizing == true)

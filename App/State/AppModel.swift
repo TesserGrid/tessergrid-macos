@@ -116,6 +116,7 @@ final class AppModel {
                     settings: AppSettings(),
                     layoutForDisplay: { _ in .defaultTwoByFour() },
                     activeSpaceIDForDisplay: { _ in nil },
+                    activeSpaceNameForDisplay: { _ in nil },
                     onLiveLayoutUpdated: { _, _, _, _ in }
                 )
             }
@@ -127,6 +128,9 @@ final class AppModel {
                 },
                 activeSpaceIDForDisplay: { [weak self] displayID in
                     self?.activeSpaceID(forDisplayID: displayID)
+                },
+                activeSpaceNameForDisplay: { [weak self] displayID in
+                    self?.activeSpace(forDisplayID: displayID)?.displayName
                 },
                 onLiveLayoutUpdated: { [weak self] updatedLayout, display, spaceID, shouldPersist in
                     guard let self, !self.state.settings.lockGridLayout else { return }
@@ -268,6 +272,28 @@ final class AppModel {
             state.settings.dragTrigger = newValue
             persist()
         }
+    }
+
+    var sweepModifier: SweepModifier {
+        get { state.settings.sweepModifier }
+        set {
+            state.settings.sweepModifier = newValue
+            persist()
+        }
+    }
+
+    var unusedWorkspaceAssignmentCount: Int {
+        state.unusedWorkspaceAssignmentCount(knownSpaceIDs: spaceManager.allKnownSpaceIDs)
+    }
+
+    @discardableResult
+    func pruneUnusedWorkspaceAssignments() -> Int {
+        spaceManager.refresh()
+        let removed = state.pruneWorkspaceAssignments(keepingSpaceIDs: spaceManager.allKnownSpaceIDs)
+        if removed > 0 {
+            persist()
+        }
+        return removed
     }
 
     var dividerSpanThreshold: Double {
@@ -515,6 +541,20 @@ final class AppModel {
                 openGridEditor()
             }
         case .cycleNextLayout: cycleNextLayout(showFeedback: true)
+        case .toggleLockGridLayout: toggleLockGridLayout(showFeedback: true)
+        }
+    }
+
+    func toggleLockGridLayout(showFeedback: Bool = false) {
+        lockGridLayout.toggle()
+        if showFeedback, let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay {
+            overlayController.flashToast(
+                on: targetDisplay,
+                title: lockGridLayout ? "Grid Layout Locked" : "Grid Layout Unlocked",
+                subtitle: lockGridLayout
+                    ? "Dividers protected from accidental resize"
+                    : "Linked window resizing resumed"
+            )
         }
     }
 

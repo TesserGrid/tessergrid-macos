@@ -51,6 +51,26 @@ struct SpaceSnapshot: Equatable, Sendable {
         }
         return sharedSpaces
     }
+
+    /// All Space identifiers currently known across every connected display (and shared Spaces).
+    var allKnownSpaceIDs: Set<String> {
+        var result = Set<String>()
+        for spaces in spacesByDisplayID.values {
+            for space in spaces {
+                result.insert(space.id)
+            }
+        }
+        for active in activeSpaceByDisplayID.values {
+            result.insert(active.id)
+        }
+        for space in sharedSpaces {
+            result.insert(space.id)
+        }
+        if let sharedActiveSpace {
+            result.insert(sharedActiveSpace.id)
+        }
+        return result
+    }
 }
 
 /// Dynamically resolves CoreGraphics private Space query symbols at runtime so the app builds
@@ -145,6 +165,10 @@ final class SpaceManager {
 
     func space(withID spaceID: String, onDisplayID displayID: String) -> SpaceInfo? {
         snapshot.spaces(forDisplayID: displayID).first { $0.id == spaceID }
+    }
+
+    var allKnownSpaceIDs: Set<String> {
+        snapshot.allKnownSpaceIDs
     }
 
     /// Parses the raw array returned by `CGSCopyManagedDisplaySpaces` into a strongly-typed `SpaceSnapshot`.

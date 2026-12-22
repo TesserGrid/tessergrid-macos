@@ -172,4 +172,29 @@ struct PresetStoreTests {
         #expect(migrated.workspaceAssignments.isEmpty)
         #expect(migrated.layout(forDisplayID: "DISP-1", spaceID: "SPACE-X").id == base.id)
     }
+
+    @Test("Pruning unused workspace assignments removes only deleted Spaces and guards empty active sets")
+    func pruneUnusedWorkspaceAssignments() {
+        let base = GridLayout.defaultTwoByFour()
+        let focus = GridLayout.mosaic(name: "Focus + Stack", root: .focusAndStack())
+        var state = WorkspaceState(layouts: [base, focus], defaultLayoutID: base.id)
+
+        _ = state.assign(layoutID: focus.id, toDisplayID: "DISP-1", spaceID: "LIVE-1")
+        _ = state.assign(layoutID: focus.id, toDisplayID: "DISP-1", spaceID: "DELETED-2")
+        _ = state.assign(layoutID: focus.id, toDisplayID: "DISP-2", spaceID: "DELETED-3")
+
+        // Empty known set must never wipe assignments
+        #expect(state.unusedWorkspaceAssignmentCount(knownSpaceIDs: []) == 0)
+        let prunedWithEmpty = state.pruneWorkspaceAssignments(keepingSpaceIDs: [])
+        #expect(prunedWithEmpty == 0)
+        #expect(state.workspaceAssignments.count == 3)
+
+        // Known set containing only LIVE-1 prunes the two deleted Spaces
+        #expect(state.unusedWorkspaceAssignmentCount(knownSpaceIDs: ["LIVE-1"]) == 2)
+        let pruned = state.pruneWorkspaceAssignments(keepingSpaceIDs: ["LIVE-1"])
+        #expect(pruned == 2)
+        #expect(state.hasWorkspaceAssignment(forDisplayID: "DISP-1", spaceID: "LIVE-1"))
+        #expect(!state.hasWorkspaceAssignment(forDisplayID: "DISP-1", spaceID: "DELETED-2"))
+        #expect(!state.hasWorkspaceAssignment(forDisplayID: "DISP-2", spaceID: "DELETED-3"))
+    }
 }

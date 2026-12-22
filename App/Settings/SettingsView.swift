@@ -101,6 +101,13 @@ struct SettingsView: View {
                     }
                 }
 
+                Picker("Sweep-Span Key", selection: $model.sweepModifier) {
+                    ForEach(SweepModifier.allCases, id: \.self) { modifier in
+                        Text(modifier.displayName).tag(modifier)
+                    }
+                }
+                .help("Hold this key while dragging with the snap overlay open to sweep across multiple tiles.")
+
                 Toggle("Auto-Span Across Dividers & Corners", isOn: $model.enableDividerAutoSpan)
 
                 if model.enableDividerAutoSpan {
@@ -344,6 +351,19 @@ struct SettingsView: View {
                             }
                             .controlSize(.small)
                         }
+                    }
+                }
+
+                if model.unusedWorkspaceAssignmentCount > 0 {
+                    HStack {
+                        Text("\(model.unusedWorkspaceAssignmentCount) saved override(s) belong to removed Spaces.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Clear Unused Overrides") {
+                            _ = model.pruneUnusedWorkspaceAssignments()
+                        }
+                        .controlSize(.small)
                     }
                 }
 

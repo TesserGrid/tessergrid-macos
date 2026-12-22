@@ -11,6 +11,7 @@ struct DragMonitorConfiguration: Sendable {
     let settings: AppSettings
     let layoutForDisplay: @MainActor (String) -> GridLayout
     let activeSpaceIDForDisplay: @MainActor (String) -> String?
+    let activeSpaceNameForDisplay: @MainActor (String) -> String?
     let onLiveLayoutUpdated: @MainActor (GridLayout, DisplayInfo, String?, Bool) -> Void
 }
 
@@ -363,6 +364,7 @@ final class DragMonitor {
                 || Self.shouldSuppressLinkedResize(
                     flags: flags,
                     dragTrigger: config.settings.dragTrigger,
+                    sweepModifier: config.settings.sweepModifier,
                     isDragToSnapEnabled: config.isEnabled
                 ) {
                 return
@@ -485,13 +487,14 @@ final class DragMonitor {
     static func shouldSuppressLinkedResize(
         flags: CGEventFlags,
         dragTrigger: DragTriggerModifier,
+        sweepModifier: SweepModifier = .automatic,
         isDragToSnapEnabled: Bool,
         lockGridLayout: Bool = false
     ) -> Bool {
         if lockGridLayout {
             return true
         }
-        let (sweepFlag, _) = secondarySweepModifier(for: dragTrigger)
+        let (sweepFlag, _) = secondarySweepModifier(for: dragTrigger, preferred: sweepModifier)
         if flags.contains(sweepFlag) {
             return true
         }
@@ -543,6 +546,7 @@ final class DragMonitor {
             guard !Self.shouldSuppressLinkedResize(
                 flags: combinedFlags,
                 dragTrigger: config.settings.dragTrigger,
+                sweepModifier: config.settings.sweepModifier,
                 isDragToSnapEnabled: config.isEnabled,
                 lockGridLayout: config.settings.lockGridLayout
             ) else {
@@ -675,6 +679,7 @@ final class DragMonitor {
                 || Self.shouldSuppressLinkedResize(
                     flags: flags,
                     dragTrigger: config.settings.dragTrigger,
+                    sweepModifier: config.settings.sweepModifier,
                     isDragToSnapEnabled: config.isEnabled,
                     lockGridLayout: config.settings.lockGridLayout
                 )
@@ -774,7 +779,10 @@ final class DragMonitor {
             currentSession.sweepAnchorTarget = nil
         }
 
-        let (sweepFlag, sweepSymbol) = Self.secondarySweepModifier(for: config.settings.dragTrigger)
+        let (sweepFlag, sweepSymbol) = Self.secondarySweepModifier(
+            for: config.settings.dragTrigger,
+            preferred: config.settings.sweepModifier
+        )
         let isSweeping = flags.contains(sweepFlag)
 
         let resolvedTarget: SnapTarget?
@@ -824,7 +832,9 @@ final class DragMonitor {
             highlightedTarget: resolvedTarget,
             isSweepSpanning: isSweeping,
             triggerModifier: config.settings.dragTrigger,
-            sweepModifierSymbol: sweepSymbol
+            sweepModifierSymbol: sweepSymbol,
+            workspaceName: config.activeSpaceNameForDisplay(display.id),
+            isGridLocked: config.settings.lockGridLayout
         )
     }
 
@@ -846,10 +856,30 @@ final class DragMonitor {
         }
     }
 
-    static func secondarySweepModifier(for trigger: DragTriggerModifier) -> (CGEventFlags, String) {
+    static func secondarySweepModifier(
+        for trigger: DragTriggerModifier,
+        preferred: SweepModifier = .automatic
+    ) -> (CGEventFlags, String) {
+        let collidesWithTrigger: Bool = switch (preferred, trigger) {
+        case (.option, .option), (.shift, .shift), (.control, .control), (.command, .command):
+            true
+        default:
+            false
+        }
+
+        if preferred != .automatic && !collidesWithTrigger {
+            switch preferred {
+            case .automatic: break
+            case .option: return (.maskAlternate, "⌥")
+            case .shift: return (.maskShift, "⇧")
+            case .control: return (.maskControl, "⌃")
+            case .command: return (.maskCommand, "⌘")
+            }
+        }
+
         switch trigger {
-        case .option: (.maskShift, "⇧")
-        case .shift, .control, .command, .none: (.maskAlternate, "⌥")
+        case .option: return (.maskShift, "⇧")
+        case .shift, .control, .command, .none: return (.maskAlternate, "⌥")
         }
     }
 }

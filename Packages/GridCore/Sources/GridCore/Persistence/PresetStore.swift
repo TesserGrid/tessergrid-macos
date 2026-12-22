@@ -18,6 +18,12 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         "\(displayID)::\(spaceID)"
     }
 
+    public static func extractSpaceID(fromWorkspaceKey key: String) -> String? {
+        guard let range = key.range(of: "::", options: .backwards) else { return nil }
+        let suffix = String(key[range.upperBound...])
+        return suffix.isEmpty ? nil : suffix
+    }
+
     public init(
         schemaVersion: Int = WorkspaceState.currentSchemaVersion,
         layouts: [GridLayout],
@@ -114,6 +120,30 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     public mutating func clearWorkspaceAssignment(forDisplayID displayID: String, spaceID: String) {
         let key = Self.workspaceAssignmentKey(displayID: displayID, spaceID: spaceID)
         workspaceAssignments.removeValue(forKey: key)
+    }
+
+    /// Counts persisted workspace overrides whose `spaceID` is no longer present in `knownSpaceIDs`.
+    /// Returns `0` when `knownSpaceIDs` is empty to guard against transient Space query unavailability.
+    public func unusedWorkspaceAssignmentCount(knownSpaceIDs: Set<String>) -> Int {
+        guard !knownSpaceIDs.isEmpty else { return 0 }
+        return workspaceAssignments.keys.reduce(into: 0) { count, key in
+            if let spaceID = Self.extractSpaceID(fromWorkspaceKey: key), !knownSpaceIDs.contains(spaceID) {
+                count += 1
+            }
+        }
+    }
+
+    /// Removes persisted workspace overrides whose `spaceID` is no longer in `keepingSpaceIDs`.
+    /// No-ops and returns `0` when `keepingSpaceIDs` is empty.
+    @discardableResult
+    public mutating func pruneWorkspaceAssignments(keepingSpaceIDs: Set<String>) -> Int {
+        guard !keepingSpaceIDs.isEmpty else { return 0 }
+        let before = workspaceAssignments.count
+        workspaceAssignments = workspaceAssignments.filter { key, _ in
+            guard let spaceID = Self.extractSpaceID(fromWorkspaceKey: key) else { return false }
+            return keepingSpaceIDs.contains(spaceID)
+        }
+        return before - workspaceAssignments.count
     }
 
     /// Inserts a new layout or replaces an existing one with the same `id`.

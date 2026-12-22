@@ -2,6 +2,14 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.1.4] - 2026-12-22
+
+### Added
+- **Toggle Lock Grid Layout Shortcut (`⌃⌥L`)**: Added a customizable global shortcut to lock/unlock grid dividers on the fly with Liquid Glass toast feedback, plus a subtle lock badge in the drag-to-snap overlay HUD when locked.
+- **Active Workspace Badge in Drag-to-Snap HUD**: Displays the active macOS Space name (e.g., `Desktop 2`) alongside the layout name in the bottom overlay HUD pill.
+- **Custom Sweep-Span Modifier**: Added a **Sweep-Span Key** picker in **Settings → General** (`Automatic`, `Option`, `Shift`, `Control`, or `Command`) with automatic collision avoidance against the drag activation key.
+- **Unused Workspace Override Cleanup**: Added a **Clear Unused Overrides** action in **Settings → Grid & Spacing** to prune persisted layout overrides belonging to deleted macOS Spaces.
+
 ## [0.1.3] - 2026-12-22
 
 ### Added

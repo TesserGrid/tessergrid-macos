@@ -24,12 +24,34 @@ public enum DragTriggerModifier: String, Codable, CaseIterable, Hashable, Sendab
     }
 }
 
+/// Secondary modifier key held while dragging to sweep across multiple grid tiles.
+public enum SweepModifier: String, Codable, CaseIterable, Hashable, Sendable {
+    /// Automatically chooses Option (⌥), or Shift (⇧) when Option is the drag activation key.
+    case automatic
+    case option
+    case shift
+    case control
+    case command
+
+    public var displayName: String {
+        switch self {
+        case .automatic: "Automatic (⌥ / ⇧)"
+        case .option: "Option (⌥)"
+        case .shift: "Shift (⇧)"
+        case .control: "Control (⌃)"
+        case .command: "Command (⌘)"
+        }
+    }
+}
+
 /// User-configurable preferences persisted alongside grid layouts.
 public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     /// Whether the Drag-to-Snap overlay is enabled when dragging windows.
     public var enableDragToSnap: Bool
     /// Key held during window drag to reveal the snap overlay (`command` by default).
     public var dragTrigger: DragTriggerModifier
+    /// Secondary key held while dragging to sweep across multi-tile rectangles (`automatic` by default).
+    public var sweepModifier: SweepModifier
     /// Distance in points from a divider that triggers multi-cell auto-spanning.
     public var dividerSpanThreshold: Double
     /// Whether hovering near a divider/intersection automatically spans neighboring cells.
@@ -48,6 +70,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     public init(
         enableDragToSnap: Bool = true,
         dragTrigger: DragTriggerModifier = .command,
+        sweepModifier: SweepModifier = .automatic,
         dividerSpanThreshold: Double = 24,
         enableDividerAutoSpan: Bool = true,
         enableLinkedWindowResizing: Bool = true,
@@ -58,6 +81,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     ) {
         self.enableDragToSnap = enableDragToSnap
         self.dragTrigger = dragTrigger
+        self.sweepModifier = sweepModifier
         self.dividerSpanThreshold = max(0, dividerSpanThreshold)
         self.enableDividerAutoSpan = enableDividerAutoSpan
         self.enableLinkedWindowResizing = enableLinkedWindowResizing
@@ -71,6 +95,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.enableDragToSnap = try container.decodeIfPresent(Bool.self, forKey: .enableDragToSnap) ?? true
         self.dragTrigger = try container.decodeIfPresent(DragTriggerModifier.self, forKey: .dragTrigger) ?? .command
+        self.sweepModifier = try container.decodeIfPresent(SweepModifier.self, forKey: .sweepModifier) ?? .automatic
         self.dividerSpanThreshold = max(
             0,
             try container.decodeIfPresent(Double.self, forKey: .dividerSpanThreshold) ?? 24

@@ -449,4 +449,69 @@ struct TesserGridAppTests {
                 == LiquidGlassSupport.isAvailableOnCurrentOS
         )
     }
+
+    @Test("DragMonitor honors custom sweep modifier and avoids collisions with drag trigger")
+    func customSweepModifierResolution() {
+        let customShift = DragMonitor.secondarySweepModifier(for: .command, preferred: .shift)
+        #expect(customShift.0 == .maskShift)
+        #expect(customShift.1 == "⇧")
+
+        let customControl = DragMonitor.secondarySweepModifier(for: .command, preferred: .control)
+        #expect(customControl.0 == .maskControl)
+        #expect(customControl.1 == "⌃")
+
+        // When preferred collides with dragTrigger, falls back to non-conflicting automatic modifier
+        let collidingCommand = DragMonitor.secondarySweepModifier(for: .command, preferred: .command)
+        #expect(collidingCommand.0 == .maskAlternate)
+        #expect(collidingCommand.1 == "⌥")
+
+        let collidingOption = DragMonitor.secondarySweepModifier(for: .option, preferred: .option)
+        #expect(collidingOption.0 == .maskShift)
+        #expect(collidingOption.1 == "⇧")
+    }
+
+    @Test("AppModel toggles grid lock, persists custom sweep modifier, and prunes unused workspace overrides")
+    func appModelLockToggleSweepModifierAndPruning() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let displayID = DisplayManager().primaryDisplay?.id ?? "primary"
+        let spaceManager = SpaceManager(observeSystemNotifications: false) {
+            let s1 = SpaceInfo(
+                id: "ACTIVE-SPACE-1",
+                cgSpaceID: 1,
+                displayID: displayID,
+                desktopIndex: 1,
+                isUserDesktop: true,
+                isCurrent: true
+            )
+            return SpaceSnapshot(
+                spacesByDisplayID: [displayID: [s1]],
+                activeSpaceByDisplayID: [displayID: s1],
+                sharedSpaces: [],
+                sharedActiveSpace: nil
+            )
+        }
+
+        let model = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
+        #expect(model.lockGridLayout == false)
+        model.toggleLockGridLayout(showFeedback: false)
+        #expect(model.lockGridLayout == true)
+
+        model.sweepModifier = .shift
+        let layoutB = try #require(model.layouts.last)
+        model.selectLayout(layoutB, scope: .workspace(spaceID: "ACTIVE-SPACE-1"))
+        model.selectLayout(layoutB, scope: .workspace(spaceID: "STALE-SPACE-99"))
+        #expect(model.unusedWorkspaceAssignmentCount == 1)
+
+        let pruned = model.pruneUnusedWorkspaceAssignments()
+        #expect(pruned == 1)
+        #expect(model.unusedWorkspaceAssignmentCount == 0)
+        #expect(model.hasExplicitWorkspaceLayout(forDisplayID: displayID, spaceID: "ACTIVE-SPACE-1"))
+
+        let reloaded = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
+        #expect(reloaded.lockGridLayout == true)
+        #expect(reloaded.sweepModifier == .shift)
+        #expect(reloaded.unusedWorkspaceAssignmentCount == 0)
+    }
 }

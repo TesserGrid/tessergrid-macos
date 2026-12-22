@@ -23,6 +23,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
     case undoLastSnap
     case toggleGridEditor
     case cycleNextLayout
+    case toggleLockGridLayout
 
     public var id: String { rawValue }
 
@@ -46,6 +47,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
         case .undoLastSnap: "Undo Last Snap"
         case .toggleGridEditor: "Open Grid Layout Editor"
         case .cycleNextLayout: "Cycle Next Grid Layout"
+        case .toggleLockGridLayout: "Toggle Lock Grid Layout"
         }
     }
 
@@ -57,7 +59,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
             .expand
         case .shrinkLeft, .shrinkRight, .shrinkUp, .shrinkDown:
             .shrink
-        case .snapFullGrid, .undoLastSnap, .toggleGridEditor, .cycleNextLayout:
+        case .snapFullGrid, .undoLastSnap, .toggleGridEditor, .cycleNextLayout, .toggleLockGridLayout:
             .workspace
         }
     }
@@ -146,7 +148,8 @@ public struct ShortcutBinding: Codable, Hashable, Equatable, Sendable {
         .snapFullGrid: ShortcutBinding(keyCode: 36, modifiers: ShortcutModifiers(control: true, option: true)),
         .undoLastSnap: ShortcutBinding(keyCode: 6, modifiers: ShortcutModifiers(control: true, option: true)),
         .toggleGridEditor: ShortcutBinding(keyCode: 5, modifiers: ShortcutModifiers(control: true, option: true)),
-        .cycleNextLayout: ShortcutBinding(keyCode: 30, modifiers: ShortcutModifiers(control: true, option: true))
+        .cycleNextLayout: ShortcutBinding(keyCode: 30, modifiers: ShortcutModifiers(control: true, option: true)),
+        .toggleLockGridLayout: ShortcutBinding(keyCode: 37, modifiers: ShortcutModifiers(control: true, option: true))
     ]
 
     public static func keyLabel(for keyCode: UInt32) -> String {

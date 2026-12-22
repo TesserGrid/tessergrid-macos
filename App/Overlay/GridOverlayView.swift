@@ -20,6 +20,8 @@ final class OverlayViewModel {
     var triggerModifier: DragTriggerModifier = .command
     var sweepModifierSymbol: String = "⌥"
     var displayName: String = ""
+    var workspaceName: String?
+    var isGridLocked: Bool = false
 }
 
 /// Renders the active monitor's grid tiles (both regular and dynamic mosaic), animated target drop zone,
@@ -158,6 +160,19 @@ struct GridOverlayView: View {
                             Circle()
                                 .fill(accentColor)
                                 .frame(width: 7, height: 7)
+                        }
+                        if viewModel.isGridLocked {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Grid layout locked")
+                        }
+                        if let workspaceName = viewModel.workspaceName, !workspaceName.isEmpty {
+                            Text(workspaceName)
+                                .fontWeight(.medium)
+                                .foregroundStyle(.secondary)
+                            Text("•")
+                                .opacity(0.4)
                         }
                         Text(layout.name)
                             .fontWeight(.semibold)
