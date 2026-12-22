@@ -156,6 +156,98 @@ struct TesserGridAppTests {
         // Pure translation with no size change -> false
         let pureMove = CGRect(x: 240, y: 180, width: 800, height: 600)
         #expect(!DragMonitor.isAnchoredEdgeResize(initial: initial, live: pureMove))
+
+        // Horizontal window move with minor height jitter (e.g. menu bar/notch clamp) -> false
+        let horizontalMoveWithHeightJitter = CGRect(x: 150, y: 100, width: 800, height: 594)
+        #expect(!DragMonitor.isAnchoredEdgeResize(initial: initial, live: horizontalMoveWithHeightJitter))
+
+        // Vertical window move with minor width jitter -> false
+        let verticalMoveWithWidthJitter = CGRect(x: 100, y: 160, width: 794, height: 600)
+        #expect(!DragMonitor.isAnchoredEdgeResize(initial: initial, live: verticalMoveWithWidthJitter))
+    }
+
+    @Test("DragMonitor verifies edge proximity and suppresses linked resize during drag-to-snap or sweep modifiers")
+    func edgeProximityAndSweepSuppression() {
+        let initial = CGRect(x: 100, y: 100, width: 800, height: 600)
+        let rightResize = CGRect(x: 100, y: 100, width: 860, height: 600)
+        let topResize = CGRect(x: 100, y: 80, width: 800, height: 620)
+        let topLeftResize = CGRect(x: 80, y: 80, width: 820, height: 620)
+
+        // Clicking near right edge -> true; clicking in titlebar interior -> false
+        #expect(DragMonitor.isPointerNearResizedEdge(
+            mouseDownLocation: CGPoint(x: 898, y: 350),
+            initial: initial,
+            live: rightResize
+        ))
+        #expect(!DragMonitor.isPointerNearResizedEdge(
+            mouseDownLocation: CGPoint(x: 450, y: 116),
+            initial: initial,
+            live: rightResize
+        ))
+
+        // Clicking near top resize border -> true; clicking middle of 28pt titlebar -> false
+        #expect(DragMonitor.isPointerNearResizedEdge(
+            mouseDownLocation: CGPoint(x: 450, y: 102),
+            initial: initial,
+            live: topResize
+        ))
+        #expect(!DragMonitor.isPointerNearResizedEdge(
+            mouseDownLocation: CGPoint(x: 450, y: 116),
+            initial: initial,
+            live: topResize
+        ))
+
+        // Corner resize requires pointer near both moved edges
+        #expect(DragMonitor.isPointerNearResizedEdge(
+            mouseDownLocation: CGPoint(x: 102, y: 103),
+            initial: initial,
+            live: topLeftResize
+        ))
+        #expect(!DragMonitor.isPointerNearResizedEdge(
+            mouseDownLocation: CGPoint(x: 102, y: 400),
+            initial: initial,
+            live: topLeftResize
+        ))
+
+        // Sweep modifier (⌥ when trigger is ⌘) and trigger modifier (⌘) both suppress linked resize
+        #expect(DragMonitor.shouldSuppressLinkedResize(
+            flags: [.maskAlternate],
+            dragTrigger: .command,
+            isDragToSnapEnabled: true
+        ))
+        #expect(DragMonitor.shouldSuppressLinkedResize(
+            flags: [.maskCommand],
+            dragTrigger: .command,
+            isDragToSnapEnabled: true
+        ))
+        #expect(DragMonitor.shouldSuppressLinkedResize(
+            flags: [.maskCommand, .maskAlternate],
+            dragTrigger: .command,
+            isDragToSnapEnabled: true
+        ))
+        // When trigger is Option, Shift is the sweep modifier
+        #expect(DragMonitor.shouldSuppressLinkedResize(
+            flags: [.maskShift],
+            dragTrigger: .option,
+            isDragToSnapEnabled: true
+        ))
+        // Plain unmodified edge resize is allowed
+        #expect(!DragMonitor.shouldSuppressLinkedResize(
+            flags: [],
+            dragTrigger: .command,
+            isDragToSnapEnabled: true
+        ))
+        // When dragTrigger == .none, plain unmodified edge resize is still allowed, while sweep modifier suppresses it
+        #expect(!DragMonitor.shouldSuppressLinkedResize(
+            flags: [],
+            dragTrigger: .none,
+            isDragToSnapEnabled: true
+        ))
+        #expect(DragMonitor.shouldSuppressLinkedResize(
+            flags: [.maskAlternate],
+            dragTrigger: .none,
+            isDragToSnapEnabled: true
+        ))
     }
 
     @Test("UpdateChecker evaluates GitHub release responses accurately")

@@ -91,6 +91,7 @@ final class DragMonitor {
         var window: ManagedWindow?
         var initialFrame: CGRect?
         let mouseDownLocation: CGPoint
+        let mouseDownFlags: CGEventFlags
         var isConfirmedWindowDrag: Bool = false
         var linkedResize: LinkedResizeSession?
         var isCancelled: Bool = false
@@ -302,7 +303,7 @@ final class DragMonitor {
 
         switch type {
         case .leftMouseDown:
-            handleLeftMouseDown(at: location, config: config)
+            handleLeftMouseDown(at: location, flags: flags, config: config)
         case .leftMouseDragged:
             handleLeftMouseDragged(at: location, flags: flags, config: config)
         case .flagsChanged:
@@ -318,7 +319,11 @@ final class DragMonitor {
         }
     }
 
-    private func handleLeftMouseDown(at location: CGPoint, config: DragMonitorConfiguration) {
+    private func handleLeftMouseDown(
+        at location: CGPoint,
+        flags: CGEventFlags,
+        config: DragMonitorConfiguration
+    ) {
         cancelSession()
         cancelPendingSettle()
 
@@ -335,7 +340,8 @@ final class DragMonitor {
         session = DragSession(
             window: candidate,
             initialFrame: initialFrame,
-            mouseDownLocation: location
+            mouseDownLocation: location,
+            mouseDownFlags: flags
         )
         lastFrameCheckTime = ProcessInfo.processInfo.systemUptime
         lastLinkedResizeUpdateTime = 0
@@ -366,7 +372,7 @@ final class DragMonitor {
             guard now - lastFrameCheckTime >= 0.025 else { return }
             lastFrameCheckTime = now
 
-            guard classifyDragGesture(at: location, config: config) else { return }
+            guard classifyDragGesture(at: location, flags: flags, config: config) else { return }
 
             // Re-read after classification
             if session?.linkedResize != nil {
@@ -387,15 +393,15 @@ final class DragMonitor {
         guard config.isEnabled, let currentSession = session, !currentSession.isCancelled else { return }
         guard currentSession.linkedResize == nil else { return }
         if !currentSession.isConfirmedWindowDrag {
-            guard classifyDragGesture(at: location, config: config) else { return }
+            guard classifyDragGesture(at: location, flags: flags, config: config) else { return }
             guard session?.isConfirmedWindowDrag == true else { return }
         }
         updateOverlay(at: location, flags: flags, config: config)
     }
 
     /// Returns `true` only when `live` changed size relative to `initial` while keeping the
-    /// opposite edge anchored along the resized axis (preventing false resize detection during
-    /// mixed-DPI multi-monitor moves where both opposite edges shift simultaneously).
+    /// opposite edge anchored along each resized axis AND keeping any non-resized axis stationary.
+    /// Prevents false resize detection during mixed-DPI moves or translations with minor size jitter.
     static func isAnchoredEdgeResize(
         initial: CGRect,
         live: CGRect,
@@ -407,17 +413,87 @@ final class DragMonitor {
         let heightChanged = abs(b.height - a.height) > tolerance
         guard widthChanged || heightChanged else { return false }
 
-        let xEdgeAnchored = abs(b.minX - a.minX) <= tolerance || abs(b.maxX - a.maxX) <= tolerance
-        let yEdgeAnchored = abs(b.minY - a.minY) <= tolerance || abs(b.maxY - a.maxY) <= tolerance
+        let minXAnchored = abs(b.minX - a.minX) <= tolerance
+        let maxXAnchored = abs(b.maxX - a.maxX) <= tolerance
+        let minYAnchored = abs(b.minY - a.minY) <= tolerance
+        let maxYAnchored = abs(b.maxY - a.maxY) <= tolerance
 
-        if widthChanged && !xEdgeAnchored { return false }
-        if heightChanged && !yEdgeAnchored { return false }
+        if widthChanged {
+            guard minXAnchored || maxXAnchored else { return false }
+        } else {
+            guard minXAnchored && maxXAnchored else { return false }
+        }
+
+        if heightChanged {
+            guard minYAnchored || maxYAnchored else { return false }
+        } else {
+            guard minYAnchored && maxYAnchored else { return false }
+        }
+
         return true
+    }
+
+    /// Verifies that the initial mouse-down point was actually near the window edge(s) being resized,
+    /// preventing titlebar drags with transient size adjustments from triggering linked resize.
+    static func isPointerNearResizedEdge(
+        mouseDownLocation: CGPoint,
+        initial: CGRect,
+        live: CGRect,
+        edgeMargin: CGFloat = 10.0,
+        tolerance: CGFloat = 2.5
+    ) -> Bool {
+        let a = initial.standardized
+        let b = live.standardized
+        guard a.insetBy(dx: -edgeMargin, dy: -edgeMargin).contains(mouseDownLocation) else {
+            return false
+        }
+
+        var checkedAnyAxis = false
+        if abs(b.width - a.width) > tolerance {
+            checkedAnyAxis = true
+            let leftMoved = abs(b.minX - a.minX) > tolerance
+            let rightMoved = abs(b.maxX - a.maxX) > tolerance
+            let nearLeft = leftMoved && abs(mouseDownLocation.x - a.minX) <= edgeMargin
+            let nearRight = rightMoved && abs(mouseDownLocation.x - a.maxX) <= edgeMargin
+            guard nearLeft || nearRight else { return false }
+        }
+
+        if abs(b.height - a.height) > tolerance {
+            checkedAnyAxis = true
+            let topMoved = abs(b.minY - a.minY) > tolerance
+            let bottomMoved = abs(b.maxY - a.maxY) > tolerance
+            let nearTop = topMoved && abs(mouseDownLocation.y - a.minY) <= edgeMargin
+            let nearBottom = bottomMoved && abs(mouseDownLocation.y - a.maxY) <= edgeMargin
+            guard nearTop || nearBottom else { return false }
+        }
+
+        return checkedAnyAxis
+    }
+
+    /// Returns `true` when active modifier flags indicate a drag-to-snap or sweep-span gesture,
+    /// in which case Linked Window Resizing must never be activated.
+    static func shouldSuppressLinkedResize(
+        flags: CGEventFlags,
+        dragTrigger: DragTriggerModifier,
+        isDragToSnapEnabled: Bool
+    ) -> Bool {
+        let (sweepFlag, _) = secondarySweepModifier(for: dragTrigger)
+        if flags.contains(sweepFlag) {
+            return true
+        }
+        if isDragToSnapEnabled, dragTrigger != .none, isTriggerActive(dragTrigger, in: flags) {
+            return true
+        }
+        return false
     }
 
     /// Inspects how the window under drag changed relative to `initialFrame` and enters either
     /// move-to-snap mode or linked-resize mode.
-    private func classifyDragGesture(at location: CGPoint, config: DragMonitorConfiguration) -> Bool {
+    private func classifyDragGesture(
+        at location: CGPoint,
+        flags: CGEventFlags,
+        config: DragMonitorConfiguration
+    ) -> Bool {
         guard var currentSession = session else { return false }
 
         if currentSession.window == nil {
@@ -440,10 +516,23 @@ final class DragMonitor {
 
         let originMoved = abs(liveFrame.origin.x - initialFrame.origin.x) > 1.5
             || abs(liveFrame.origin.y - initialFrame.origin.y) > 1.5
-        let isEdgeResize = Self.isAnchoredEdgeResize(initial: initialFrame, live: liveFrame)
+        let isTrueEdgeResize = Self.isAnchoredEdgeResize(initial: initialFrame, live: liveFrame)
+            && Self.isPointerNearResizedEdge(
+                mouseDownLocation: currentSession.mouseDownLocation,
+                initial: initialFrame,
+                live: liveFrame
+            )
 
-        if isEdgeResize {
+        if isTrueEdgeResize {
             guard config.settings.enableLinkedWindowResizing else { return false }
+            let combinedFlags = flags.union(currentSession.mouseDownFlags)
+            guard !Self.shouldSuppressLinkedResize(
+                flags: combinedFlags,
+                dragTrigger: config.settings.dragTrigger,
+                isDragToSnapEnabled: config.isEnabled
+            ) else {
+                return false
+            }
             guard let display = displayManager.display(forAXWindowFrame: initialFrame) else { return false }
             let layout = config.layoutForDisplay(display.id)
             guard let target = windowManager.resolvedSnappedTarget(
@@ -581,7 +670,7 @@ final class DragMonitor {
               !finishedSession.isCancelled,
               finishedSession.isConfirmedWindowDrag,
               finishedSession.isOverlayShowing,
-              isTriggerActive(config.settings.dragTrigger, in: flags),
+              Self.isTriggerActive(config.settings.dragTrigger, in: flags),
               let window = finishedSession.window,
               let display = finishedSession.activeDisplay,
               let target = finishedSession.activeTarget else {
@@ -635,7 +724,7 @@ final class DragMonitor {
     ) {
         guard var currentSession = session else { return }
 
-        guard isTriggerActive(config.settings.dragTrigger, in: flags) else {
+        guard Self.isTriggerActive(config.settings.dragTrigger, in: flags) else {
             if currentSession.isOverlayShowing {
                 overlayController.hide()
                 currentSession.isOverlayShowing = false
@@ -655,7 +744,7 @@ final class DragMonitor {
             currentSession.sweepAnchorTarget = nil
         }
 
-        let (sweepFlag, sweepSymbol) = secondarySweepModifier(for: config.settings.dragTrigger)
+        let (sweepFlag, sweepSymbol) = Self.secondarySweepModifier(for: config.settings.dragTrigger)
         let isSweeping = flags.contains(sweepFlag)
 
         let resolvedTarget: SnapTarget?
@@ -717,7 +806,7 @@ final class DragMonitor {
         overlayController.hide()
     }
 
-    private func isTriggerActive(_ trigger: DragTriggerModifier, in flags: CGEventFlags) -> Bool {
+    static func isTriggerActive(_ trigger: DragTriggerModifier, in flags: CGEventFlags) -> Bool {
         switch trigger {
         case .none: true
         case .shift: flags.contains(.maskShift)
@@ -727,7 +816,7 @@ final class DragMonitor {
         }
     }
 
-    private func secondarySweepModifier(for trigger: DragTriggerModifier) -> (CGEventFlags, String) {
+    static func secondarySweepModifier(for trigger: DragTriggerModifier) -> (CGEventFlags, String) {
         switch trigger {
         case .option: (.maskShift, "⇧")
         case .shift, .control, .command, .none: (.maskAlternate, "⌥")
