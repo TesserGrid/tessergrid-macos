@@ -294,11 +294,24 @@ private struct MenuBarContentView: View {
 
         Divider()
 
-        if let release = model.updateChecker.availableRelease {
-            Button("Update Available (\(release.tagName))…") {
-                model.updateChecker.openReleasePage()
+        switch model.updateChecker.status {
+        case .downloading(let release, _):
+            Button("Downloading \(release.tagName)…") {}
+                .disabled(true)
+        case .installing(let release):
+            Button("Installing \(release.tagName)…") {}
+                .disabled(true)
+        case .available(let release):
+            if release.canInstallDirectly && model.updateChecker.canInstallInPlace {
+                Button("Install Update (\(release.tagName)) & Relaunch") {
+                    model.installAvailableUpdate(presentErrorAlert: true)
+                }
+            } else {
+                Button("Update Available (\(release.tagName))…") {
+                    model.updateChecker.openReleasePage()
+                }
             }
-        } else {
+        default:
             Button("Check for Updates…") {
                 model.checkForUpdates(presentAlert: true)
             }

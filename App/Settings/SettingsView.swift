@@ -166,22 +166,39 @@ struct SettingsView: View {
                     Button {
                         model.checkForUpdates(presentAlert: false)
                     } label: {
-                        if model.updateChecker.status == .checking {
+                        if model.updateChecker.isBusy {
                             ProgressView()
                                 .controlSize(.small)
                         } else {
                             Text("Check Now")
                         }
                     }
-                    .disabled(model.updateChecker.status == .checking)
+                    .disabled(model.updateChecker.isBusy)
                 }
 
-                if model.updateChecker.availableRelease != nil {
+                if case .downloading(_, let progress) = model.updateChecker.status {
+                    if let progress {
+                        ProgressView(value: progress)
+                    } else {
+                        ProgressView()
+                    }
+                } else if case .available(let release) = model.updateChecker.status {
                     HStack(spacing: 8) {
-                        Button("Open Release Page") {
-                            model.updateChecker.openReleasePage()
+                        if release.canInstallDirectly && model.updateChecker.canInstallInPlace {
+                            Button("Install & Relaunch") {
+                                model.installAvailableUpdate(presentErrorAlert: true)
+                            }
+                            .buttonStyle(.borderedProminent)
+
+                            Button("Release Notes") {
+                                model.updateChecker.openReleasePage()
+                            }
+                        } else {
+                            Button("Open Release Page") {
+                                model.updateChecker.openReleasePage()
+                            }
+                            .buttonStyle(.borderedProminent)
                         }
-                        .buttonStyle(.borderedProminent)
 
                         Button(copiedBrewCommand ? "Copied!" : "Copy brew upgrade") {
                             model.updateChecker.copyBrewUpgradeCommand()
@@ -214,11 +231,25 @@ struct SettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.green)
         case .available(let release):
-            Text("Update available: \(release.tagName) • Update via GitHub or `brew upgrade --cask tessergrid`.")
+            Text("Update available: \(release.tagName) • Ready to install or update via Homebrew.")
                 .font(.caption)
                 .foregroundStyle(.orange)
+        case .downloading(let release, let progress):
+            if let progress {
+                Text("Downloading \(release.tagName)… \(Int((progress * 100).rounded()))%")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Downloading \(release.tagName)…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .installing(let release):
+            Text("Verifying & installing \(release.tagName)…")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         case .failed(let message):
-            Text("Update check failed: \(message)")
+            Text("Update failed: \(message)")
                 .font(.caption)
                 .foregroundStyle(.red)
         }
@@ -678,10 +709,18 @@ struct SettingsView: View {
 
                     Spacer()
 
-                    Button("Check for Updates…") {
-                        model.checkForUpdates(presentAlert: true)
+                    if case .available(let release) = model.updateChecker.status,
+                       release.canInstallDirectly && model.updateChecker.canInstallInPlace {
+                        Button("Install \(release.tagName)…") {
+                            model.installAvailableUpdate(presentErrorAlert: true)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Check for Updates…") {
+                            model.checkForUpdates(presentAlert: true)
+                        }
+                        .disabled(model.updateChecker.isBusy)
                     }
-                    .disabled(model.updateChecker.status == .checking)
                 }
             }
         }

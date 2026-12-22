@@ -514,4 +514,70 @@ struct TesserGridAppTests {
         #expect(reloaded.sweepModifier == .shift)
         #expect(reloaded.unusedWorkspaceAssignmentCount == 0)
     }
+
+    @Test("UpdateChecker parses universal zip asset, validates download URL & SHA-256, and checks bundle location")
+    func updateCheckerAssetParsingAndVerification() throws {
+        let validSHA = "43787fc2344382e148feafb9ff1df3dccd4e369a552edb536e9744fb09edea1f"
+        let releaseJSON = Data("""
+        {
+          "tag_name": "v0.2.0",
+          "name": "TesserGrid v0.2.0",
+          "html_url": "https://github.com/TesserGrid/tessergrid-macos/releases/tag/v0.2.0",
+          "draft": false,
+          "assets": [
+            {
+              "name": "TesserGrid-0.2.0-macos-universal.zip",
+              "browser_download_url": "https://github.com/TesserGrid/tessergrid-macos/releases/download/v0.2.0/TesserGrid-0.2.0-macos-universal.zip",
+              "size": 2205024,
+              "digest": "sha256:\(validSHA)"
+            }
+          ]
+        }
+        """.utf8)
+
+        let result = UpdateChecker.evaluateResponseData(releaseJSON, currentVersionString: "0.1.5")
+        if case .available(let info) = result {
+            #expect(info.canInstallDirectly)
+            #expect(info.downloadURL?.absoluteString == "https://github.com/TesserGrid/tessergrid-macos/releases/download/v0.2.0/TesserGrid-0.2.0-macos-universal.zip")
+            #expect(info.expectedSHA256 == validSHA)
+            #expect(info.assetSizeBytes == 2205024)
+        } else {
+            Issue.record("Expected .available with direct download asset, got \(result)")
+        }
+
+        // Untrusted download host must be rejected
+        let evilJSON = Data("""
+        {
+          "tag_name": "v0.2.0",
+          "html_url": "https://github.com/TesserGrid/tessergrid-macos/releases/tag/v0.2.0",
+          "draft": false,
+          "assets": [
+            {
+              "name": "TesserGrid-0.2.0-macos-universal.zip",
+              "browser_download_url": "https://evil.example.com/TesserGrid.zip",
+              "digest": "sha256:not-a-valid-hash"
+            }
+          ]
+        }
+        """.utf8)
+        if case .available(let info) = UpdateChecker.evaluateResponseData(evilJSON, currentVersionString: "0.1.5") {
+            #expect(!info.canInstallDirectly)
+            #expect(info.downloadURL == nil)
+            #expect(info.expectedSHA256 == nil)
+        } else {
+            Issue.record("Expected .available with nil downloadURL for untrusted host")
+        }
+
+        // CryptoKit SHA-256 helper matches standard digest for "tessergrid"
+        let sha = UpdateChecker.sha256Hex(of: Data("hello".utf8))
+        #expect(sha == "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824")
+
+        // Installable bundle location check rejects AppTranslocation, /Volumes, and non-.app paths
+        #expect(!UpdateChecker.isInstallableAppBundleURL(URL(fileURLWithPath: "/Volumes/TesserGrid/TesserGrid.app")))
+        #expect(!UpdateChecker.isInstallableAppBundleURL(URL(fileURLWithPath: "/private/var/folders/x/AppTranslocation/123/d/TesserGrid.app")))
+        #expect(!UpdateChecker.isInstallableAppBundleURL(URL(fileURLWithPath: "/tmp/TesserGrid")))
+
+        let writableTempApp = FileManager.default.temporaryDirectory.appendingPathComponent("TesserGrid.app")
+        #expect(UpdateChecker.isInstallableAppBundleURL(writableTempApp))
+    }
 }

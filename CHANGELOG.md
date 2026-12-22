@@ -2,6 +2,12 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.1.5] - 2026-12-22
+
+### Added
+- **One-Click In-App Updates (`Install & Relaunch`)**: When **Check for Updates…** finds a newer GitHub Release, TesserGrid can now download the Universal ZIP directly, verify its `SHA-256` checksum, bundle identifier, and code signature, atomically swap `TesserGrid.app` with automatic rollback on failure, and relaunch itself — available from the update alert, Menu Bar, **Settings → General**, and **Settings → About**.
+- **Persistent Code Signing Across Releases**: Added persistent certificate signing support in `.github/workflows/release.yml` (plus `scripts/setup-signing-cert.sh` and `scripts/sign-app.sh`) so macOS preserves Accessibility permissions across future app updates without re-prompting.
+
 ## [0.1.4] - 2026-12-22
 
 ### Added

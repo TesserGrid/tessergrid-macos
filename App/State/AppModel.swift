@@ -686,6 +686,12 @@ final class AppModel {
         }
     }
 
+    func installAvailableUpdate(presentErrorAlert: Bool = true) {
+        Task { @MainActor [weak self] in
+            await self?.updateChecker.installUpdate(presentErrorAlert: presentErrorAlert)
+        }
+    }
+
     // MARK: - Windows (Editor & Settings)
 
     func openSettings(initialTab: SettingsTab? = nil) {
