@@ -6,6 +6,8 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
     case moveRight
     case moveUp
     case moveDown
+    case moveToNextDisplay
+    case moveToPreviousDisplay
 
     case expandLeft
     case expandRight
@@ -30,6 +32,8 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
         case .moveRight: "Move Window Right"
         case .moveUp: "Move Window Up"
         case .moveDown: "Move Window Down"
+        case .moveToNextDisplay: "Move Window to Next Display"
+        case .moveToPreviousDisplay: "Move Window to Previous Display"
         case .expandLeft: "Expand Span Left"
         case .expandRight: "Expand Span Right"
         case .expandUp: "Expand Span Up"
@@ -47,7 +51,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
 
     public var category: ShortcutCategory {
         switch self {
-        case .moveLeft, .moveRight, .moveUp, .moveDown:
+        case .moveLeft, .moveRight, .moveUp, .moveDown, .moveToNextDisplay, .moveToPreviousDisplay:
             .move
         case .expandLeft, .expandRight, .expandUp, .expandDown:
             .expand
@@ -126,6 +130,8 @@ public struct ShortcutBinding: Codable, Hashable, Equatable, Sendable {
         .moveRight: ShortcutBinding(keyCode: 124, modifiers: ShortcutModifiers(control: true, option: true)),
         .moveDown: ShortcutBinding(keyCode: 125, modifiers: ShortcutModifiers(control: true, option: true)),
         .moveUp: ShortcutBinding(keyCode: 126, modifiers: ShortcutModifiers(control: true, option: true)),
+        .moveToNextDisplay: ShortcutBinding(keyCode: 124, modifiers: ShortcutModifiers(control: true, option: true, command: true)),
+        .moveToPreviousDisplay: ShortcutBinding(keyCode: 123, modifiers: ShortcutModifiers(control: true, option: true, command: true)),
 
         .expandLeft: ShortcutBinding(keyCode: 123, modifiers: ShortcutModifiers(control: true, option: true, shift: true)),
         .expandRight: ShortcutBinding(keyCode: 124, modifiers: ShortcutModifiers(control: true, option: true, shift: true)),

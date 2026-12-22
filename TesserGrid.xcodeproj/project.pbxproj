@@ -23,9 +23,22 @@
 		A10000150000000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000170000000000000001 /* SettingsView.swift */; };
 		A10000160000000000000001 /* ShortcutRecorderButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000180000000000000001 /* ShortcutRecorderButton.swift */; };
 		A10000170000000000000001 /* SystemThemeObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000190000000000000001 /* SystemThemeObserver.swift */; };
+		A10000190000000000000001 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000210000000000000001 /* UpdateChecker.swift */; };
 		A10000180000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000200000000000000001 /* Assets.xcassets */; };
 		A10000040000000000000001 /* GridCore in Frameworks */ = {isa = PBXBuildFile; productRef = A80000010000000000000001 /* GridCore */; };
+		A10000200000000000000001 /* TesserGridAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000220000000000000001 /* TesserGridAppTests.swift */; };
+		A10000210000000000000001 /* GridCore in Frameworks */ = {isa = PBXBuildFile; productRef = A80000030000000000000001 /* GridCore */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B10000010000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A50000020000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000010000000000000001;
+			remoteInfo = TesserGrid;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		A20000010000000000000001 /* TesserGridApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TesserGridApp.swift; sourceTree = "<group>"; };
@@ -44,10 +57,13 @@
 		A20000170000000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A20000180000000000000001 /* ShortcutRecorderButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorderButton.swift; sourceTree = "<group>"; };
 		A20000190000000000000001 /* SystemThemeObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemThemeObserver.swift; sourceTree = "<group>"; };
+		A20000210000000000000001 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		A20000040000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000050000000000000001 /* TesserGrid.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TesserGrid.entitlements; sourceTree = "<group>"; };
 		A20000200000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000060000000000000001 /* TesserGrid.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TesserGrid.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000220000000000000001 /* TesserGridAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TesserGridAppTests.swift; sourceTree = "<group>"; };
+		A20000230000000000000001 /* TesserGridTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TesserGridTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -59,6 +75,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A30000020000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000210000000000000001 /* GridCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -66,6 +90,7 @@
 			isa = PBXGroup;
 			children = (
 				A40000020000000000000001 /* App */,
+				A40000100000000000000001 /* Tests */,
 				A40000060000000000000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -102,6 +127,7 @@
 				A20000140000000000000001 /* HotkeyManager.swift */,
 				A20000150000000000000001 /* LaunchAtLoginManager.swift */,
 				A20000190000000000000001 /* SystemThemeObserver.swift */,
+				A20000210000000000000001 /* UpdateChecker.swift */,
 			);
 			path = System;
 			sourceTree = "<group>";
@@ -144,10 +170,27 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
+		A40000100000000000000001 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				A40000110000000000000001 /* TesserGridTests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		A40000110000000000000001 /* TesserGridTests */ = {
+			isa = PBXGroup;
+			children = (
+				A20000220000000000000001 /* TesserGridAppTests.swift */,
+			);
+			path = TesserGridTests;
+			sourceTree = "<group>";
+		};
 		A40000060000000000000001 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				A20000060000000000000001 /* TesserGrid.app */,
+				A20000230000000000000001 /* TesserGridTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -175,6 +218,26 @@
 			productReference = A20000060000000000000001 /* TesserGrid.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A50000030000000000000001 /* TesserGridTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A60000030000000000000001 /* Build configuration list for PBXNativeTarget "TesserGridTests" */;
+			buildPhases = (
+				A70000030000000000000001 /* Sources */,
+				A30000020000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B20000010000000000000001 /* PBXTargetDependency */,
+			);
+			name = TesserGridTests;
+			packageProductDependencies = (
+				A80000030000000000000001 /* GridCore */,
+			);
+			productName = TesserGridTests;
+			productReference = A20000230000000000000001 /* TesserGridTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -187,6 +250,10 @@
 				TargetAttributes = {
 					A50000010000000000000001 = {
 						CreatedOnToolsVersion = 27.2;
+					};
+					A50000030000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = A50000010000000000000001;
 					};
 				};
 			};
@@ -207,6 +274,7 @@
 			projectRoot = "";
 			targets = (
 				A50000010000000000000001 /* TesserGrid */,
+				A50000030000000000000001 /* TesserGridTests */,
 			);
 		};
 /* End PBXProject section */
@@ -243,10 +311,27 @@
 				A10000150000000000000001 /* SettingsView.swift in Sources */,
 				A10000160000000000000001 /* ShortcutRecorderButton.swift in Sources */,
 				A10000170000000000000001 /* SystemThemeObserver.swift in Sources */,
+				A10000190000000000000001 /* UpdateChecker.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A70000030000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000200000000000000001 /* TesserGridAppTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B20000010000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000010000000000000001 /* TesserGrid */;
+			targetProxy = B10000010000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A90000010000000000000001 /* Debug */ = {
@@ -300,7 +385,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Resources/Info.plist;
@@ -308,7 +393,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tessergrid.app;
 				PRODUCT_NAME = TesserGrid;
 			};
@@ -322,7 +407,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Resources/Info.plist;
@@ -330,9 +415,45 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tessergrid.app;
 				PRODUCT_NAME = TesserGrid;
+			};
+			name = Release;
+		};
+		A90000050000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.tessergrid.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TesserGrid.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TesserGrid";
+			};
+			name = Debug;
+		};
+		A90000060000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.tessergrid.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TesserGrid.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TesserGrid";
 			};
 			name = Release;
 		};
@@ -357,6 +478,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		A60000030000000000000001 /* Build configuration list for PBXNativeTarget "TesserGridTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000050000000000000001 /* Debug */,
+				A90000060000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -368,6 +498,11 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		A80000010000000000000001 /* GridCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A80000020000000000000001 /* XCLocalSwiftPackageReference "Packages/GridCore" */;
+			productName = GridCore;
+		};
+		A80000030000000000000001 /* GridCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A80000020000000000000001 /* XCLocalSwiftPackageReference "Packages/GridCore" */;
 			productName = GridCore;

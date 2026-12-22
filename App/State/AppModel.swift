@@ -16,6 +16,7 @@ final class AppModel {
     private let store: PresetStore
     let displayManager: DisplayManager
     let windowManager: WindowManager
+    let updateChecker: UpdateChecker
     private let overlayController: OverlayWindowController
     private let editorController: GridEditorController
     private let settingsController: SettingsWindowController
@@ -28,6 +29,7 @@ final class AppModel {
     private(set) var isGridEditorOpen: Bool = false
     private(set) var launchAtLoginError: String?
     private(set) var cachedActiveDisplayID: String?
+    private var hasPresentedOnboarding: Bool = false
 
     var isDragToSnapEnabled: Bool {
         get { state.settings.enableDragToSnap }
@@ -45,14 +47,17 @@ final class AppModel {
         store: PresetStore = .default(),
         displayManager: DisplayManager = DisplayManager(),
         windowManager: WindowManager = WindowManager(),
+        updateChecker: UpdateChecker = UpdateChecker(),
         overlayController: OverlayWindowController = OverlayWindowController(),
         editorController: GridEditorController = GridEditorController(),
         settingsController: SettingsWindowController = SettingsWindowController(),
-        hotkeyManager: HotkeyManager = HotkeyManager()
+        hotkeyManager: HotkeyManager = HotkeyManager(),
+        enableOnboardingPrompt: Bool = true
     ) {
         self.store = store
         self.displayManager = displayManager
         self.windowManager = windowManager
+        self.updateChecker = updateChecker
         self.overlayController = overlayController
         self.editorController = editorController
         self.settingsController = settingsController
@@ -123,7 +128,21 @@ final class AppModel {
             syncDragMonitorState()
         } else {
             startPermissionPolling()
+            if enableOnboardingPrompt {
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    self?.presentOnboardingIfNeeded()
+                }
+            }
         }
+    }
+
+    /// Opens Settings → General once on startup if Accessibility permission is not yet granted,
+    /// so first-time users immediately see setup instructions instead of a silent menu bar icon.
+    func presentOnboardingIfNeeded() {
+        guard !hasPresentedOnboarding, !hasAccessibilityAccess else { return }
+        hasPresentedOnboarding = true
+        openSettings(initialTab: .general)
     }
 
     deinit {
@@ -281,6 +300,57 @@ final class AppModel {
         }
     }
 
+    /// Moves the frontmost window to the next (`step = +1`) or previous (`step = -1`) connected display,
+    /// mapping its relative position cleanly into the destination display's active grid layout.
+    func moveFrontWindowToAdjacentDisplay(step: Int, showFeedback: Bool = false) {
+        guard ensureAccessibility() else { return }
+        dragMonitor?.cancelPendingSettle()
+        guard let window = frontmostWindow(),
+              let currentFrame = windowManager.frame(of: window),
+              let sourceDisplay = displayManager.display(forAXWindowFrame: currentFrame) ?? displayManager.primaryDisplay,
+              let destinationDisplay = displayManager.adjacentDisplay(from: sourceDisplay, step: step) else {
+            return
+        }
+
+        let sourceLayout = state.layout(forDisplayID: sourceDisplay.id)
+        let destLayout = state.layout(forDisplayID: destinationDisplay.id)
+        let sourceTarget = FrameCalculator.nearestTarget(
+            for: currentFrame,
+            in: sourceLayout,
+            containerRect: sourceDisplay.visibleFrameAX
+        )
+
+        let destinationTarget: SnapTarget
+        if sourceLayout.kind == destLayout.kind {
+            destinationTarget = destLayout.clamped(sourceTarget)
+        } else {
+            // Translate normalized relative rect from source display into destination display
+            let srcBounds = sourceDisplay.visibleFrameAX
+            let dstBounds = destinationDisplay.visibleFrameAX
+            let normX = srcBounds.width > 0 ? (currentFrame.minX - srcBounds.minX) / srcBounds.width : 0
+            let normY = srcBounds.height > 0 ? (currentFrame.minY - srcBounds.minY) / srcBounds.height : 0
+            let normW = srcBounds.width > 0 ? currentFrame.width / srcBounds.width : 0.5
+            let normH = srcBounds.height > 0 ? currentFrame.height / srcBounds.height : 0.5
+            let projected = CGRect(
+                x: dstBounds.minX + normX * dstBounds.width,
+                y: dstBounds.minY + normY * dstBounds.height,
+                width: max(1, normW * dstBounds.width),
+                height: max(1, normH * dstBounds.height)
+            )
+            destinationTarget = FrameCalculator.nearestTarget(
+                for: projected,
+                in: destLayout,
+                containerRect: dstBounds
+            )
+        }
+
+        cachedActiveDisplayID = destinationDisplay.id
+        let success = windowManager.snap(window, to: destinationTarget, in: destLayout, on: destinationDisplay)
+        if success && showFeedback {
+            overlayController.flashSnapFeedback(on: destinationDisplay, layout: destLayout, target: destinationTarget)
+        }
+    }
+
     func undoLastSnap(showFeedback: Bool = false) {
         guard ensureAccessibility() else { return }
         dragMonitor?.cancelPendingSettle()
@@ -349,6 +419,8 @@ final class AppModel {
         case .moveRight: moveFrontWindow(.right, showFeedback: true)
         case .moveUp: moveFrontWindow(.up, showFeedback: true)
         case .moveDown: moveFrontWindow(.down, showFeedback: true)
+        case .moveToNextDisplay: moveFrontWindowToAdjacentDisplay(step: 1, showFeedback: true)
+        case .moveToPreviousDisplay: moveFrontWindowToAdjacentDisplay(step: -1, showFeedback: true)
         case .expandLeft: expandFrontWindow(.left, showFeedback: true)
         case .expandRight: expandFrontWindow(.right, showFeedback: true)
         case .expandUp: expandFrontWindow(.up, showFeedback: true)
@@ -442,10 +514,34 @@ final class AppModel {
         }
     }
 
+    // MARK: - Import / Export Layouts & Updates
+
+    func exportLayouts(to url: URL) throws {
+        let data = try PresetStore.exportLayoutsData(state.layouts)
+        try data.write(to: url, options: .atomic)
+    }
+
+    @discardableResult
+    func importLayouts(from url: URL) throws -> Int {
+        let data = try Data(contentsOf: url)
+        let imported = try PresetStore.importLayouts(from: data)
+        for layout in imported {
+            state.upsertLayout(layout)
+        }
+        persist()
+        return imported.count
+    }
+
+    func checkForUpdates(presentAlert: Bool = true) {
+        Task { @MainActor [weak self] in
+            await self?.updateChecker.checkForUpdates(presentAlert: presentAlert)
+        }
+    }
+
     // MARK: - Windows (Editor & Settings)
 
-    func openSettings() {
-        settingsController.show(model: self)
+    func openSettings(initialTab: SettingsTab? = nil) {
+        settingsController.show(model: self, initialTab: initialTab)
     }
 
     func openGridEditor(for display: DisplayInfo? = nil) {

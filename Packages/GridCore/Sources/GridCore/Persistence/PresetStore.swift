@@ -91,14 +91,36 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     }
 }
 
+/// Portable JSON bundle used when exporting/importing grid layouts across Macs.
+public struct LayoutsExportBundle: Codable, Equatable, Sendable {
+    public static let currentFormatVersion = 1
+
+    public let formatVersion: Int
+    public let exportedAt: Date
+    public let layouts: [GridLayout]
+
+    public init(
+        formatVersion: Int = LayoutsExportBundle.currentFormatVersion,
+        exportedAt: Date = Date(),
+        layouts: [GridLayout]
+    ) {
+        self.formatVersion = formatVersion
+        self.exportedAt = exportedAt
+        self.layouts = layouts
+    }
+}
+
 /// Errors raised when reading or validating persisted workspace state.
 public enum PresetStoreError: Error, LocalizedError, Sendable {
     case fileTooLarge(bytes: Int, limit: Int)
+    case emptyImport
 
     public var errorDescription: String? {
         switch self {
         case .fileTooLarge(let bytes, let limit):
             "State file size (\(bytes) bytes) exceeds safety limit (\(limit) bytes)."
+        case .emptyImport:
+            "The selected file does not contain any grid layouts."
         }
     }
 }
@@ -112,6 +134,38 @@ public struct PresetStore: Sendable {
 
     public init(fileURL: URL) {
         self.fileURL = fileURL
+    }
+
+    /// Encodes `layouts` as pretty-printed JSON suitable for sharing across Macs.
+    public static func exportLayoutsData(_ layouts: [GridLayout]) throws -> Data {
+        let bundle = LayoutsExportBundle(layouts: layouts)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(bundle)
+    }
+
+    /// Decodes layouts from an exported `LayoutsExportBundle`, a full `WorkspaceState`, or a bare `[GridLayout]` array.
+    public static func importLayouts(from data: Data) throws -> [GridLayout] {
+        if data.count > Self.maxFileSizeBytes {
+            throw PresetStoreError.fileTooLarge(bytes: data.count, limit: Self.maxFileSizeBytes)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let decodedLayouts: [GridLayout]
+        if let bundle = try? decoder.decode(LayoutsExportBundle.self, from: data) {
+            decodedLayouts = bundle.layouts
+        } else if let state = try? decoder.decode(WorkspaceState.self, from: data) {
+            decodedLayouts = state.layouts
+        } else {
+            decodedLayouts = try decoder.decode([GridLayout].self, from: data)
+        }
+
+        guard !decodedLayouts.isEmpty else {
+            throw PresetStoreError.emptyImport
+        }
+        return decodedLayouts
     }
 
     /// Default storage path: `~/Library/Application Support/TesserGrid/state.json`.

@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, Publish GitHub Release & Bump Homebrew Tap
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Derive version from tag
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Run GridCore unit tests
+        run: swift test --package-path Packages/GridCore
+
+      - name: Run TesserGrid app unit tests
+        run: |
+          xcodebuild test \
+            -project TesserGrid.xcodeproj \
+            -scheme TesserGrid \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            CODE_SIGN_IDENTITY="-"
+
+      - name: Build Universal Release binary
+        run: |
+          xcodebuild \
+            -project TesserGrid.xcodeproj \
+            -scheme TesserGrid \
+            -configuration Release \
+            -derivedDataPath /tmp/TesserGridRelease \
+            MARKETING_VERSION="${{ steps.meta.outputs.version }}" \
+            CODE_SIGN_IDENTITY="-" \
+            build
+
+      - name: Package Universal zip & compute SHA-256
+        id: package
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          APP_PATH="/tmp/TesserGridRelease/Build/Products/Release/TesserGrid.app"
+          ZIP_NAME="TesserGrid-${VERSION}-macos-universal.zip"
+          ZIP_PATH="/tmp/${ZIP_NAME}"
+
+          # Verify Universal architectures
+          ARCHS=$(lipo -info "${APP_PATH}/Contents/MacOS/TesserGrid")
+          echo "$ARCHS"
+          echo "$ARCHS" | grep -q "arm64"
+          echo "$ARCHS" | grep -q "x86_64"
+
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
+          SHA256=$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')
+
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "zip_path=${ZIP_PATH}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "Packaged ${ZIP_NAME} (SHA-256: ${SHA256})"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${{ steps.meta.outputs.tag }}" >/dev/null 2>&1; then
+            echo "Release ${{ steps.meta.outputs.tag }} already exists; skipping creation."
+          else
+            gh release create "${{ steps.meta.outputs.tag }}" \
+              "${{ steps.package.outputs.zip_path }}" \
+              --title "TesserGrid ${{ steps.meta.outputs.tag }}" \
+              --generate-notes
+          fi
+
+      - name: Update Homebrew tap (TesserGrid/homebrew-tap)
+        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/TesserGrid/homebrew-tap.git" /tmp/homebrew-tap
+          cd /tmp/homebrew-tap
+
+          ruby -e '
+            path = "Casks/tessergrid.rb"
+            content = File.read(path)
+            content.sub!(/version "[^"]+"/, "version \"#{ENV.fetch("VERSION")}\"")
+            content.sub!(/sha256 "[^"]+"/, "sha256 \"#{ENV.fetch("SHA256")}\"")
+            File.write(path, content)
+          '
+
+          ruby -c Casks/tessergrid.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/tessergrid.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "Update tessergrid to ${VERSION}"
+            git push origin main
+          fi
+
+      - name: Notice if HOMEBREW_TAP_TOKEN is not configured
+        if: ${{ secrets.HOMEBREW_TAP_TOKEN == '' }}
+        run: |
+          echo "::notice::Skipped TesserGrid/homebrew-tap bump because secret HOMEBREW_TAP_TOKEN is not set. Add a PAT with Contents: Read & Write access to TesserGrid/homebrew-tap to enable automatic Homebrew updates."

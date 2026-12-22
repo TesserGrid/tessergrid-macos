@@ -92,4 +92,21 @@ struct PresetStoreTests {
         #expect(backupURL?.lastPathComponent == "state.corrupt-12345.json")
         #expect(try Data(contentsOf: backupURL!) == corruptPayload)
     }
+
+    @Test("Export and import layouts bundle preserves regular and mosaic presets")
+    func exportAndImportLayouts() throws {
+        let regular = GridLayout.uniform(name: "Work 2x3", rows: 2, columns: 3, outerMargin: 10, cellGap: 6)
+        let mosaic = GridLayout.mosaic(name: "Ultrawide Bento", root: .ultrawideBento(), outerMargin: 8, cellGap: 8)
+
+        let data = try PresetStore.exportLayoutsData([regular, mosaic])
+        let imported = try PresetStore.importLayouts(from: data)
+
+        #expect(imported == [regular, mosaic])
+
+        // Rejects empty imports
+        let emptyData = try PresetStore.exportLayoutsData([])
+        #expect(throws: PresetStoreError.self) {
+            _ = try PresetStore.importLayouts(from: emptyData)
+        }
+    }
 }

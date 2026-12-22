@@ -83,6 +83,38 @@ final class DisplayManager {
         displays.first(where: \.isPrimary) ?? displays.first
     }
 
+    /// Connected displays sorted deterministically left-to-right (then top-to-bottom) in AX space.
+    var orderedDisplays: [DisplayInfo] {
+        Self.ordered(displays)
+    }
+
+    static func ordered(_ displays: [DisplayInfo]) -> [DisplayInfo] {
+        displays.sorted { lhs, rhs in
+            if abs(lhs.frameAX.minX - rhs.frameAX.minX) > 1 {
+                return lhs.frameAX.minX < rhs.frameAX.minX
+            }
+            if abs(lhs.frameAX.minY - rhs.frameAX.minY) > 1 {
+                return lhs.frameAX.minY < rhs.frameAX.minY
+            }
+            return lhs.id < rhs.id
+        }
+    }
+
+    /// Returns the next (`step = +1`) or previous (`step = -1`) connected display, wrapping around.
+    func adjacentDisplay(from current: DisplayInfo, step: Int) -> DisplayInfo? {
+        Self.adjacentDisplay(in: displays, from: current, step: step)
+    }
+
+    static func adjacentDisplay(in displays: [DisplayInfo], from current: DisplayInfo, step: Int) -> DisplayInfo? {
+        let sorted = ordered(displays)
+        guard sorted.count > 1,
+              let index = sorted.firstIndex(where: { $0.id == current.id }) else {
+            return nil
+        }
+        let nextIndex = (index + step % sorted.count + sorted.count) % sorted.count
+        return sorted[nextIndex]
+    }
+
     /// Finds the display containing `axPoint` (in AX/CG top-left coordinates).
     func display(containingAXPoint axPoint: CGPoint) -> DisplayInfo? {
         displays.first { $0.frameAX.contains(axPoint) }

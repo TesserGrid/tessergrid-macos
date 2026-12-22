@@ -10,6 +10,8 @@ struct ShortcutTests {
             #expect(ShortcutBinding.defaults[action] != nil)
         }
         #expect(ShortcutBinding.defaults[.moveLeft]?.displayString == "⌃⌥←")
+        #expect(ShortcutBinding.defaults[.moveToNextDisplay]?.displayString == "⌃⌥⌘→")
+        #expect(ShortcutBinding.defaults[.moveToPreviousDisplay]?.displayString == "⌃⌥⌘←")
         #expect(ShortcutBinding.defaults[.expandRight]?.displayString == "⌃⌥⇧→")
         #expect(ShortcutBinding.defaults[.snapFullGrid]?.displayString == "⌃⌥↩")
         #expect(ShortcutBinding.defaults[.undoLastSnap]?.displayString == "⌃⌥Z")

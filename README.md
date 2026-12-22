@@ -12,26 +12,54 @@ A native macOS menu bar window manager for snapping, spanning, and organizing wi
 - **Regular `Row × Column` Grids**: Starts with a `2 × 4` layout and expands to any number of rows and columns, with per-monitor layout presets.
 - **Dynamic Mosaic (Split-Tree / Bento) Grids**: Create asymmetric layouts with independent tile sizes, split or merge any tile, convert regular grids to dynamic tiles, and start from built-in presets (*Focus + Stack*, *Ultrawide Bento*, *Dashboard 1 + 3*).
 - **Drag-to-Snap Overlay**: Drag any window while holding a configurable trigger key (`Command` by default, or `Shift`, `Option`, `Control`, or `None`) to snap into single tiles, auto-span across dividers/intersections, or sweep across any multi-tile rectangle.
-- **Live Interactive Grid Editor**: Drag vertical and horizontal dividers directly over your screen with live `%` and `px` readouts, `Shift` 5% snap guides, and `Window Gap` / `Screen Margin` controls.
+- **Live Interactive Grid Editor**: Drag dividers directly over your screen (or focus them with `Tab` and nudge via Arrow keys, holding `Option` for 1% precision) with live `%` and `px` readouts, `Shift` 5% snap guides, and `Window Gap` / `Screen Margin` controls.
+- **Multi-Monitor Support**: Per-display layouts plus **Move Window to Next / Previous Display** (`⌃⌥⌘→` / `⌃⌥⌘←`) shortcuts and menu actions.
 - **Live macOS Theme & Accessibility Support**: Adapts automatically to macOS Light/Dark Mode, Accent Color, Reduce Motion, Reduce Transparency, Increase Contrast, and VoiceOver.
 - **Linked Window Resizing**: Resizing an interior edge of a snapped window realigns adjacent snapped windows in real time.
-- **Global Keyboard Shortcuts & Native Settings**: Move, expand, shrink, undo, cycle presets, exclude apps, and launch at login.
+- **Backup, Sync & Updates**: Export/import custom grid layouts as JSON across Macs, check GitHub Releases on demand from the menu bar or Settings, exclude apps, and launch at login.
 
-## Installation (Pre-built Releases)
+## Installation
 
-> **Note (Unsigned / Ad-Hoc Builds):** Pre-built GitHub Release zips are currently ad-hoc signed rather than notarized with a paid Apple Developer ID. On first launch, right-click `TesserGrid.app` and choose **Open** (or allow it in **System Settings → Privacy & Security**), then grant **Accessibility** permission when prompted.
+### Homebrew (Recommended)
+
+```bash
+brew install --cask tessergrid/tap/tessergrid
+```
+
+To update later:
+
+```bash
+brew upgrade --cask tessergrid
+```
+
+### Direct Download
+
+Download the latest `TesserGrid-*-macos-universal.zip` from [GitHub Releases](https://github.com/TesserGrid/tessergrid-macos/releases), unzip, and move `TesserGrid.app` to `/Applications`.
+
+> **First launch (Unsigned / Ad-Hoc Builds):** Pre-built GitHub Releases are currently ad-hoc signed rather than notarized with a paid Apple Developer ID. If macOS Gatekeeper blocks the first launch, either allow it in **System Settings → Privacy & Security → Open Anyway**, or run:
+> ```bash
+> xattr -cr /Applications/TesserGrid.app
+> ```
+> On first launch, TesserGrid automatically opens **Settings → General** so you can grant **Accessibility** permission.
 
 ## Project Structure
 
-- `Packages/GridCore` — Pure Swift package containing grid layout models (`GridLayout`, `SplitNode`, `CellSpan`, `ShortcutBinding`, `AppSettings`), geometry/frame math (`FrameCalculator`, `CoordinateConverter`, `ZoneHitTester`, `LinkedResizeCalculator`), JSON persistence (`PresetStore`), and unit tests.
-- `App/` — Native macOS SwiftUI + AppKit menu bar application (`TesserGrid.app`) using macOS Accessibility APIs (`AXUIElement`) and Carbon global hotkeys.
+- `Packages/GridCore` — Pure Swift package containing grid layout models (`GridLayout`, `SplitNode`, `CellSpan`, `ShortcutBinding`, `AppSettings`, `SemanticVersion`), geometry/frame math (`FrameCalculator`, `CoordinateConverter`, `ZoneHitTester`, `LinkedResizeCalculator`), JSON persistence & import/export (`PresetStore`), and unit tests.
+- `App/` — Native macOS SwiftUI + AppKit menu bar application (`TesserGrid.app`) using macOS Accessibility APIs (`AXUIElement`), Carbon global hotkeys, and on-demand GitHub Releases update checks (`UpdateChecker`).
+- `Tests/TesserGridTests` — App-layer unit tests covering `AppModel`, `GridEditorViewModel`, `DragMonitor`, `DisplayManager`, and `UpdateChecker`.
 - `TesserGrid.xcodeproj` — Xcode project linking the local `GridCore` package.
+- `.github/workflows/` — GitHub Actions CI (`ci.yml`) and tag-triggered Universal Release + Homebrew tap auto-bump (`release.yml`).
 
 ## Development
 
 ### Run `GridCore` unit tests
 ```bash
 swift test --package-path Packages/GridCore
+```
+
+### Run `TesserGridTests` (app unit tests)
+```bash
+xcodebuild test -project TesserGrid.xcodeproj -scheme TesserGrid -destination 'platform=macOS'
 ```
 
 ### Build & Run in Xcode

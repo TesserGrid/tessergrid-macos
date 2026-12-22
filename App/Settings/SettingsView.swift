@@ -1,6 +1,7 @@
 import AppKit
 import GridCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -9,6 +10,9 @@ struct SettingsView: View {
 
     @State private var manualBundleID: String = ""
     @State private var selectedDisplayID: String = ""
+    @State private var transferStatusMessage: String?
+    @State private var transferStatusIsError: Bool = false
+    @State private var copiedBrewCommand: Bool = false
 
     var body: some View {
         Group {
@@ -118,8 +122,76 @@ struct SettingsView: View {
                         .foregroundStyle(.orange)
                 }
             }
+
+            Section("Updates") {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")")
+                            .fontWeight(.medium)
+                        updateStatusLabel
+                    }
+
+                    Spacer()
+
+                    Button {
+                        model.checkForUpdates(presentAlert: false)
+                    } label: {
+                        if model.updateChecker.status == .checking {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Text("Check Now")
+                        }
+                    }
+                    .disabled(model.updateChecker.status == .checking)
+                }
+
+                if model.updateChecker.availableRelease != nil {
+                    HStack(spacing: 8) {
+                        Button("Open Release Page") {
+                            model.updateChecker.openReleasePage()
+                        }
+                        .buttonStyle(.borderedProminent)
+
+                        Button(copiedBrewCommand ? "Copied!" : "Copy brew upgrade") {
+                            model.updateChecker.copyBrewUpgradeCommand()
+                            copiedBrewCommand = true
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .seconds(2))
+                                copiedBrewCommand = false
+                            }
+                        }
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private var updateStatusLabel: some View {
+        switch model.updateChecker.status {
+        case .idle:
+            Text("Check GitHub Releases on demand — no background tracking.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .checking:
+            Text("Checking GitHub Releases…")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .upToDate(let current):
+            Text("You're up to date (v\(current)).")
+                .font(.caption)
+                .foregroundStyle(.green)
+        case .available(let release):
+            Text("Update available: \(release.tagName) • Update via GitHub or `brew upgrade --cask tessergrid`.")
+                .font(.caption)
+                .foregroundStyle(.orange)
+        case .failed(let message):
+            Text("Update check failed: \(message)")
+                .font(.caption)
+                .foregroundStyle(.red)
+        }
     }
 
     // MARK: - Shortcuts Tab
@@ -271,8 +343,72 @@ struct SettingsView: View {
                         .accessibilityHidden(true)
                 }
             }
+
+            Section {
+                HStack(spacing: 10) {
+                    Button {
+                        exportLayoutsWithPanel()
+                    } label: {
+                        Label("Export Layouts…", systemImage: "square.and.arrow.up")
+                    }
+
+                    Button {
+                        importLayoutsWithPanel()
+                    } label: {
+                        Label("Import Layouts…", systemImage: "square.and.arrow.down")
+                    }
+
+                    Spacer()
+                }
+
+                if let message = transferStatusMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(transferStatusIsError ? .red : .secondary)
+                }
+            } header: {
+                Text("Backup & Sync")
+            } footer: {
+                Text("Export or import custom grids as JSON to back up or share layouts across your Macs.")
+            }
         }
         .formStyle(.grouped)
+    }
+
+    private func exportLayoutsWithPanel() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "TesserGrid-Layouts.json"
+        panel.title = "Export TesserGrid Layouts"
+        panel.canCreateDirectories = true
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.exportLayouts(to: url)
+            transferStatusIsError = false
+            transferStatusMessage = "Exported \(model.layouts.count) layout(s) to \(url.lastPathComponent)."
+        } catch {
+            transferStatusIsError = true
+            transferStatusMessage = "Export failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func importLayoutsWithPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.title = "Import TesserGrid Layouts"
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let count = try model.importLayouts(from: url)
+            transferStatusIsError = false
+            transferStatusMessage = "Imported \(count) layout(s) from \(url.lastPathComponent)."
+        } catch {
+            transferStatusIsError = true
+            transferStatusMessage = "Import failed: \(error.localizedDescription)"
+        }
     }
 
     // MARK: - Excluded Apps Tab

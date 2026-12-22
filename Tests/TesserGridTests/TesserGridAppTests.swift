@@ -1,0 +1,220 @@
+import CoreGraphics
+import Foundation
+import GridCore
+import Testing
+@testable import TesserGrid
+
+@MainActor
+@Suite("TesserGrid App Layer")
+struct TesserGridAppTests {
+    private func makeTempStore() -> (PresetStore, URL) {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TesserGridAppTests-\(UUID().uuidString)", isDirectory: true)
+        return (PresetStore(fileURL: dir.appendingPathComponent("state.json")), dir)
+    }
+
+    private func sampleDisplays() -> [DisplayInfo] {
+        [
+            DisplayInfo(
+                id: "right-display",
+                cgDisplayID: 2,
+                localizedName: "External 4K",
+                isPrimary: false,
+                frameAppKit: CGRect(x: 1920, y: 0, width: 2560, height: 1440),
+                visibleFrameAppKit: CGRect(x: 1920, y: 0, width: 2560, height: 1415),
+                frameAX: CGRect(x: 1920, y: 0, width: 2560, height: 1440),
+                visibleFrameAX: CGRect(x: 1920, y: 25, width: 2560, height: 1415)
+            ),
+            DisplayInfo(
+                id: "left-display",
+                cgDisplayID: 1,
+                localizedName: "Built-in Retina",
+                isPrimary: true,
+                frameAppKit: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+                visibleFrameAppKit: CGRect(x: 0, y: 0, width: 1920, height: 1055),
+                frameAX: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+                visibleFrameAX: CGRect(x: 0, y: 25, width: 1920, height: 1055)
+            )
+        ]
+    }
+
+    @Test("AppModel persists drag-to-snap toggle, excluded apps, and deduplicates shortcuts")
+    func appModelPersistenceAndShortcuts() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let model = AppModel(store: store, enableOnboardingPrompt: false)
+        #expect(model.isDragToSnapEnabled == true)
+
+        model.isDragToSnapEnabled = false
+        model.addExcludedBundleID("  com.example.App  ")
+        model.addExcludedBundleID("com.example.App") // duplicate ignored
+        #expect(model.excludedBundleIdentifierList == ["com.example.App"])
+
+        // Reassigning an existing shortcut removes the collision from the previous action
+        let existingMoveLeft = try #require(model.shortcutBinding(for: .moveLeft))
+        model.setShortcut(existingMoveLeft, for: .cycleNextLayout)
+        #expect(model.shortcutBinding(for: .cycleNextLayout) == existingMoveLeft)
+        #expect(model.shortcutBinding(for: .moveLeft) == nil)
+
+        // Reloading from disk preserves persisted toggle and excluded apps
+        let reloaded = AppModel(store: store, enableOnboardingPrompt: false)
+        #expect(reloaded.isDragToSnapEnabled == false)
+        #expect(reloaded.excludedBundleIdentifierList == ["com.example.App"])
+        #expect(reloaded.shortcutBinding(for: .cycleNextLayout) == existingMoveLeft)
+
+        reloaded.removeExcludedBundleID("com.example.App")
+        #expect(reloaded.excludedBundleIdentifierList.isEmpty)
+
+        reloaded.resetShortcutsToDefaults()
+        #expect(reloaded.shortcutBinding(for: .moveLeft) == ShortcutBinding.defaults[.moveLeft])
+    }
+
+    @Test("AppModel exports and imports layouts as JSON cleanly")
+    func appModelExportAndImport() throws {
+        let (storeA, dirA) = makeTempStore()
+        let (storeB, dirB) = makeTempStore()
+        defer {
+            try? FileManager.default.removeItem(at: dirA)
+            try? FileManager.default.removeItem(at: dirB)
+        }
+
+        let modelA = AppModel(store: storeA, enableOnboardingPrompt: false)
+        modelA.setWindowGap(16)
+        modelA.setOuterMargin(20)
+
+        let exportURL = dirA.appendingPathComponent("exported-layouts.json")
+        try modelA.exportLayouts(to: exportURL)
+
+        let modelB = AppModel(store: storeB, enableOnboardingPrompt: false)
+        let importedCount = try modelB.importLayouts(from: exportURL)
+        #expect(importedCount == modelA.layouts.count)
+        #expect(modelB.layouts.contains(where: { $0.cellGap == 16 && $0.outerMargin == 20 }))
+    }
+
+    @Test("GridEditorViewModel manages presets, nudges dividers, and sanitizes blank names")
+    func gridEditorViewModelOperations() {
+        let displays = sampleDisplays()
+        let initial = GridCore.GridLayout.defaultTwoByFour()
+        var savedLayout: GridCore.GridLayout?
+
+        let vm = GridEditorViewModel(
+            displays: displays,
+            targetDisplay: displays[1],
+            allLayouts: [initial],
+            initialLayout: initial,
+            onSelectDisplay: { _ in },
+            onSaveAndApply: { layout, _ in savedLayout = layout },
+            onCreateLayout: { _, _ in },
+            onDeleteLayout: { _ in true },
+            onCancel: {}
+        )
+
+        #expect(!vm.canDeleteCurrentLayout)
+
+        // Nudge first column divider by +5%
+        let originalDivider = vm.draftLayout.columnDividers[0]
+        vm.nudgeDivider(axis: .column, index: 0, delta: 0.05)
+        #expect(abs(vm.draftLayout.columnDividers[0] - (originalDivider + 0.05)) < 1e-6)
+
+        // Create a mosaic preset and verify split/nudge
+        vm.createNewPreset(.mosaicFocusAndStack)
+        #expect(vm.draftLayout.isMosaic)
+        #expect(vm.canDeleteCurrentLayout)
+
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let dividers = FrameCalculator.mosaicDividers(for: vm.draftLayout, in: screen)
+        #expect(dividers.count == 2)
+        vm.nudgeMosaicDivider(dividers[0], delta: 0.05)
+        let updatedDividers = FrameCalculator.mosaicDividers(for: vm.draftLayout, in: screen)
+        #expect(abs(updatedDividers[0].ratio - (dividers[0].ratio + 0.05)) < 1e-6)
+
+        // Blank names are replaced with a readable fallback on save
+        vm.draftLayout.name = "   "
+        vm.saveAndClose()
+        #expect(savedLayout?.name == "Dynamic 3 tiles")
+    }
+
+    @Test("DragMonitor distinguishes true anchored edge resizes from mixed-DPI moves")
+    func anchoredEdgeResizeDetection() {
+        let initial = CGRect(x: 100, y: 100, width: 800, height: 600)
+
+        // Dragging right edge wider (minX stays anchored) -> true
+        let rightResize = CGRect(x: 100, y: 100, width: 860, height: 600)
+        #expect(DragMonitor.isAnchoredEdgeResize(initial: initial, live: rightResize))
+
+        // Dragging top-left corner (maxX and maxY stay anchored) -> true
+        let topLeftResize = CGRect(x: 60, y: 70, width: 840, height: 630)
+        #expect(DragMonitor.isAnchoredEdgeResize(initial: initial, live: topLeftResize))
+
+        // Mixed-DPI multi-monitor move: window shifts across screens AND macOS tweaks width by 4pt
+        // Neither minX nor maxX stays anchored -> false (classified as window drag, not resize)
+        let mixedDPIMove = CGRect(x: 1650, y: 120, width: 804, height: 600)
+        #expect(!DragMonitor.isAnchoredEdgeResize(initial: initial, live: mixedDPIMove))
+
+        // Pure translation with no size change -> false
+        let pureMove = CGRect(x: 240, y: 180, width: 800, height: 600)
+        #expect(!DragMonitor.isAnchoredEdgeResize(initial: initial, live: pureMove))
+    }
+
+    @Test("UpdateChecker evaluates GitHub release responses accurately")
+    func updateCheckerResponseEvaluation() {
+        let newerJSON = Data("""
+        {
+          "tag_name": "v0.2.0",
+          "name": "TesserGrid v0.2.0",
+          "html_url": "https://github.com/TesserGrid/tessergrid-macos/releases/tag/v0.2.0",
+          "draft": false
+        }
+        """.utf8)
+        let available = UpdateChecker.evaluateResponseData(newerJSON, currentVersionString: "0.1.0")
+        if case .available(let info) = available {
+            #expect(info.tagName == "v0.2.0")
+            #expect(info.version == SemanticVersion(major: 0, minor: 2, patch: 0))
+        } else {
+            Issue.record("Expected .available, got \(available)")
+        }
+
+        let sameJSON = Data("""
+        {
+          "tag_name": "v0.1.0",
+          "name": "TesserGrid v0.1.0",
+          "html_url": "https://github.com/TesserGrid/tessergrid-macos/releases/tag/v0.1.0",
+          "draft": false
+        }
+        """.utf8)
+        #expect(
+            UpdateChecker.evaluateResponseData(sameJSON, currentVersionString: "0.1.0")
+                == .upToDate(currentVersion: "0.1.0")
+        )
+
+        let draftJSON = Data("""
+        {
+          "tag_name": "v9.0.0",
+          "html_url": "https://github.com/TesserGrid/tessergrid-macos/releases/tag/v9.0.0",
+          "draft": true
+        }
+        """.utf8)
+        if case .failed = UpdateChecker.evaluateResponseData(draftJSON, currentVersionString: "0.1.0") {
+            // Expected
+        } else {
+            Issue.record("Draft releases should not be offered as updates")
+        }
+    }
+
+    @Test("DisplayManager orders displays left-to-right and wraps adjacent selection")
+    func displayOrderingAndAdjacentSelection() {
+        let displays = sampleDisplays()
+        let ordered = DisplayManager.ordered(displays)
+        #expect(ordered.map(\.id) == ["left-display", "right-display"])
+
+        let next = DisplayManager.adjacentDisplay(in: displays, from: ordered[0], step: 1)
+        #expect(next?.id == "right-display")
+
+        let wrappedNext = DisplayManager.adjacentDisplay(in: displays, from: ordered[1], step: 1)
+        #expect(wrappedNext?.id == "left-display")
+
+        let prev = DisplayManager.adjacentDisplay(in: displays, from: ordered[0], step: -1)
+        #expect(prev?.id == "right-display")
+    }
+}

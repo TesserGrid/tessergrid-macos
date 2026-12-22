@@ -2,6 +2,21 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.1.1] - 2026-12-22
+
+### Added
+- **Multi-Monitor Window Movement**: Move the frontmost window to the next or previous connected display via global shortcuts (`⌃⌥⌘→` / `⌃⌥⌘←`) or the menu bar **Snap Front Window → Move Window** submenu.
+- **Import / Export Grid Layouts (JSON)**: Back up or sync custom regular and mosaic layouts across Macs from **Settings → Grid & Spacing**.
+- **On-Demand Update Checker**: Check GitHub Releases directly from the menu bar (**Check for Updates…**) or **Settings → General**, with quick actions to open the release page or copy `brew upgrade --cask tessergrid`.
+- **Custom Monochrome Menu Bar Icon**: Native template icon matching TesserGrid's Focus + Stack layout motif, with an indicator badge when Accessibility permission is needed.
+- **First-Launch Onboarding**: Automatically opens **Settings → General** once on launch if Accessibility permission has not been granted yet.
+- **Keyboard Divider Editing**: Focus any regular or mosaic divider in the Grid Editor with `Tab` and nudge it using Arrow keys (5% step, or hold `Option` for 1% precision; `Delete` removes focused regular dividers).
+- **App-Layer Unit Tests & GitHub Actions**: Added `TesserGridTests` Xcode test suite plus CI (`ci.yml`) and tag-triggered Universal Release + Homebrew tap automation (`release.yml`).
+
+### Fixed
+- **Mixed-DPI Multi-Monitor Drag Detection**: Require an anchored opposite edge before classifying a drag as a linked window resize, preventing false triggers when crossing Retina and non-Retina screens.
+- **Documentation**: Updated `README.md` with Homebrew install/upgrade commands and macOS 15+ Gatekeeper first-launch instructions.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

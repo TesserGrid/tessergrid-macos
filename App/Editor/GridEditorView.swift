@@ -2,10 +2,15 @@ import AppKit
 import GridCore
 import SwiftUI
 
-/// Identifies a specific vertical or horizontal divider being hovered or dragged in a regular grid.
-struct ActiveDivider: Equatable {
+/// Identifies a specific vertical or horizontal divider being hovered, focused, or dragged in a regular grid.
+struct ActiveDivider: Equatable, Hashable {
     let axis: TrackAxis
     let index: Int
+}
+
+private enum FocusedDivider: Hashable {
+    case regular(ActiveDivider)
+    case mosaic(UUID)
 }
 
 /// Starter template options when creating a new layout from the Grid Editor HUD.
@@ -276,6 +281,7 @@ struct GridEditorView: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @FocusState private var focusedDivider: FocusedDivider?
     @Bindable var viewModel: GridEditorViewModel
     private let theme = SystemThemeObserver.shared
 
@@ -471,7 +477,8 @@ struct GridEditorView: View {
     private func mosaicDividerHandle(_ divider: ResolvedMosaicDivider) -> some View {
         let isDragging = viewModel.activeMosaicDividerID == divider.id
         let isHovering = viewModel.hoveredMosaicDividerID == divider.id
-        let isHighlighted = isDragging || isHovering
+        let isFocused = focusedDivider == .mosaic(divider.id)
+        let isHighlighted = isDragging || isHovering || isFocused
         let isVerticalLine = divider.axis == .column
         let lineLength = max(24, isVerticalLine ? divider.bounds.height : divider.bounds.width)
         let centerX = isVerticalLine ? divider.position : divider.bounds.midX
@@ -569,6 +576,31 @@ struct GridEditorView: View {
             Button("Equalize All Splits") {
                 viewModel.equalize()
             }
+        }
+        .focusable()
+        .focused($focusedDivider, equals: .mosaic(divider.id))
+        .onKeyPress { press in
+            let step = press.modifiers.contains(.option) ? 0.01 : 0.05
+            if isVerticalLine {
+                if press.key == .leftArrow {
+                    viewModel.nudgeMosaicDivider(divider, delta: -step)
+                    return .handled
+                }
+                if press.key == .rightArrow {
+                    viewModel.nudgeMosaicDivider(divider, delta: step)
+                    return .handled
+                }
+            } else {
+                if press.key == .upArrow {
+                    viewModel.nudgeMosaicDivider(divider, delta: -step)
+                    return .handled
+                }
+                if press.key == .downArrow {
+                    viewModel.nudgeMosaicDivider(divider, delta: step)
+                    return .handled
+                }
+            }
+            return .ignored
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isVerticalLine ? "Vertical split divider" : "Horizontal split divider")
@@ -760,7 +792,8 @@ struct GridEditorView: View {
         let id = ActiveDivider(axis: .column, index: index)
         let isDragging = viewModel.activeDivider == id
         let isHovering = viewModel.hoveredDivider == id
-        let isHighlighted = isDragging || isHovering
+        let isFocused = focusedDivider == .regular(id)
+        let isHighlighted = isDragging || isHovering || isFocused
         let usableHeight = max(40, container.height - CGFloat(viewModel.draftLayout.outerMargin) * 2)
         let pillOffsetY = pillCenterY - container.midY
 
@@ -850,6 +883,24 @@ struct GridEditorView: View {
                 viewModel.equalize(.column)
             }
         }
+        .focusable()
+        .focused($focusedDivider, equals: .regular(id))
+        .onKeyPress { press in
+            let step = press.modifiers.contains(.option) ? 0.01 : 0.05
+            switch press.key {
+            case .leftArrow:
+                viewModel.nudgeDivider(axis: .column, index: index, delta: -step)
+                return .handled
+            case .rightArrow:
+                viewModel.nudgeDivider(axis: .column, index: index, delta: step)
+                return .handled
+            case .delete, .deleteForward:
+                viewModel.removeDivider(axis: .column, at: index)
+                return .handled
+            default:
+                return .ignored
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Column divider \(index + 1)")
         .accessibilityValue("\(leftPct)% left, \(rightPct)% right")
@@ -877,7 +928,8 @@ struct GridEditorView: View {
         let id = ActiveDivider(axis: .row, index: index)
         let isDragging = viewModel.activeDivider == id
         let isHovering = viewModel.hoveredDivider == id
-        let isHighlighted = isDragging || isHovering
+        let isFocused = focusedDivider == .regular(id)
+        let isHighlighted = isDragging || isHovering || isFocused
         let usableWidth = max(40, container.width - CGFloat(viewModel.draftLayout.outerMargin) * 2)
         let pillOffsetX = pillCenterX - container.midX
 
@@ -965,6 +1017,24 @@ struct GridEditorView: View {
             }
             Button("Equalize Rows") {
                 viewModel.equalize(.row)
+            }
+        }
+        .focusable()
+        .focused($focusedDivider, equals: .regular(id))
+        .onKeyPress { press in
+            let step = press.modifiers.contains(.option) ? 0.01 : 0.05
+            switch press.key {
+            case .upArrow:
+                viewModel.nudgeDivider(axis: .row, index: index, delta: -step)
+                return .handled
+            case .downArrow:
+                viewModel.nudgeDivider(axis: .row, index: index, delta: step)
+                return .handled
+            case .delete, .deleteForward:
+                viewModel.removeDivider(axis: .row, at: index)
+                return .handled
+            default:
+                return .ignored
             }
         }
         .accessibilityElement(children: .ignore)
@@ -1192,8 +1262,8 @@ struct GridEditorView: View {
 
             Text(
                 isMosaic
-                    ? "Use each tile's buttons to split or merge • Drag any divider to resize independently • Hold ⇧ for 5% snap • ⌘↩ to save"
-                    : "Drag any divider to resize • Hold ⇧ for 5% snap guides • Click Make Dynamic to split tiles individually • ⌘↩ to save"
+                    ? "Split/merge tiles via buttons • Drag or Tab + Arrow keys on dividers • Hold ⇧ for 5% snap • ⌘↩ to save"
+                    : "Drag or Tab + Arrow keys on dividers • Hold ⇧ for 5% snap • Make Dynamic for bento tiles • ⌘↩ to save"
             )
             .font(.caption2)
             .foregroundStyle(.secondary)

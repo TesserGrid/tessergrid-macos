@@ -7,8 +7,15 @@ struct TesserGridApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
-        MenuBarExtra("TesserGrid", systemImage: "square.grid.2x2") {
+        MenuBarExtra {
             MenuBarContentView(model: model)
+        } label: {
+            Image(model.hasAccessibilityAccess ? "MenuBarIcon" : "MenuBarIconBadge")
+                .accessibilityLabel(
+                    model.hasAccessibilityAccess
+                        ? "TesserGrid"
+                        : "TesserGrid — Accessibility Permission Required"
+                )
         }
         .menuBarExtraStyle(.menu)
     }
@@ -203,6 +210,15 @@ private struct MenuBarContentView: View {
                 Button("Move Right") { model.moveFrontWindow(.right, showFeedback: true) }
                 Button("Move Up") { model.moveFrontWindow(.up, showFeedback: true) }
                 Button("Move Down") { model.moveFrontWindow(.down, showFeedback: true) }
+                Divider()
+                Button("Move to Next Display") {
+                    model.moveFrontWindowToAdjacentDisplay(step: 1, showFeedback: true)
+                }
+                .disabled(model.displays.count < 2)
+                Button("Move to Previous Display") {
+                    model.moveFrontWindowToAdjacentDisplay(step: -1, showFeedback: true)
+                }
+                .disabled(model.displays.count < 2)
             }
 
             Menu("Expand Span") {
@@ -257,6 +273,16 @@ private struct MenuBarContentView: View {
         }
 
         Divider()
+
+        if let release = model.updateChecker.availableRelease {
+            Button("Update Available (\(release.tagName))…") {
+                model.updateChecker.openReleasePage()
+            }
+        } else {
+            Button("Check for Updates…") {
+                model.checkForUpdates(presentAlert: true)
+            }
+        }
 
         Button("Settings…") {
             model.openSettings()

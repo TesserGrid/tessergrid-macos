@@ -393,6 +393,28 @@ final class DragMonitor {
         updateOverlay(at: location, flags: flags, config: config)
     }
 
+    /// Returns `true` only when `live` changed size relative to `initial` while keeping the
+    /// opposite edge anchored along the resized axis (preventing false resize detection during
+    /// mixed-DPI multi-monitor moves where both opposite edges shift simultaneously).
+    static func isAnchoredEdgeResize(
+        initial: CGRect,
+        live: CGRect,
+        tolerance: CGFloat = 2.5
+    ) -> Bool {
+        let a = initial.standardized
+        let b = live.standardized
+        let widthChanged = abs(b.width - a.width) > tolerance
+        let heightChanged = abs(b.height - a.height) > tolerance
+        guard widthChanged || heightChanged else { return false }
+
+        let xEdgeAnchored = abs(b.minX - a.minX) <= tolerance || abs(b.maxX - a.maxX) <= tolerance
+        let yEdgeAnchored = abs(b.minY - a.minY) <= tolerance || abs(b.maxY - a.maxY) <= tolerance
+
+        if widthChanged && !xEdgeAnchored { return false }
+        if heightChanged && !yEdgeAnchored { return false }
+        return true
+    }
+
     /// Inspects how the window under drag changed relative to `initialFrame` and enters either
     /// move-to-snap mode or linked-resize mode.
     private func classifyDragGesture(at location: CGPoint, config: DragMonitorConfiguration) -> Bool {
@@ -418,10 +440,9 @@ final class DragMonitor {
 
         let originMoved = abs(liveFrame.origin.x - initialFrame.origin.x) > 1.5
             || abs(liveFrame.origin.y - initialFrame.origin.y) > 1.5
-        let sizeChanged = abs(liveFrame.size.width - initialFrame.size.width) > 1.5
-            || abs(liveFrame.size.height - initialFrame.size.height) > 1.5
+        let isEdgeResize = Self.isAnchoredEdgeResize(initial: initialFrame, live: liveFrame)
 
-        if sizeChanged {
+        if isEdgeResize {
             guard config.settings.enableLinkedWindowResizing else { return false }
             guard let display = displayManager.display(forAXWindowFrame: initialFrame) else { return false }
             let layout = config.layoutForDisplay(display.id)
