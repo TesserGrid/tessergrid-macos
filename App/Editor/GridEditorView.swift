@@ -530,14 +530,13 @@ struct GridEditorView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(.regularMaterial)
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(accentColor, lineWidth: 1.2)
-                        )
-                        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                .tesserGlassSurface(
+                    in: Capsule(style: .continuous),
+                    strokeColor: accentColor,
+                    strokeWidth: 1.2,
+                    shadowOpacity: 0.2,
+                    shadowRadius: 8,
+                    shadowY: 3
                 )
                 .offset(y: isVerticalLine ? -44 : -34)
             }
@@ -837,14 +836,13 @@ struct GridEditorView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(.regularMaterial)
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(accentColor, lineWidth: 1.2)
-                        )
-                        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                .tesserGlassSurface(
+                    in: Capsule(style: .continuous),
+                    strokeColor: accentColor,
+                    strokeWidth: 1.2,
+                    shadowOpacity: 0.2,
+                    shadowRadius: 8,
+                    shadowY: 3
                 )
                 .offset(y: pillOffsetY - 46)
             }
@@ -973,14 +971,13 @@ struct GridEditorView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(.regularMaterial)
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(accentColor, lineWidth: 1.2)
-                        )
-                        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                .tesserGlassSurface(
+                    in: Capsule(style: .continuous),
+                    strokeColor: accentColor,
+                    strokeWidth: 1.2,
+                    shadowOpacity: 0.2,
+                    shadowRadius: 8,
+                    shadowY: 3
                 )
                 .offset(x: pillOffsetX, y: -34)
             }
@@ -1286,24 +1283,13 @@ struct GridEditorView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(reduceTransparency ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(colorScheme == .dark ? 0.24 : 0.65),
-                                    cellStrokeColor
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: isHighContrast ? 1.75 : 1
-                        )
-                )
-                .shadow(color: .black.opacity(0.28), radius: 22, y: 10)
+        .tesserGlassSurface(
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous),
+            strokeColor: cellStrokeColor,
+            strokeWidth: isHighContrast ? 1.75 : 1,
+            shadowOpacity: 0.28,
+            shadowRadius: 22,
+            shadowY: 10
         )
     }
 

@@ -439,4 +439,14 @@ struct TesserGridAppTests {
         #expect(reloaded.activeLayout.id == layoutA.id)
         #expect(!reloaded.hasExplicitActiveWorkspaceLayout)
     }
+
+    @Test("LiquidGlassSupport respects Reduce Transparency and OS availability")
+    func liquidGlassSupportChecks() {
+        // Reduce Transparency must always disable Liquid Glass regardless of OS version
+        #expect(!LiquidGlassSupport.shouldUseLiquidGlass(reduceTransparency: true))
+        #expect(
+            LiquidGlassSupport.shouldUseLiquidGlass(reduceTransparency: false)
+                == LiquidGlassSupport.isAvailableOnCurrentOS
+        )
+    }
 }

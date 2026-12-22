@@ -170,19 +170,16 @@ struct GridOverlayView: View {
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 15)
                     .padding(.vertical, 8)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(reduceTransparency ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial))
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(
-                                        viewModel.isSweepSpanning
-                                            ? accentColor.opacity(0.85)
-                                            : inactiveBorderColor,
-                                        lineWidth: isHighContrast ? 1.75 : 1
-                                    )
-                            )
-                            .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+                    .tesserGlassSurface(
+                        in: Capsule(style: .continuous),
+                        tint: viewModel.isSweepSpanning ? accentColor.opacity(0.18) : nil,
+                        strokeColor: viewModel.isSweepSpanning
+                            ? accentColor.opacity(0.85)
+                            : inactiveBorderColor,
+                        strokeWidth: isHighContrast ? 1.75 : 1,
+                        shadowOpacity: 0.18,
+                        shadowRadius: 12,
+                        shadowY: 4
                     )
                     .padding(.bottom, 18)
                 }
@@ -250,14 +247,13 @@ struct GridOverlayView: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(reduceTransparency ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial))
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(accentColor.opacity(isHighContrast ? 0.9 : 0.55), lineWidth: isHighContrast ? 2.0 : 1.25)
-                    )
-                    .shadow(color: .black.opacity(0.24), radius: 16, y: 6)
+            .tesserGlassSurface(
+                in: Capsule(style: .continuous),
+                strokeColor: accentColor.opacity(isHighContrast ? 0.9 : 0.55),
+                strokeWidth: isHighContrast ? 2.0 : 1.25,
+                shadowOpacity: 0.24,
+                shadowRadius: 16,
+                shadowY: 6
             )
             .padding(.bottom, 42)
         }
@@ -315,14 +311,13 @@ struct GridOverlayView: View {
                     }
                     .padding(.horizontal, 13)
                     .padding(.vertical, 8)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(reduceTransparency ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial))
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(accentColor.opacity(isHighContrast ? 0.9 : 0.55), lineWidth: isHighContrast ? 1.75 : 1)
-                            )
-                            .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+                    .tesserGlassSurface(
+                        in: Capsule(style: .continuous),
+                        strokeColor: accentColor.opacity(isHighContrast ? 0.9 : 0.55),
+                        strokeWidth: isHighContrast ? 1.75 : 1,
+                        shadowOpacity: 0.18,
+                        shadowRadius: 8,
+                        shadowY: 3
                     )
                 }
             }
