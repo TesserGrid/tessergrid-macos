@@ -42,7 +42,8 @@ extendedKeyUsage = critical, codeSigning
 EOF
 
 # Generate a strong random password for the .p12 archive (or allow override via env).
-P12_PASSWORD="${P12_PASSWORD:-$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)}"
+# Avoid streaming /dev/urandom into `head` under `set -o pipefail` (SIGPIPE causes silent exit).
+P12_PASSWORD="${P12_PASSWORD:-$(/usr/bin/openssl rand -hex 16)}"
 
 # Use macOS built-in LibreSSL (/usr/bin/openssl) so `security import` always reads the PKCS#12 cleanly.
 /usr/bin/openssl req -x509 \
