@@ -2,7 +2,7 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
-## [0.2.0] - 2026-12-22
+## [0.1.3] - 2026-12-22
 
 ### Added
 - **Per-Workspace (macOS Space) Grid Layouts** ([#4](https://github.com/TesserGrid/tessergrid-macos/issues/4)): Assign a distinct grid layout to each macOS Desktop Space on every monitor (with automatic fallback to monitor defaults). Includes Space-switch detection (`SpaceManager`), Space-scoped window realignment and linked resizing, active workspace indicators in the Menu Bar and Grid Editor HUD, and a **Workspace** selector with monitor-default inheritance/reset in **Settings → Grid & Spacing** (schema v2 with seamless v1 JSON migration).
