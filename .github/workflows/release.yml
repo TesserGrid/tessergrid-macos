@@ -48,6 +48,59 @@ jobs:
             CODE_SIGN_IDENTITY="-" \
             build
 
+      - name: Sign Universal app bundle with persistent certificate (optional)
+        env:
+          CERT_P12_B64: ${{ secrets.CODESIGN_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.CODESIGN_CERT_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.CODESIGN_IDENTITY }}
+        run: |
+          APP_PATH="/tmp/TesserGridRelease/Build/Products/Release/TesserGrid.app"
+          if [ -z "$CERT_P12_B64" ] || [ -z "$CERT_PASSWORD" ] || [ -z "$SIGN_IDENTITY" ]; then
+            echo "::notice::Using ad-hoc code signing. Set CODESIGN_CERT_P12_BASE64, CODESIGN_CERT_PASSWORD, and CODESIGN_IDENTITY secrets to preserve macOS Accessibility permissions across updates."
+            codesign -dr - "$APP_PATH" || true
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="/tmp/tessergrid-build.keychain-db"
+          KEYCHAIN_PASS="$(uuidgen)"
+          P12_PATH="/tmp/tessergrid-signing.p12"
+
+          printf '%s' "$CERT_P12_B64" | base64 --decode > "$P12_PATH"
+          chmod 600 "$P12_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -k "$KEYCHAIN_PATH" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH" >/dev/null
+
+          # Use Apple's timestamp server for Developer ID certs; omit for self-signed certs.
+          TIMESTAMP_FLAG="--timestamp=none"
+          case "$SIGN_IDENTITY" in
+            "Developer ID Application:"*)
+              TIMESTAMP_FLAG="--timestamp"
+              ;;
+          esac
+
+          codesign \
+            --force \
+            --deep \
+            --options runtime \
+            "$TIMESTAMP_FLAG" \
+            --entitlements App/Resources/TesserGrid.entitlements \
+            --keychain "$KEYCHAIN_PATH" \
+            --sign "$SIGN_IDENTITY" \
+            "$APP_PATH"
+
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -dr - "$APP_PATH"
+
+      - name: Clean up temporary signing keychain
+        if: always()
+        run: |
+          security delete-keychain /tmp/tessergrid-build.keychain-db 2>/dev/null || true
+          rm -f /tmp/tessergrid-signing.p12 /tmp/tessergrid-build.keychain-db
+
       - name: Package Universal zip & compute SHA-256
         id: package
         run: |

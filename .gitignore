@@ -25,3 +25,12 @@ xcuserdata/
 *.dSYM.zip
 *.dSYM
 build/
+
+# Code signing keys & certificates (never commit private keys)
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.crt
+.signing/

@@ -67,7 +67,7 @@ xcodebuild test -project TesserGrid.xcodeproj -scheme TesserGrid -destination 'p
 open TesserGrid.xcodeproj
 ```
 
-> **Tip (Accessibility Permission):** In Xcode's **Signing & Capabilities** tab for the `TesserGrid` target, pick your personal Apple Development team so macOS remembers your **Privacy & Security → Accessibility** grant across rebuilds.
+> **Tip (Preserving Accessibility Permission Across Updates):** Ad-hoc signed builds (`CODE_SIGN_IDENTITY = "-"`) change their binary hash on every build, causing macOS TCC to re-prompt for Accessibility permission after updates. To keep Accessibility permissions intact across releases without a paid Developer ID, run `./scripts/setup-signing-cert.sh` once to generate a persistent 10-year self-signed Code Signing certificate and upload its secrets (`CODESIGN_CERT_P12_BASE64`, `CODESIGN_CERT_PASSWORD`, `CODESIGN_IDENTITY`) for `.github/workflows/release.yml`. For local builds, sign with `./scripts/sign-app.sh /Applications/TesserGrid.app` (or select your Apple Development team in Xcode).
 
 ## License
 
