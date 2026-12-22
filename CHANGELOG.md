@@ -2,6 +2,12 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.1.2] - 2026-12-22
+
+### Added
+- **About Section**: Added a native macOS **About** tab in Settings (and an **About TesserGrid** menu bar item) displaying the app icon, version/build info, GPL-3.0 license details, platform support (`macOS 15.0+ • Universal Apple Silicon & Intel`), quick links (Website, GitHub, Releases, Issues, Homebrew Tap), and an inline **Check for Updates…** button.
+- **Website Release Sync in CI**: Extended `.github/workflows/release.yml` to also sync static fallback version/checksum metadata in `TesserGrid/tessergrid-website` alongside `TesserGrid/homebrew-tap`.
+
 ## [0.1.1] - 2026-12-22
 
 ### Added
