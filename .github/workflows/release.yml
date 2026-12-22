@@ -64,11 +64,14 @@ jobs:
 
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
           SHA256=$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')
+          BYTES=$(stat -f%z "$ZIP_PATH")
+          SIZE_MB=$(awk -v b="$BYTES" 'BEGIN { printf "%.1f MB", b / 1000000 }')
 
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "zip_path=${ZIP_PATH}" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
-          echo "Packaged ${ZIP_NAME} (SHA-256: ${SHA256})"
+          echo "size_mb=${SIZE_MB}" >> "$GITHUB_OUTPUT"
+          echo "Packaged ${ZIP_NAME} (${SIZE_MB}, SHA-256: ${SHA256})"
 
       - name: Publish GitHub Release
         env:
@@ -107,6 +110,47 @@ jobs:
           git add Casks/tessergrid.rb
           if ! git diff --cached --quiet; then
             git commit -m "Update tessergrid to ${VERSION}"
+            git push origin main
+          fi
+
+      - name: Update website static fallback (TesserGrid/tessergrid-website)
+        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+        continue-on-error: true
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+          SIZE_MB: ${{ steps.package.outputs.size_mb }}
+        run: |
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/TesserGrid/tessergrid-website.git" /tmp/tessergrid-website
+          cd /tmp/tessergrid-website
+
+          ruby -e '
+            tag = ENV.fetch("TAG")
+            ver = ENV.fetch("VERSION")
+            sha = ENV.fetch("SHA256")
+            size = ENV.fetch("SIZE_MB")
+
+            html = File.read("index.html")
+            html.gsub!(/releases\/download\/v[^\/]+\/TesserGrid-[^-]+-macos-universal\.zip/, "releases/download/#{tag}/TesserGrid-#{ver}-macos-universal.zip")
+            html.gsub!(/releases\/tag\/v[^"]+/, "releases/tag/#{tag}")
+            html.gsub!(/(data-release-version>)v[^<]+(<\/span>)/, "\\1#{tag}\\2")
+            html.gsub!(/(data-release-download-label>)Download v[^<]+(<\/span>)/, "\\1Download #{tag}\\2")
+            html.gsub!(/(data-release-size>)[^<]+(<\/span>)/, "\\1#{size}\\2")
+            html.gsub!(/(data-release-sha256>)[a-f0-9]{64}(<\/code>)/i, "\\1#{sha}\\2")
+            File.write("index.html", html)
+
+            js = File.read("app.js")
+            js.gsub!(/(data-release-version>)v[^<]+(<\/span>)/, "\\1#{tag}\\2")
+            File.write("app.js", js)
+          '
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html app.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Update static fallback release links to ${TAG}"
             git push origin main
           fi
 

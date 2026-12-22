@@ -284,6 +284,10 @@ private struct MenuBarContentView: View {
             }
         }
 
+        Button("About TesserGrid") {
+            model.openSettings(initialTab: .about)
+        }
+
         Button("Settings…") {
             model.openSettings()
         }

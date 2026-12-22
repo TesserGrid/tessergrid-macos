@@ -25,6 +25,8 @@ struct SettingsView: View {
                 gridTab
             case .excludedApps:
                 excludedAppsTab
+            case .about:
+                aboutTab
             }
         }
         .frame(minWidth: 580, maxWidth: .infinity, minHeight: 460, maxHeight: .infinity)
@@ -486,6 +488,142 @@ struct SettingsView: View {
                 return (app.localizedName ?? bundleID, bundleID)
             }
             .sorted { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
+    }
+
+    // MARK: - About Tab
+
+    private var appVersionLabel: String {
+        let info = Bundle.main.infoDictionary
+        let shortVersion = info?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+        if let build = info?["CFBundleVersion"] as? String, !build.isEmpty {
+            return "Version \(shortVersion) (\(build))"
+        }
+        return "Version \(shortVersion)"
+    }
+
+    private var aboutTab: some View {
+        Form {
+            Section {
+                VStack(spacing: 10) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 76, height: 76)
+                        .accessibilityHidden(true)
+
+                    VStack(spacing: 4) {
+                        Text("TesserGrid")
+                            .font(.title2.weight(.semibold))
+
+                        Text(appVersionLabel)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+
+                        Text("Native macOS menu bar window manager for regular and dynamic mosaic grids.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+
+            Section("Links") {
+                aboutLinkRow(
+                    title: "Website",
+                    displayURL: "tessergrid.app",
+                    systemImage: "globe",
+                    urlString: "https://tessergrid.app/"
+                )
+                aboutLinkRow(
+                    title: "GitHub Repository",
+                    displayURL: "TesserGrid/tessergrid-macos",
+                    systemImage: "chevron.left.forwardslash.chevron.right",
+                    urlString: "https://github.com/TesserGrid/tessergrid-macos"
+                )
+                aboutLinkRow(
+                    title: "Release Notes",
+                    displayURL: "GitHub Releases",
+                    systemImage: "doc.text",
+                    urlString: "https://github.com/TesserGrid/tessergrid-macos/releases"
+                )
+                aboutLinkRow(
+                    title: "Report an Issue",
+                    displayURL: "GitHub Issues",
+                    systemImage: "exclamationmark.bubble",
+                    urlString: "https://github.com/TesserGrid/tessergrid-macos/issues"
+                )
+                aboutLinkRow(
+                    title: "Homebrew Tap",
+                    displayURL: "TesserGrid/homebrew-tap",
+                    systemImage: "shippingbox",
+                    urlString: "https://github.com/TesserGrid/homebrew-tap"
+                )
+            }
+
+            Section("Information & Legal") {
+                LabeledContent("License") {
+                    if let licenseURL = URL(string: "https://github.com/TesserGrid/tessergrid-macos/blob/main/LICENSE") {
+                        Link(destination: licenseURL) {
+                            HStack(spacing: 4) {
+                                Text("GNU General Public License v3.0 (GPL-3.0)")
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityLabel("GNU General Public License v3.0 (GPL-3.0), opens license on GitHub")
+                    } else {
+                        Text("GNU General Public License v3.0 (GPL-3.0)")
+                    }
+                }
+
+                LabeledContent("Compatibility", value: "macOS 15.0+ • Universal Apple Silicon & Intel")
+
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Software Updates")
+                        updateStatusLabel
+                    }
+
+                    Spacer()
+
+                    Button("Check for Updates…") {
+                        model.checkForUpdates(presentAlert: true)
+                    }
+                    .disabled(model.updateChecker.status == .checking)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func aboutLinkRow(
+        title: String,
+        displayURL: String,
+        systemImage: String,
+        urlString: String
+    ) -> some View {
+        if let url = URL(string: urlString) {
+            LabeledContent {
+                Link(destination: url) {
+                    HStack(spacing: 4) {
+                        Text(displayURL)
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption2.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .accessibilityLabel("\(title), opens \(displayURL)")
+            } label: {
+                Label(title, systemImage: systemImage)
+            }
+        }
     }
 }
 

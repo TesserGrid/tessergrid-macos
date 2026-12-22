@@ -8,6 +8,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case shortcuts
     case grid
     case excludedApps
+    case about
 
     var id: String { rawValue }
 
@@ -17,6 +18,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .shortcuts: "Shortcuts"
         case .grid: "Grid & Spacing"
         case .excludedApps: "Excluded Apps"
+        case .about: "About"
         }
     }
 
@@ -26,6 +28,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .shortcuts: "command"
         case .grid: "square.grid.2x2"
         case .excludedApps: "hand.raised"
+        case .about: "info.circle"
         }
     }
 

@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import GridCore
@@ -216,5 +217,22 @@ struct TesserGridAppTests {
 
         let prev = DisplayManager.adjacentDisplay(in: displays, from: ordered[0], step: -1)
         #expect(prev?.id == "right-display")
+    }
+
+    @Test("SettingsTab.about defines expected title, symbol, and toolbarIdentifier round-trip")
+    func settingsTabAboutRoundTrip() {
+        #expect(SettingsTab.allCases.contains(.about))
+        #expect(SettingsTab.about.title == "About")
+        #expect(SettingsTab.about.symbolName == "info.circle")
+        #expect(
+            SettingsTab.about.toolbarIdentifier
+                == NSToolbarItem.Identifier("com.tessergrid.settings.about")
+        )
+        #expect(SettingsTab(toolbarIdentifier: SettingsTab.about.toolbarIdentifier) == .about)
+
+        for tab in SettingsTab.allCases {
+            #expect(SettingsTab(toolbarIdentifier: tab.toolbarIdentifier) == tab)
+        }
+        #expect(SettingsTab(toolbarIdentifier: NSToolbarItem.Identifier("com.tessergrid.settings.unknown")) == nil)
     }
 }
