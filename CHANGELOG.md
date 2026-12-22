@@ -2,6 +2,17 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.2.0] - 2026-12-22
+
+### Added
+- **Per-Workspace (macOS Space) Grid Layouts** ([#4](https://github.com/TesserGrid/tessergrid-macos/issues/4)): Assign a distinct grid layout to each macOS Desktop Space on every monitor (with automatic fallback to monitor defaults). Includes Space-switch detection (`SpaceManager`), Space-scoped window realignment and linked resizing, active workspace indicators in the Menu Bar and Grid Editor HUD, and a **Workspace** selector with monitor-default inheritance/reset in **Settings → Grid & Spacing** (schema v2 with seamless v1 JSON migration).
+- **Lock Grid Layout & Sweep Protection** ([#1](https://github.com/TesserGrid/tessergrid-macos/issues/1)): Added a persisted **Lock Grid Layout** toggle in the Menu Bar and **Settings → General** that blocks automatic grid divider resizing outside the Grid Editor while keeping Drag-to-Snap and sweep-spanning active. Mid-drag sweep/trigger modifiers also immediately block grid divider mutations.
+- **Native macOS 26+ Liquid Glass Styling** ([#2](https://github.com/TesserGrid/tessergrid-macos/issues/2)): Adopted SwiftUI `.glassEffect` across floating HUD pills, snap badges, toast notifications, divider readout pills, and the Grid Editor toolbar on macOS 26+, with automatic `.regularMaterial` fallback on macOS 15 and full parity for Reduce Transparency and Increase Contrast.
+
+### Fixed
+- **Prevented Accidental Resizing While Sweeping / Dragging** ([#3](https://github.com/TesserGrid/tessergrid-macos/issues/3)): Tightened `DragMonitor.isAnchoredEdgeResize` to require non-resized axes to remain stationary, verified pointer proximity to the resized window border (`isPointerNearResizedEdge`), and suppressed `LinkedResizeSession` whenever drag-to-snap or sweep modifier keys are held.
+- **Release Workflow Validation**: Removed invalid `secrets.*` expressions inside step-level `if:` clauses in `.github/workflows/release.yml`.
+
 ## [0.1.2] - 2026-12-22
 
 ### Added

@@ -13,9 +13,9 @@ A native macOS menu bar window manager for snapping, spanning, and organizing wi
 - **Dynamic Mosaic (Split-Tree / Bento) Grids**: Create asymmetric layouts with independent tile sizes, split or merge any tile, convert regular grids to dynamic tiles, and start from built-in presets (*Focus + Stack*, *Ultrawide Bento*, *Dashboard 1 + 3*).
 - **Drag-to-Snap Overlay**: Drag any window while holding a configurable trigger key (`Command` by default, or `Shift`, `Option`, `Control`, or `None`) to snap into single tiles, auto-span across dividers/intersections, or sweep across any multi-tile rectangle.
 - **Live Interactive Grid Editor**: Drag dividers directly over your screen (or focus them with `Tab` and nudge via Arrow keys, holding `Option` for 1% precision) with live `%` and `px` readouts, `Shift` 5% snap guides, and `Window Gap` / `Screen Margin` controls.
-- **Multi-Monitor Support**: Per-display layouts plus **Move Window to Next / Previous Display** (`⌃⌥⌘→` / `⌃⌥⌘←`) shortcuts and menu actions.
-- **Live macOS Theme & Accessibility Support**: Adapts automatically to macOS Light/Dark Mode, Accent Color, Reduce Motion, Reduce Transparency, Increase Contrast, and VoiceOver.
-- **Linked Window Resizing**: Resizing an interior edge of a snapped window realigns adjacent snapped windows in real time.
+- **Multi-Monitor & Per-Workspace (Spaces) Support**: Assign different grids per macOS Desktop Space and per monitor, plus **Move Window to Next / Previous Display** (`⌃⌥⌘→` / `⌃⌥⌘←`) shortcuts and menu actions.
+- **Live macOS Theme, Liquid Glass & Accessibility Support**: Adopts native macOS 26+ Liquid Glass on floating HUDs and toolbars (with macOS 15 material fallback) and adapts automatically to Light/Dark Mode, Accent Color, Reduce Motion, Reduce Transparency, Increase Contrast, and VoiceOver.
+- **Linked Window Resizing & Grid Lock**: Resizing an interior edge of a snapped window realigns adjacent snapped windows in real time, with an optional **Lock Grid Layout** toggle to freeze grid dividers outside the Grid Editor.
 - **Backup, Sync & Updates**: Export/import custom grid layouts as JSON across Macs, check GitHub Releases on demand from the menu bar or Settings, exclude apps, and launch at login.
 
 ## Installation
