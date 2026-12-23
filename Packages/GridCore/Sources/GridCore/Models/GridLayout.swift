@@ -26,9 +26,22 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var minTrackFraction: Double
     /// When non-nil, this layout uses a Dynamic Mosaic split tree instead of a regular row × column matrix.
     public var mosaicRoot: SplitNode?
+    /// Whether this layout is one of TesserGrid's built-in default presets (vs. a user-created custom grid).
+    public var isDefault: Bool
 
     public static let defaultMinTrackFraction: Double = 0.08
     private static let uniformityTolerance: Double = 1e-4
+
+    /// Names of built-in starter presets, used when migrating persisted layouts that predate `isDefault`.
+    public static let starterPresetNames: Set<String> = [
+        "2 × 4 Default",
+        "Focus + Stack",
+        "Ultrawide Bento",
+        "Dashboard 1 + 3",
+        "1 × 2 Halves",
+        "1 × 3 Thirds",
+        "2 × 3 Six-Up"
+    ]
 
     public init(
         id: UUID = UUID(),
@@ -38,7 +51,8 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         outerMargin: Double = 8,
         cellGap: Double = 8,
         minTrackFraction: Double = GridLayout.defaultMinTrackFraction,
-        mosaicRoot: SplitNode? = nil
+        mosaicRoot: SplitNode? = nil,
+        isDefault: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -48,6 +62,7 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         self.columnDividers = Self.sanitizedDividers(columnDividers, minTrackFraction: self.minTrackFraction)
         self.rowDividers = Self.sanitizedDividers(rowDividers, minTrackFraction: self.minTrackFraction)
         self.mosaicRoot = mosaicRoot?.sanitized()
+        self.isDefault = isDefault
     }
 
     public init(from decoder: Decoder) throws {
@@ -60,6 +75,8 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         let cellGap = try container.decodeIfPresent(Double.self, forKey: .cellGap) ?? 8
         let minTrackFraction = try container.decodeIfPresent(Double.self, forKey: .minTrackFraction) ?? Self.defaultMinTrackFraction
         let mosaicRoot = try container.decodeIfPresent(SplitNode.self, forKey: .mosaicRoot)
+        let isDefault = try container.decodeIfPresent(Bool.self, forKey: .isDefault)
+            ?? Self.starterPresetNames.contains(name)
         self.init(
             id: id,
             name: name,
@@ -68,7 +85,8 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
             outerMargin: outerMargin,
             cellGap: cellGap,
             minTrackFraction: minTrackFraction,
-            mosaicRoot: mosaicRoot
+            mosaicRoot: mosaicRoot,
+            isDefault: isDefault
         )
     }
 
@@ -80,7 +98,8 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         columns: Int,
         outerMargin: Double = 8,
         cellGap: Double = 8,
-        minTrackFraction: Double = GridLayout.defaultMinTrackFraction
+        minTrackFraction: Double = GridLayout.defaultMinTrackFraction,
+        isDefault: Bool = false
     ) -> GridLayout {
         let clampedRows = max(1, rows)
         let clampedCols = max(1, columns)
@@ -96,7 +115,8 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
             outerMargin: outerMargin,
             cellGap: cellGap,
             minTrackFraction: effectiveMinTrack,
-            mosaicRoot: nil
+            mosaicRoot: nil,
+            isDefault: isDefault
         )
     }
 
@@ -107,7 +127,8 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         root: SplitNode,
         outerMargin: Double = 8,
         cellGap: Double = 8,
-        minTrackFraction: Double = 0.12
+        minTrackFraction: Double = 0.12,
+        isDefault: Bool = false
     ) -> GridLayout {
         GridLayout(
             id: id,
@@ -117,25 +138,26 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
             outerMargin: outerMargin,
             cellGap: cellGap,
             minTrackFraction: minTrackFraction,
-            mosaicRoot: root
+            mosaicRoot: root,
+            isDefault: isDefault
         )
     }
 
     /// The default starter layout: 2 rows × 4 columns.
     public static func defaultTwoByFour(id: UUID = UUID()) -> GridLayout {
-        .uniform(id: id, name: "2 × 4 Default", rows: 2, columns: 4)
+        .uniform(id: id, name: "2 × 4 Default", rows: 2, columns: 4, isDefault: true)
     }
 
     /// Built-in starter presets seeded on first launch (both regular and dynamic mosaic).
     public static func starterPresets() -> [GridLayout] {
         [
             .defaultTwoByFour(),
-            .mosaic(name: "Focus + Stack", root: .focusAndStack()),
-            .mosaic(name: "Ultrawide Bento", root: .ultrawideBento()),
-            .mosaic(name: "Dashboard 1 + 3", root: .dashboardOnePlusThree()),
-            .uniform(name: "1 × 2 Halves", rows: 1, columns: 2),
-            .uniform(name: "1 × 3 Thirds", rows: 1, columns: 3),
-            .uniform(name: "2 × 3 Six-Up", rows: 2, columns: 3)
+            .mosaic(name: "Focus + Stack", root: .focusAndStack(), isDefault: true),
+            .mosaic(name: "Ultrawide Bento", root: .ultrawideBento(), isDefault: true),
+            .mosaic(name: "Dashboard 1 + 3", root: .dashboardOnePlusThree(), isDefault: true),
+            .uniform(name: "1 × 2 Halves", rows: 1, columns: 2, isDefault: true),
+            .uniform(name: "1 × 3 Thirds", rows: 1, columns: 3, isDefault: true),
+            .uniform(name: "2 × 3 Six-Up", rows: 2, columns: 3, isDefault: true)
         ]
     }
 
@@ -226,7 +248,8 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
             outerMargin: outerMargin,
             cellGap: cellGap,
             minTrackFraction: max(minTrackFraction, 0.10),
-            mosaicRoot: root
+            mosaicRoot: root,
+            isDefault: isDefault
         )
     }
 

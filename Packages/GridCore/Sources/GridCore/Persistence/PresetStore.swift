@@ -172,6 +172,16 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         workspaceAssignments = workspaceAssignments.filter { $0.value != id }
         return true
     }
+
+    /// Resets all grid layouts and display/workspace assignments back to the built-in starter presets,
+    /// preserving `settings`.
+    public mutating func resetLayoutsToDefaults() {
+        let presets = GridLayout.starterPresets()
+        layouts = presets
+        defaultLayoutID = presets[0].id
+        displayAssignments = [:]
+        workspaceAssignments = [:]
+    }
 }
 
 /// Portable JSON bundle used when exporting/importing grid layouts across Macs.

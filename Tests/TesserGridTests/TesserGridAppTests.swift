@@ -382,16 +382,21 @@ struct TesserGridAppTests {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let displayID = DisplayManager().primaryDisplay?.id ?? "primary"
-        var activeSpaceUUID = "SPACE-DESK-1"
+        @MainActor
+        final class SpaceSelectionBox {
+            var activeSpaceUUID = "SPACE-DESK-1"
+        }
+        let box = SpaceSelectionBox()
 
         let spaceManager = SpaceManager(observeSystemNotifications: false) {
+            let currentUUID = box.activeSpaceUUID
             let s1 = SpaceInfo(
                 id: "SPACE-DESK-1",
                 cgSpaceID: 1,
                 displayID: displayID,
                 desktopIndex: 1,
                 isUserDesktop: true,
-                isCurrent: activeSpaceUUID == "SPACE-DESK-1"
+                isCurrent: currentUUID == "SPACE-DESK-1"
             )
             let s2 = SpaceInfo(
                 id: "SPACE-DESK-2",
@@ -399,9 +404,9 @@ struct TesserGridAppTests {
                 displayID: displayID,
                 desktopIndex: 2,
                 isUserDesktop: true,
-                isCurrent: activeSpaceUUID == "SPACE-DESK-2"
+                isCurrent: currentUUID == "SPACE-DESK-2"
             )
-            let active = activeSpaceUUID == "SPACE-DESK-1" ? s1 : s2
+            let active = currentUUID == "SPACE-DESK-1" ? s1 : s2
             return SpaceSnapshot(
                 spacesByDisplayID: [displayID: [s1, s2]],
                 activeSpaceByDisplayID: [displayID: active],
@@ -425,7 +430,7 @@ struct TesserGridAppTests {
         #expect(!model.hasExplicitActiveWorkspaceLayout)
 
         // Switch to Desktop 2 -> resolves layoutB
-        activeSpaceUUID = "SPACE-DESK-2"
+        box.activeSpaceUUID = "SPACE-DESK-2"
         spaceManager.refresh()
         #expect(model.activeLayout.id == layoutB.id)
         #expect(model.hasExplicitActiveWorkspaceLayout)
@@ -579,5 +584,324 @@ struct TesserGridAppTests {
 
         let writableTempApp = FileManager.default.temporaryDirectory.appendingPathComponent("TesserGrid.app")
         #expect(UpdateChecker.isInstallableAppBundleURL(writableTempApp))
+    }
+
+    @Test("Multi-monitor Settings selection resolves each display's active space and assigned grid")
+    func multiMonitorSpaceAndAssignedGridResolution() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let displays = sampleDisplays()
+        let left = displays[1]   // id: "left-display"
+        let right = displays[0]  // id: "right-display"
+
+        let spaceManager = SpaceManager(observeSystemNotifications: false) {
+            SpaceManager.parseManagedDisplaySpaces([
+                [
+                    "Display Identifier": "LEFT-DISPLAY", // mixed/uppercase vs lowercase display ID
+                    "Current Space": ["uuid": "SPACE-LEFT-1", "id64": NSNumber(value: 1), "type": NSNumber(value: 0)],
+                    "Spaces": [
+                        ["uuid": "SPACE-LEFT-1", "id64": NSNumber(value: 1), "type": NSNumber(value: 0)]
+                    ]
+                ],
+                [
+                    "Display Identifier": "RIGHT-DISPLAY",
+                    "Current Space": ["uuid": "SPACE-RIGHT-2", "id64": NSNumber(value: 2), "type": NSNumber(value: 0)],
+                    "Spaces": [
+                        ["uuid": "SPACE-RIGHT-1", "id64": NSNumber(value: 3), "type": NSNumber(value: 0)],
+                        ["uuid": "SPACE-RIGHT-2", "id64": NSNumber(value: 2), "type": NSNumber(value: 0)]
+                    ]
+                ]
+            ])
+        }
+
+        let model = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
+        let layoutA = model.layouts[0]
+        let layoutB = model.layouts[1]
+
+        model.selectLayout(layoutA, for: left, scope: .activeWorkspace)
+        model.selectLayout(layoutB, for: right, scope: .activeWorkspace)
+
+        let leftSpaceID = model.defaultSelectedSpaceID(forDisplayID: left.id)
+        let rightSpaceID = model.defaultSelectedSpaceID(forDisplayID: right.id)
+        #expect(leftSpaceID == "SPACE-LEFT-1")
+        #expect(rightSpaceID == "SPACE-RIGHT-2")
+
+        #expect(model.layout(forDisplayID: left.id, spaceID: leftSpaceID).id == layoutA.id)
+        #expect(model.layout(forDisplayID: right.id, spaceID: rightSpaceID).id == layoutB.id)
+
+        // Disambiguating identical display names appends 1-based suffixes
+        let dupA = DisplayInfo(
+            id: "dup-a",
+            cgDisplayID: 10,
+            localizedName: "Studio Display",
+            isPrimary: true,
+            frameAppKit: .zero,
+            visibleFrameAppKit: .zero,
+            frameAX: .zero,
+            visibleFrameAX: .zero
+        )
+        let dupB = DisplayInfo(
+            id: "dup-b",
+            cgDisplayID: 11,
+            localizedName: "Studio Display",
+            isPrimary: false,
+            frameAppKit: .zero,
+            visibleFrameAppKit: .zero,
+            frameAX: .zero,
+            visibleFrameAX: .zero
+        )
+        #expect(dupA.disambiguatedName(in: [dupA, dupB]) == "Studio Display (1)")
+        #expect(dupB.disambiguatedName(in: [dupA, dupB]) == "Studio Display (2)")
+        #expect(left.disambiguatedName(in: displays) == "Built-in Retina")
+    }
+
+    @Test("AppModel resets all options without wiping custom grids, and resets all grids without wiping options")
+    func appModelResetOptionsAndResetGrids() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let model = AppModel(store: store, enableOnboardingPrompt: false)
+        // Customize options
+        model.isDragToSnapEnabled = false
+        model.dragTrigger = .option
+        model.sweepModifier = .control
+        model.enableDividerAutoSpan = false
+        model.dividerSpanThreshold = 40
+        model.enableLinkedWindowResizing = false
+        model.lockGridLayout = true
+        model.addExcludedBundleID("com.example.Ignored")
+        model.setShortcut(nil, for: .moveLeft)
+
+        // Add a custom layout via import so we verify Default vs Custom grouping
+        let customLayout = GridLayout.uniform(name: "Custom Lab", rows: 3, columns: 3)
+        let exportURL = dir.appendingPathComponent("custom.json")
+        try PresetStore.exportLayoutsData([customLayout]).write(to: exportURL)
+        _ = try model.importLayouts(from: exportURL)
+
+        #expect(model.defaultLayouts.count == GridLayout.starterPresets().count)
+        #expect(model.customLayouts.map(\.name) == ["Custom Lab"])
+
+        // Reset all options -> restores AppSettings defaults, keeps custom grid
+        model.resetAllSettingsToDefaults()
+        #expect(model.isDragToSnapEnabled == true)
+        #expect(model.dragTrigger == .command)
+        #expect(model.sweepModifier == .automatic)
+        #expect(model.enableDividerAutoSpan == true)
+        #expect(model.dividerSpanThreshold == 24)
+        #expect(model.enableLinkedWindowResizing == true)
+        #expect(model.lockGridLayout == false)
+        #expect(model.excludedBundleIdentifierList.isEmpty)
+        #expect(model.shortcutBinding(for: .moveLeft) == ShortcutBinding.defaults[.moveLeft])
+        #expect(model.customLayouts.map(\.name) == ["Custom Lab"])
+
+        // Modify an option again, then reset all grids -> restores starter grids only, keeps option
+        model.dragTrigger = .shift
+        let fresh = model.resetAllLayoutsToDefaults()
+        #expect(fresh.count == GridLayout.starterPresets().count)
+        #expect(model.customLayouts.isEmpty)
+        #expect(model.defaultLayouts.count == GridLayout.starterPresets().count)
+        #expect(model.dragTrigger == .shift)
+    }
+
+    @Test("GridEditorViewModel guards unsaved changes before switching grids, displays, or creating presets")
+    func gridEditorUnsavedChangesConfirmationAndReset() {
+        let displays = sampleDisplays()
+        let first = GridCore.GridLayout.defaultTwoByFour()
+        let second = GridCore.GridLayout.uniform(name: "Halves", rows: 1, columns: 2, isDefault: true)
+        var savedInPlace: [GridCore.GridLayout] = []
+        var switchedDisplays: [String] = []
+        var resetCalled = false
+
+        let vm = GridEditorViewModel(
+            displays: displays,
+            targetDisplay: displays[1],
+            allLayouts: [first, second],
+            initialLayout: first,
+            onSelectDisplay: { display in switchedDisplays.append(display.id) },
+            onSaveAndApply: { _, _ in },
+            onSaveLayoutOnly: { layout, _ in savedInPlace.append(layout) },
+            onCreateLayout: { _, _ in },
+            onDeleteLayout: { _ in true },
+            onResetAllLayouts: {
+                resetCalled = true
+                return GridCore.GridLayout.starterPresets()
+            },
+            onCancel: {}
+        )
+
+        #expect(!vm.hasUnsavedChanges)
+
+        // Switching presets while clean applies immediately with no confirmation
+        vm.requestSelectPreset(id: second.id)
+        #expect(vm.pendingUnsavedAction == nil)
+        #expect(vm.draftLayout.id == second.id)
+        #expect(!vm.hasUnsavedChanges)
+
+        // Edit the current grid -> becomes dirty
+        vm.draftLayout.cellGap = 24
+        #expect(vm.hasUnsavedChanges)
+
+        // Requesting another preset defers to pendingUnsavedAction
+        vm.requestSelectPreset(id: first.id)
+        #expect(vm.pendingUnsavedAction == .selectPreset(first.id))
+        #expect(vm.draftLayout.id == second.id)
+
+        // Cancelling keeps the current edited grid intact
+        vm.cancelPendingAction()
+        #expect(vm.pendingUnsavedAction == nil)
+        #expect(vm.draftLayout.id == second.id)
+        #expect(vm.draftLayout.cellGap == 24)
+        #expect(vm.hasUnsavedChanges)
+
+        // Confirming with saveFirst: true forks modified Default into a Custom grid, preserving original Default
+        vm.requestSelectPreset(id: first.id)
+        vm.confirmPendingAction(saveFirst: true)
+        #expect(savedInPlace.count == 1)
+        #expect(savedInPlace[0].id != second.id)
+        #expect(!savedInPlace[0].isDefault)
+        #expect(savedInPlace[0].name == "Halves Custom")
+        #expect(savedInPlace[0].cellGap == 24)
+        #expect(vm.allLayouts.contains(where: { $0.id == second.id && $0.isDefault && $0.cellGap == 8 }))
+        #expect(vm.draftLayout.id == first.id)
+        #expect(!vm.hasUnsavedChanges)
+
+        // Edit first, then discard when switching display
+        vm.draftLayout.outerMargin = 32
+        #expect(vm.hasUnsavedChanges)
+        vm.requestSelectDisplay(displays[0])
+        #expect(vm.pendingUnsavedAction == .selectDisplay(displays[0]))
+        vm.confirmPendingAction(saveFirst: false)
+        #expect(savedInPlace.count == 1) // no extra save
+        #expect(switchedDisplays == [displays[0].id])
+
+        // Duplicating marks copy as Custom (isDefault == false)
+        vm.duplicateCurrentPreset()
+        #expect(!vm.draftLayout.isDefault)
+        #expect(vm.customLayouts.count == 2)
+
+        // Resetting all layouts restores defaults and clears dirty state
+        vm.draftLayout.name = "Modified Unsaved"
+        #expect(vm.hasUnsavedChanges)
+        vm.resetAllLayouts()
+        #expect(resetCalled)
+        #expect(!vm.hasUnsavedChanges)
+        #expect(vm.customLayouts.isEmpty)
+        #expect(vm.defaultLayouts.count == GridCore.GridLayout.starterPresets().count)
+    }
+
+    @Test("Changing primary monitor default does not alter unassigned secondary monitor layout")
+    func primaryMonitorDefaultIsolation() {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let displays = sampleDisplays()
+        let primary = displays[1]
+        let secondary = displays[0]
+
+        let model = AppModel(store: store, enableOnboardingPrompt: false)
+        let defaultLayout = model.layouts[0]
+        let alternateLayout = model.layouts[1]
+
+        model.selectLayout(alternateLayout, for: primary, scope: .displayDefault)
+
+        #expect(model.layout(forDisplayID: primary.id, spaceID: nil).id == alternateLayout.id)
+        #expect(model.layout(forDisplayID: secondary.id, spaceID: nil).id == defaultLayout.id)
+    }
+
+    @Test("GridEditorViewModel supports Undo/Redo across discrete and continuous edits and guards Cancel")
+    func gridEditorUndoRedoCancelAndDefaultFork() {
+        let displays = sampleDisplays()
+        let starter = GridCore.GridLayout.defaultTwoByFour()
+        let custom = GridCore.GridLayout.uniform(name: "My Custom", rows: 2, columns: 2, isDefault: false)
+        var savedAndApplied: [GridCore.GridLayout] = []
+        var cancelCount = 0
+
+        let vm = GridEditorViewModel(
+            displays: displays,
+            targetDisplay: displays[1],
+            allLayouts: [starter, custom],
+            initialLayout: starter,
+            onSelectDisplay: { _ in },
+            onSaveAndApply: { layout, _ in savedAndApplied.append(layout) },
+            onCreateLayout: { _, _ in },
+            onDeleteLayout: { _ in true },
+            onCancel: { cancelCount += 1 }
+        )
+
+        #expect(!vm.canUndo)
+        #expect(!vm.canRedo)
+
+        // Clean cancel closes immediately
+        vm.requestCancel()
+        #expect(cancelCount == 1)
+        #expect(vm.pendingUnsavedAction == nil)
+
+        // Discrete edits push undo history
+        vm.addTrack(.column)
+        #expect(vm.draftLayout.columnCount == 5)
+        #expect(vm.canUndo)
+        #expect(!vm.canRedo)
+
+        // Continuous drag coalesces into a single undo step
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        vm.dragDivider(axis: .column, index: 0, to: 180, in: screen)
+        vm.dragDivider(axis: .column, index: 0, to: 250, in: screen)
+        vm.endDividerDrag()
+        #expect(vm.undoStack.count == 2)
+
+        // Undo reverts the entire drag in one step, then reverts addTrack
+        vm.undo()
+        #expect(vm.draftLayout.columnCount == 5)
+        #expect(abs(vm.draftLayout.columnDividers[0] - 0.2) < 1e-6)
+        #expect(vm.canRedo)
+
+        vm.undo()
+        #expect(vm.draftLayout.columnCount == 4)
+        #expect(!vm.canUndo)
+        #expect(!vm.hasUnsavedChanges)
+
+        // Redo restores both steps
+        vm.redo()
+        #expect(vm.draftLayout.columnCount == 5)
+        vm.redo()
+        #expect(abs(vm.draftLayout.columnDividers[0] - 0.25) < 0.02)
+        #expect(!vm.canRedo)
+
+        // New edit clears redo stack
+        vm.undo()
+        #expect(vm.canRedo)
+        vm.addTrack(.row)
+        #expect(!vm.canRedo)
+        #expect(vm.draftLayout.rowCount == 3)
+
+        // Dirty cancel defers to .cancelEditor and supports Save & Close
+        vm.requestCancel()
+        #expect(vm.pendingUnsavedAction == .cancelEditor)
+        #expect(cancelCount == 1)
+        vm.confirmPendingAction(saveFirst: false)
+        #expect(cancelCount == 2)
+
+        // Saving unmodified Default applies it directly without forking
+        vm.selectPreset(id: starter.id)
+        vm.saveAndClose()
+        #expect(savedAndApplied.last?.id == starter.id)
+        #expect(savedAndApplied.last?.isDefault == true)
+
+        // Editing a Custom layout updates it in place (same ID, stays Custom)
+        vm.selectPreset(id: custom.id)
+        vm.addTrack(.column)
+        vm.saveAndClose()
+        #expect(savedAndApplied.last?.id == custom.id)
+        #expect(savedAndApplied.last?.isDefault == false)
+        #expect(savedAndApplied.last?.columnCount == 3)
+
+        // Editing a Default layout with a custom name forks it into Custom with that name
+        vm.selectPreset(id: starter.id)
+        vm.draftLayout.name = "Ultrawide Coding"
+        vm.saveAndClose()
+        #expect(savedAndApplied.last?.id != starter.id)
+        #expect(savedAndApplied.last?.isDefault == false)
+        #expect(savedAndApplied.last?.name == "Ultrawide Coding")
     }
 }

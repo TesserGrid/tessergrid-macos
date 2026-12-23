@@ -18,6 +18,16 @@ struct DisplayInfo: Identifiable, Equatable, Sendable {
     let frameAX: CGRect
     /// Usable screen frame excluding menu bar & Dock, in AX/Quartz coordinates.
     let visibleFrameAX: CGRect
+
+    /// Returns `localizedName`, appending a 1-based index when multiple connected displays share the same name.
+    func disambiguatedName(in displays: [DisplayInfo]) -> String {
+        let matching = displays.filter { $0.localizedName == localizedName }
+        guard matching.count > 1,
+              let index = matching.firstIndex(where: { $0.id == id }) else {
+            return localizedName
+        }
+        return "\(localizedName) (\(index + 1))"
+    }
 }
 
 /// Discovers connected screens and resolves display geometry in both AppKit and AX coordinate spaces.

@@ -20,6 +20,15 @@ final class GridEditorController {
         window?.isVisible ?? false
     }
 
+    var hasUnsavedChanges: Bool {
+        isOpen && (viewModel?.hasUnsavedChanges ?? false)
+    }
+
+    var unsavedLayoutName: String? {
+        guard hasUnsavedChanges else { return nil }
+        return viewModel?.draftLayout.name
+    }
+
     func open(
         displays: [DisplayInfo],
         targetDisplay: DisplayInfo,
@@ -27,8 +36,10 @@ final class GridEditorController {
         layoutForDisplay: @escaping @MainActor (DisplayInfo) -> GridCore.GridLayout,
         workspaceLabelForDisplay: @escaping @MainActor (DisplayInfo) -> String? = { _ in nil },
         onSaveAndApply: @escaping @MainActor (GridCore.GridLayout, DisplayInfo) -> Void,
+        onSaveLayoutOnly: @escaping @MainActor (GridCore.GridLayout, DisplayInfo) -> Void = { _, _ in },
         onCreateLayout: @escaping @MainActor (GridCore.GridLayout, DisplayInfo) -> Void,
         onDeleteLayout: @escaping @MainActor (UUID) -> Bool,
+        onResetAllLayouts: @escaping @MainActor () -> [GridCore.GridLayout] = { [] },
         onClose: @escaping @MainActor () -> Void
     ) {
         SystemThemeObserver.shared.refresh()
@@ -61,8 +72,10 @@ final class GridEditorController {
                 onSaveAndApply(savedLayout, display)
                 self?.close()
             },
+            onSaveLayoutOnly: onSaveLayoutOnly,
             onCreateLayout: onCreateLayout,
             onDeleteLayout: onDeleteLayout,
+            onResetAllLayouts: onResetAllLayouts,
             onCancel: { [weak self] in
                 self?.close()
             }
@@ -80,6 +93,8 @@ final class GridEditorController {
         editorWindow.backgroundColor = .clear
         editorWindow.hasShadow = false
         editorWindow.isMovable = false
+        editorWindow.acceptsMouseMovedEvents = true
+        editorWindow.allowsToolTipsWhenApplicationIsInactive = true
         editorWindow.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
         let hostingView = NSHostingView(rootView: GridEditorView(viewModel: vm))
@@ -95,6 +110,14 @@ final class GridEditorController {
         // Trigger smooth fade/scale entrance on the next runloop tick
         Task { @MainActor [weak vm] in
             vm?.isPresented = true
+        }
+    }
+
+    func requestClose() {
+        if let viewModel {
+            viewModel.requestCancel()
+        } else {
+            close()
         }
     }
 
@@ -141,11 +164,22 @@ final class GridEditorController {
         }
     }
 
+    func syncExternalLayoutSelection(
+        _ layout: GridCore.GridLayout,
+        onDisplayID displayID: String,
+        allLayouts: [GridCore.GridLayout]
+    ) {
+        guard let viewModel else { return }
+        if viewModel.targetDisplay.id == displayID {
+            viewModel.syncExternalSelection(layout: layout, allLayouts: allLayouts)
+        } else {
+            viewModel.allLayouts = allLayouts
+        }
+    }
+
     private func switchDisplay(to display: DisplayInfo, layout: GridCore.GridLayout, workspaceLabel: String?) {
         guard let window, let viewModel else { return }
-        viewModel.targetDisplay = display
-        viewModel.workspaceLabel = workspaceLabel
-        viewModel.draftLayout = layout
+        viewModel.loadDisplay(display, layout: layout, workspaceLabel: workspaceLabel)
         window.setFrame(display.visibleFrameAppKit, display: true)
         window.contentView?.frame = CGRect(origin: .zero, size: display.visibleFrameAppKit.size)
     }

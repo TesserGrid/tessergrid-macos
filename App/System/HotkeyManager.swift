@@ -57,6 +57,7 @@ final class HotkeyManager {
     private var idToAction: [UInt32: ShortcutAction] = [:]
     private var activeBindings: [ShortcutAction: ShortcutBinding] = [:]
     private var isPaused: Bool = false
+    private(set) var failedActions: Set<ShortcutAction> = []
 
     var onAction: (@MainActor (ShortcutAction) -> Void)?
 
@@ -130,6 +131,7 @@ final class HotkeyManager {
 
     private func applyRegistrations(_ bindings: [ShortcutAction: ShortcutBinding]) {
         unregisterAll()
+        var failed: Set<ShortcutAction> = []
 
         var nextID: UInt32 = 1
         for action in ShortcutAction.allCases {
@@ -149,11 +151,13 @@ final class HotkeyManager {
                 idToAction[nextID] = action
                 nextID += 1
             } else {
+                failed.insert(action)
                 Self.logger.warning(
                     "Could not register shortcut \(binding.displayString, privacy: .public) for \(action.rawValue, privacy: .public): \(status)"
                 )
             }
         }
+        failedActions = failed
     }
 
     private func unregisterAll() {

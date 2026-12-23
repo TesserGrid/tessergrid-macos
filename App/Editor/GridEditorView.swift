@@ -14,24 +14,50 @@ private enum FocusedDivider: Hashable {
 }
 
 /// Starter template options when creating a new layout from the Grid Editor HUD.
-enum NewLayoutTemplate {
+enum NewLayoutTemplate: Equatable {
     case regularTwoByFour
     case mosaicFocusAndStack
     case mosaicUltrawideBento
     case mosaicDashboard
     case mosaicSingleTile
+
+    var displayName: String {
+        switch self {
+        case .regularTwoByFour: "Regular Grid (2 × 4)"
+        case .mosaicFocusAndStack: "Focus + Stack"
+        case .mosaicUltrawideBento: "Ultrawide Bento"
+        case .mosaicDashboard: "Dashboard 1 + 3"
+        case .mosaicSingleTile: "Blank Single Tile"
+        }
+    }
+}
+
+/// Deferred editor action awaiting user confirmation because the current grid has unsaved edits.
+enum PendingUnsavedAction: Equatable {
+    case selectPreset(UUID)
+    case selectDisplay(DisplayInfo)
+    case createNewPreset(NewLayoutTemplate)
+    case cancelEditor
 }
 
 /// Observable state backing the live interactive Grid Layout Editor (regular & dynamic mosaic).
 @MainActor
 @Observable
 final class GridEditorViewModel {
+    private static let maxUndoDepth = 50
+
     var isPresented: Bool = false
     var displays: [DisplayInfo]
     var targetDisplay: DisplayInfo
     var workspaceLabel: String?
     var allLayouts: [GridCore.GridLayout]
     var draftLayout: GridCore.GridLayout
+    private(set) var savedBaselineLayout: GridCore.GridLayout
+    private(set) var undoStack: [GridCore.GridLayout] = []
+    private(set) var redoStack: [GridCore.GridLayout] = []
+    private var pendingContinuousSnapshot: GridCore.GridLayout?
+    var pendingUnsavedAction: PendingUnsavedAction?
+    var pickerResetToken: Int = 0
     var activeDivider: ActiveDivider?
     var hoveredDivider: ActiveDivider?
     var activeMosaicDividerID: UUID?
@@ -41,8 +67,10 @@ final class GridEditorViewModel {
 
     let onSelectDisplay: @MainActor (DisplayInfo) -> Void
     let onSaveAndApply: @MainActor (GridCore.GridLayout, DisplayInfo) -> Void
+    let onSaveLayoutOnly: @MainActor (GridCore.GridLayout, DisplayInfo) -> Void
     let onCreateLayout: @MainActor (GridCore.GridLayout, DisplayInfo) -> Void
     let onDeleteLayout: @MainActor (UUID) -> Bool
+    let onResetAllLayouts: @MainActor () -> [GridCore.GridLayout]
     let onCancel: @MainActor () -> Void
 
     init(
@@ -53,8 +81,10 @@ final class GridEditorViewModel {
         initialLayout: GridCore.GridLayout,
         onSelectDisplay: @escaping @MainActor (DisplayInfo) -> Void,
         onSaveAndApply: @escaping @MainActor (GridCore.GridLayout, DisplayInfo) -> Void,
+        onSaveLayoutOnly: @escaping @MainActor (GridCore.GridLayout, DisplayInfo) -> Void = { _, _ in },
         onCreateLayout: @escaping @MainActor (GridCore.GridLayout, DisplayInfo) -> Void,
         onDeleteLayout: @escaping @MainActor (UUID) -> Bool,
+        onResetAllLayouts: @escaping @MainActor () -> [GridCore.GridLayout] = { [] },
         onCancel: @escaping @MainActor () -> Void
     ) {
         self.displays = displays
@@ -62,10 +92,13 @@ final class GridEditorViewModel {
         self.workspaceLabel = workspaceLabel
         self.allLayouts = allLayouts
         self.draftLayout = initialLayout
+        self.savedBaselineLayout = initialLayout
         self.onSelectDisplay = onSelectDisplay
         self.onSaveAndApply = onSaveAndApply
+        self.onSaveLayoutOnly = onSaveLayoutOnly
         self.onCreateLayout = onCreateLayout
         self.onDeleteLayout = onDeleteLayout
+        self.onResetAllLayouts = onResetAllLayouts
         self.onCancel = onCancel
     }
 
@@ -73,8 +106,113 @@ final class GridEditorViewModel {
         activeDivider != nil || activeMosaicDividerID != nil
     }
 
+    var hasUnsavedChanges: Bool {
+        draftLayout != savedBaselineLayout
+    }
+
+    var canUndo: Bool {
+        !undoStack.isEmpty || (pendingContinuousSnapshot != nil && pendingContinuousSnapshot != draftLayout)
+    }
+
+    var canRedo: Bool {
+        !redoStack.isEmpty
+    }
+
+    var defaultLayouts: [GridCore.GridLayout] {
+        allLayouts.filter(\.isDefault)
+    }
+
+    var customLayouts: [GridCore.GridLayout] {
+        allLayouts.filter { !$0.isDefault }
+    }
+
     var canDeleteCurrentLayout: Bool {
         allLayouts.count > 1 && allLayouts.contains(where: { $0.id == draftLayout.id })
+    }
+
+    func loadDisplay(_ display: DisplayInfo, layout: GridCore.GridLayout, workspaceLabel: String?) {
+        targetDisplay = display
+        self.workspaceLabel = workspaceLabel
+        draftLayout = layout
+        savedBaselineLayout = layout
+        clearHistory()
+        endDividerDragStateOnly()
+    }
+
+    func syncExternalSelection(layout: GridCore.GridLayout, allLayouts: [GridCore.GridLayout]) {
+        self.allLayouts = allLayouts
+        draftLayout = layout
+        savedBaselineLayout = layout
+        pendingUnsavedAction = nil
+        pickerResetToken &+= 1
+        clearHistory()
+        endDividerDragStateOnly()
+    }
+
+    // MARK: - Undo / Redo
+
+    func beginContinuousEdit() {
+        if pendingContinuousSnapshot == nil {
+            pendingContinuousSnapshot = draftLayout
+        }
+    }
+
+    func endContinuousEdit() {
+        guard let before = pendingContinuousSnapshot else { return }
+        pendingContinuousSnapshot = nil
+        if before != draftLayout {
+            pushUndoSnapshot(before)
+        }
+    }
+
+    func undo() {
+        if let pending = pendingContinuousSnapshot {
+            pendingContinuousSnapshot = nil
+            if pending != draftLayout {
+                redoStack.append(draftLayout)
+                draftLayout = pending
+                endDividerDragStateOnly()
+                return
+            }
+        }
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(draftLayout)
+        draftLayout = previous
+        endDividerDragStateOnly()
+    }
+
+    func redo() {
+        pendingContinuousSnapshot = nil
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(draftLayout)
+        if undoStack.count > Self.maxUndoDepth {
+            undoStack.removeFirst(undoStack.count - Self.maxUndoDepth)
+        }
+        draftLayout = next
+        endDividerDragStateOnly()
+    }
+
+    private func recordDiscreteEdit(_ mutate: () -> Void) {
+        endContinuousEdit()
+        let before = draftLayout
+        mutate()
+        if draftLayout != before {
+            pushUndoSnapshot(before)
+        }
+    }
+
+    private func pushUndoSnapshot(_ snapshot: GridCore.GridLayout) {
+        undoStack.append(snapshot)
+        if undoStack.count > Self.maxUndoDepth {
+            undoStack.removeFirst(undoStack.count - Self.maxUndoDepth)
+        }
+        redoStack.removeAll()
+    }
+
+    private func clearHistory() {
+        undoStack.removeAll()
+        redoStack.removeAll()
+        pendingContinuousSnapshot = nil
     }
 
     func isCellAdjacentToActiveDivider(row: Int, column: Int) -> Bool {
@@ -95,10 +233,115 @@ final class GridEditorViewModel {
         return root.leafIDs(underSplit: splitID).contains(leafID)
     }
 
+    func requestSelectPreset(id: UUID) {
+        guard id != draftLayout.id else { return }
+        if hasUnsavedChanges {
+            pendingUnsavedAction = .selectPreset(id)
+            pickerResetToken &+= 1
+        } else {
+            selectPreset(id: id)
+        }
+    }
+
+    func requestSelectDisplay(_ display: DisplayInfo) {
+        guard display.id != targetDisplay.id else { return }
+        if hasUnsavedChanges {
+            pendingUnsavedAction = .selectDisplay(display)
+            pickerResetToken &+= 1
+        } else {
+            onSelectDisplay(display)
+        }
+    }
+
+    func requestCreateNewPreset(_ template: NewLayoutTemplate) {
+        if hasUnsavedChanges {
+            pendingUnsavedAction = .createNewPreset(template)
+        } else {
+            createNewPreset(template)
+        }
+    }
+
+    func requestCancel() {
+        if hasUnsavedChanges {
+            pendingUnsavedAction = .cancelEditor
+        } else {
+            onCancel()
+        }
+    }
+
+    func confirmPendingAction(saveFirst: Bool) {
+        guard let action = pendingUnsavedAction else { return }
+        pendingUnsavedAction = nil
+        if case .cancelEditor = action {
+            if saveFirst {
+                saveAndClose()
+            } else {
+                onCancel()
+            }
+            return
+        }
+        if saveFirst {
+            saveCurrentDraftInPlace()
+        }
+        switch action {
+        case .selectPreset(let id):
+            selectPreset(id: id)
+        case .selectDisplay(let display):
+            onSelectDisplay(display)
+        case .createNewPreset(let template):
+            createNewPreset(template)
+        case .cancelEditor:
+            break
+        }
+        pickerResetToken &+= 1
+    }
+
+    func cancelPendingAction() {
+        pendingUnsavedAction = nil
+        pickerResetToken &+= 1
+    }
+
+    func pendingActionSummary(for action: PendingUnsavedAction) -> (
+        message: String,
+        saveButtonTitle: String,
+        discardButtonTitle: String
+    ) {
+        switch action {
+        case .selectPreset(let id):
+            let name = allLayouts.first(where: { $0.id == id })?.name ?? "the selected grid"
+            return (
+                "The current grid has unsaved edits. Save them before applying “\(name)”, or discard your changes?",
+                "Save & Apply",
+                "Discard & Apply"
+            )
+        case .selectDisplay(let display):
+            let name = display.disambiguatedName(in: displays)
+            return (
+                "The current grid has unsaved edits. Save them before switching to \(name)’s grid, or discard your changes?",
+                "Save & Switch",
+                "Discard & Switch"
+            )
+        case .createNewPreset(let template):
+            return (
+                "The current grid has unsaved edits. Save them before creating a new “\(template.displayName)” grid, or discard your changes?",
+                "Save & Create",
+                "Discard & Create"
+            )
+        case .cancelEditor:
+            return (
+                "The current grid has unsaved edits. Save and apply them before closing, or discard your changes?",
+                "Save & Close",
+                "Discard & Close"
+            )
+        }
+    }
+
     func selectPreset(id: UUID) {
         guard let found = allLayouts.first(where: { $0.id == id }) else { return }
         draftLayout = found
-        endDividerDrag()
+        savedBaselineLayout = found
+        clearHistory()
+        endDividerDragStateOnly()
     }
 
     func createNewPreset(_ template: NewLayoutTemplate) {
@@ -147,6 +390,9 @@ final class GridEditorViewModel {
 
         allLayouts.append(newLayout)
         draftLayout = newLayout
+        savedBaselineLayout = newLayout
+        clearHistory()
+        endDividerDragStateOnly()
         onCreateLayout(newLayout, targetDisplay)
     }
 
@@ -159,10 +405,14 @@ final class GridEditorViewModel {
             outerMargin: draftLayout.outerMargin,
             cellGap: draftLayout.cellGap,
             minTrackFraction: draftLayout.minTrackFraction,
-            mosaicRoot: draftLayout.mosaicRoot
+            mosaicRoot: draftLayout.mosaicRoot,
+            isDefault: false
         )
         allLayouts.append(copy)
         draftLayout = copy
+        savedBaselineLayout = copy
+        clearHistory()
+        endDividerDragStateOnly()
         onCreateLayout(copy, targetDisplay)
     }
 
@@ -173,27 +423,51 @@ final class GridEditorViewModel {
             allLayouts.removeAll { $0.id == deletedID }
             if let fallback = allLayouts.first {
                 draftLayout = fallback
+                savedBaselineLayout = fallback
             }
+            clearHistory()
+            endDividerDragStateOnly()
         }
     }
 
+    func resetAllLayouts() {
+        let freshLayouts = onResetAllLayouts()
+        guard !freshLayouts.isEmpty else { return }
+        allLayouts = freshLayouts
+        let fallback = freshLayouts[0]
+        draftLayout = fallback
+        savedBaselineLayout = fallback
+        pendingUnsavedAction = nil
+        pickerResetToken &+= 1
+        clearHistory()
+        endDividerDragStateOnly()
+    }
+
     func convertToDynamicMosaic() {
-        draftLayout = draftLayout.convertedToMosaic()
-        endDividerDrag()
+        recordDiscreteEdit {
+            draftLayout = draftLayout.convertedToMosaic()
+        }
+        endDividerDragStateOnly()
     }
 
     // MARK: - Regular Track Editing
 
     func addTrack(_ axis: TrackAxis) {
-        _ = draftLayout.addTrack(axis: axis)
+        recordDiscreteEdit {
+            _ = draftLayout.addTrack(axis: axis)
+        }
     }
 
     func removeTrack(_ axis: TrackAxis) {
-        _ = draftLayout.removeTrack(axis: axis)
+        recordDiscreteEdit {
+            _ = draftLayout.removeTrack(axis: axis)
+        }
     }
 
     func removeDivider(axis: TrackAxis, at index: Int) {
-        _ = draftLayout.removeDivider(axis: axis, at: index)
+        recordDiscreteEdit {
+            _ = draftLayout.removeDivider(axis: axis, at: index)
+        }
         if activeDivider == ActiveDivider(axis: axis, index: index) {
             activeDivider = nil
         }
@@ -203,6 +477,7 @@ final class GridEditorViewModel {
     }
 
     func dragDivider(axis: TrackAxis, index: Int, to coordinate: CGFloat, in containerRect: CGRect) {
+        beginContinuousEdit()
         let fraction = FrameCalculator.normalizedFraction(
             for: coordinate,
             axis: axis,
@@ -216,22 +491,29 @@ final class GridEditorViewModel {
     }
 
     func nudgeDivider(axis: TrackAxis, index: Int, delta: Double) {
-        let dividers = draftLayout.dividers(for: axis)
-        guard dividers.indices.contains(index) else { return }
-        _ = draftLayout.moveDivider(axis: axis, at: index, to: dividers[index] + delta)
+        recordDiscreteEdit {
+            let dividers = draftLayout.dividers(for: axis)
+            guard dividers.indices.contains(index) else { return }
+            _ = draftLayout.moveDivider(axis: axis, at: index, to: dividers[index] + delta)
+        }
     }
 
     // MARK: - Dynamic Mosaic Editing
 
     func splitMosaicTile(_ leafID: UUID, axis: TrackAxis) {
-        _ = draftLayout.splitMosaicTile(leafID, axis: axis)
+        recordDiscreteEdit {
+            _ = draftLayout.splitMosaicTile(leafID, axis: axis)
+        }
     }
 
     func removeMosaicTile(_ leafID: UUID) {
-        _ = draftLayout.removeMosaicTile(leafID)
+        recordDiscreteEdit {
+            _ = draftLayout.removeMosaicTile(leafID)
+        }
     }
 
     func dragMosaicDivider(_ divider: ResolvedMosaicDivider, to coordinate: CGFloat) {
+        beginContinuousEdit()
         let ratio = FrameCalculator.normalizedMosaicRatio(for: coordinate, divider: divider)
         let shiftPressed = NSEvent.modifierFlags.contains(.shift)
         isShiftSnapActive = shiftPressed
@@ -240,20 +522,83 @@ final class GridEditorViewModel {
     }
 
     func nudgeMosaicDivider(_ divider: ResolvedMosaicDivider, delta: Double) {
-        _ = draftLayout.moveMosaicDivider(divider.id, to: divider.ratio + delta)
+        recordDiscreteEdit {
+            _ = draftLayout.moveMosaicDivider(divider.id, to: divider.ratio + delta)
+        }
     }
 
     func equalize(_ axis: TrackAxis? = nil) {
-        draftLayout.equalize(axis: axis)
+        recordDiscreteEdit {
+            draftLayout.equalize(axis: axis)
+        }
     }
 
     func endDividerDrag() {
+        endContinuousEdit()
+        endDividerDragStateOnly()
+    }
+
+    private func endDividerDragStateOnly() {
         activeDivider = nil
         activeMosaicDividerID = nil
         isShiftSnapActive = false
     }
 
+    func saveCurrentDraftInPlace() {
+        endContinuousEdit()
+        let saved = preparedLayoutForSave()
+        draftLayout = saved
+        if let idx = allLayouts.firstIndex(where: { $0.id == saved.id }) {
+            allLayouts[idx] = saved
+        } else {
+            allLayouts.append(saved)
+        }
+        savedBaselineLayout = saved
+        clearHistory()
+        onSaveLayoutOnly(saved, targetDisplay)
+    }
+
     func saveAndClose() {
+        endContinuousEdit()
+        let saved = preparedLayoutForSave()
+        draftLayout = saved
+        if let idx = allLayouts.firstIndex(where: { $0.id == saved.id }) {
+            allLayouts[idx] = saved
+        } else {
+            allLayouts.append(saved)
+        }
+        savedBaselineLayout = saved
+        clearHistory()
+        onSaveAndApply(saved, targetDisplay)
+    }
+
+    /// Sanitizes the draft layout for saving. When a built-in Default preset was modified, forks it into
+    /// a new Custom layout (`isDefault == false`) so factory Default presets remain intact.
+    private func preparedLayoutForSave() -> GridCore.GridLayout {
+        var sanitized = sanitizedDraftLayout()
+        if savedBaselineLayout.isDefault && hasUnsavedChanges {
+            let customName: String
+            if sanitized.name == savedBaselineLayout.name {
+                customName = uniqueName(startingWith: "\(sanitized.name) Custom")
+            } else {
+                customName = sanitized.name
+            }
+            sanitized = GridCore.GridLayout(
+                id: UUID(),
+                name: customName,
+                columnDividers: sanitized.columnDividers,
+                rowDividers: sanitized.rowDividers,
+                outerMargin: sanitized.outerMargin,
+                cellGap: sanitized.cellGap,
+                minTrackFraction: sanitized.minTrackFraction,
+                mosaicRoot: sanitized.mosaicRoot,
+                isDefault: false
+            )
+        }
+        return sanitized
+    }
+
+    private func sanitizedDraftLayout() -> GridCore.GridLayout {
         var sanitized = draftLayout
         let trimmed = sanitized.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -263,7 +608,7 @@ final class GridEditorViewModel {
         } else {
             sanitized.name = trimmed
         }
-        onSaveAndApply(sanitized, targetDisplay)
+        return sanitized
     }
 
     private func uniqueName(startingWith base: String) -> String {
@@ -277,6 +622,51 @@ final class GridEditorViewModel {
     }
 }
 
+/// Describes a hovered Interactive Grid Editor control and its frame in canvas coordinates for unclipped tooltips.
+private struct EditorTooltipTarget: Equatable {
+    let sourceID: UUID
+    let text: String
+    let frame: CGRect
+}
+
+/// Reports a control's hover state and canvas-space frame to render crisp, unclipped tooltips
+/// even inside borderless floating windows and Liquid Glass containers.
+private struct EditorTooltipModifier: ViewModifier {
+    let text: String
+    let onHoverChange: @MainActor (EditorTooltipTarget?, UUID) -> Void
+
+    @State private var sourceID = UUID()
+    @State private var frameInCanvas: CGRect = .zero
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear {
+                            frameInCanvas = proxy.frame(in: .named("gridEditorCanvas"))
+                        }
+                        .onChange(of: proxy.frame(in: .named("gridEditorCanvas"))) { _, newFrame in
+                            frameInCanvas = newFrame
+                        }
+                }
+            )
+            .onHover { hovering in
+                if hovering {
+                    onHoverChange(
+                        EditorTooltipTarget(sourceID: sourceID, text: text, frame: frameInCanvas),
+                        sourceID
+                    )
+                } else {
+                    onHoverChange(nil, sourceID)
+                }
+            }
+            .onDisappear {
+                onHoverChange(nil, sourceID)
+            }
+    }
+}
+
 /// Interactive full-screen overlay editor supporting both Regular Row × Column grids
 /// and Dynamic Mosaic (split-tree) grids with independent tile sizes.
 struct GridEditorView: View {
@@ -285,6 +675,13 @@ struct GridEditorView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @FocusState private var focusedDivider: FocusedDivider?
+    @FocusState private var isEditingLayoutName: Bool
+    @State private var showDeleteConfirmation: Bool = false
+    @State private var showResetAllGridsConfirmation: Bool = false
+    @State private var hoveredTooltip: EditorTooltipTarget?
+    @State private var visibleTooltip: EditorTooltipTarget?
+    @State private var tooltipTask: Task<Void, Never>?
+    @State private var tooltipSize: CGSize = .zero
     @Bindable var viewModel: GridEditorViewModel
     private let theme = SystemThemeObserver.shared
 
@@ -364,6 +761,15 @@ struct GridEditorView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if let tooltip = visibleTooltip,
+                   !viewModel.isDraggingAnyDivider,
+                   !showDeleteConfirmation,
+                   !showResetAllGridsConfirmation,
+                   viewModel.pendingUnsavedAction == nil {
+                    editorTooltipBubble(tooltip, in: container)
+                        .zIndex(1000)
+                }
             }
             .coordinateSpace(name: "gridEditorCanvas")
         }
@@ -371,9 +777,147 @@ struct GridEditorView: View {
         .scaleEffect(reduceMotion || viewModel.isPresented ? 1 : 0.988)
         .animation(appearAnimation, value: viewModel.isPresented)
         .ignoresSafeArea()
+        .onChange(of: viewModel.isDraggingAnyDivider) { _, dragging in
+            if dragging {
+                clearTooltip()
+            }
+        }
         .onDisappear {
+            clearTooltip()
             NSCursor.arrow.set()
         }
+        .alert(
+            deleteAlertTitle,
+            isPresented: $showDeleteConfirmation
+        ) {
+            Button("Delete", role: .destructive) {
+                viewModel.deleteCurrentPreset()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This grid layout will be permanently deleted. Monitors or workspaces using it will revert to the default grid.")
+        }
+        .alert(
+            "Reset All Grids to Defaults?",
+            isPresented: $showResetAllGridsConfirmation
+        ) {
+            Button("Reset All Grids", role: .destructive) {
+                viewModel.resetAllLayouts()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This will remove all custom grids, restore all default grids to their factory layouts, and reset monitor and workspace grid assignments.")
+        }
+        .alert(
+            unsavedAlertTitle,
+            isPresented: Binding(
+                get: { viewModel.pendingUnsavedAction != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        viewModel.cancelPendingAction()
+                    }
+                }
+            ),
+            presenting: viewModel.pendingUnsavedAction
+        ) { action in
+            let summary = viewModel.pendingActionSummary(for: action)
+            Button(summary.saveButtonTitle) {
+                viewModel.confirmPendingAction(saveFirst: true)
+            }
+            Button(summary.discardButtonTitle, role: .destructive) {
+                viewModel.confirmPendingAction(saveFirst: false)
+            }
+            Button("Cancel", role: .cancel) {
+                viewModel.cancelPendingAction()
+            }
+        } message: { action in
+            let summary = viewModel.pendingActionSummary(for: action)
+            Text(summary.message)
+        }
+    }
+
+    private var deleteAlertTitle: String {
+        let trimmed = viewModel.draftLayout.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Delete Grid?" : "Delete “\(trimmed)”?"
+    }
+
+    private var unsavedAlertTitle: String {
+        let trimmed = viewModel.draftLayout.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Unsaved Grid Changes" : "Unsaved Changes to “\(trimmed)”"
+    }
+
+    private func handleTooltipHover(_ target: EditorTooltipTarget?, sourceID: UUID) {
+        if let target {
+            hoveredTooltip = target
+            tooltipTask?.cancel()
+            let delayMs: UInt64 = visibleTooltip == nil ? 320 : 60
+            tooltipTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(delayMs))
+                guard !Task.isCancelled, hoveredTooltip?.sourceID == target.sourceID else { return }
+                visibleTooltip = target
+            }
+        } else if hoveredTooltip?.sourceID == sourceID {
+            hoveredTooltip = nil
+            tooltipTask?.cancel()
+            tooltipTask = nil
+            visibleTooltip = nil
+        }
+    }
+
+    private func clearTooltip() {
+        hoveredTooltip = nil
+        visibleTooltip = nil
+        tooltipTask?.cancel()
+        tooltipTask = nil
+    }
+
+    private func editorTooltipBubble(_ tooltip: EditorTooltipTarget, in container: CGRect) -> some View {
+        let estimatedWidth = tooltipSize.width > 0
+            ? tooltipSize.width
+            : max(80, CGFloat(tooltip.text.count) * 6.8 + 22)
+        let estimatedHeight = tooltipSize.height > 0 ? tooltipSize.height : 26
+        let margin: CGFloat = 14
+        let halfW = estimatedWidth / 2
+        let clampedX = min(
+            max(tooltip.frame.midX, container.minX + margin + halfW),
+            container.maxX - margin - halfW
+        )
+        let showAbove = tooltip.frame.minY - estimatedHeight - 10 >= container.minY + margin
+        let yPos = showAbove
+            ? tooltip.frame.minY - 8 - estimatedHeight / 2
+            : tooltip.frame.maxY + 8 + estimatedHeight / 2
+
+        return Text(tooltip.text)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(
+                        reduceTransparency
+                            ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor))
+                            : AnyShapeStyle(.regularMaterial)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(isHighContrast ? 0.45 : 0.16), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.24), radius: 8, y: 3)
+            )
+            .background(
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { tooltipSize = proxy.size }
+                        .onChange(of: proxy.size) { _, newSize in tooltipSize = newSize }
+                }
+            )
+            .position(x: clampedX, y: yPos)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: visibleTooltip?.sourceID)
     }
 
     // MARK: - Dynamic Mosaic Canvas
@@ -432,7 +976,10 @@ struct GridEditorView: View {
                                     .buttonStyle(.bordered)
                                     .controlSize(.small)
                                     .accessibilityLabel("Split Tile \(tile.displayIndex) Left and Right")
-                                    .help("Split tile Left / Right")
+                                    .modifier(EditorTooltipModifier(
+                                        text: "Split tile Left / Right",
+                                        onHoverChange: handleTooltipHover
+                                    ))
 
                                     Button {
                                         viewModel.splitMosaicTile(leafID, axis: .row)
@@ -444,7 +991,10 @@ struct GridEditorView: View {
                                     .buttonStyle(.bordered)
                                     .controlSize(.small)
                                     .accessibilityLabel("Split Tile \(tile.displayIndex) Top and Bottom")
-                                    .help("Split tile Top / Bottom")
+                                    .modifier(EditorTooltipModifier(
+                                        text: "Split tile Top / Bottom",
+                                        onHoverChange: handleTooltipHover
+                                    ))
 
                                     if layout.tileCount > 1 {
                                         Button(role: .destructive) {
@@ -457,7 +1007,10 @@ struct GridEditorView: View {
                                         .buttonStyle(.bordered)
                                         .controlSize(.small)
                                         .accessibilityLabel("Remove Tile \(tile.displayIndex)")
-                                        .help("Remove tile & merge with neighbor")
+                                        .modifier(EditorTooltipModifier(
+                                            text: "Remove tile & merge with neighbor",
+                                            onHoverChange: handleTooltipHover
+                                        ))
                                     }
                                 }
                                 .padding(.top, 2)
@@ -1057,6 +1610,8 @@ struct GridEditorView: View {
 
     private var editorHUD: some View {
         let isMosaic = viewModel.draftLayout.isMosaic
+        let defaultLayouts = viewModel.defaultLayouts
+        let customLayouts = viewModel.customLayouts
 
         return VStack(spacing: 12) {
             // Row 1: Mode badge + Preset management + Display switcher + HUD anchor toggle
@@ -1067,6 +1622,12 @@ struct GridEditorView: View {
                     Text(viewModel.draftLayout.summaryLabel)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .contentTransition(.numericText())
+                    if viewModel.hasUnsavedChanges {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 6, height: 6)
+                            .accessibilityLabel("Unsaved changes")
+                    }
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
@@ -1074,40 +1635,75 @@ struct GridEditorView: View {
                     Capsule(style: .continuous)
                         .fill(accentColor.opacity(0.14))
                 )
+                .modifier(EditorTooltipModifier(
+                    text: viewModel.hasUnsavedChanges
+                        ? (isMosaic ? "Dynamic Mosaic (\(viewModel.draftLayout.summaryLabel)) • Unsaved changes" : "Regular Grid (\(viewModel.draftLayout.summaryLabel)) • Unsaved changes")
+                        : (isMosaic ? "Dynamic Mosaic (\(viewModel.draftLayout.summaryLabel))" : "Regular Grid (\(viewModel.draftLayout.summaryLabel))"),
+                    onHoverChange: handleTooltipHover
+                ))
 
                 Picker("Preset", selection: Binding(
                     get: { viewModel.draftLayout.id },
-                    set: { viewModel.selectPreset(id: $0) }
+                    set: { viewModel.requestSelectPreset(id: $0) }
                 )) {
-                    ForEach(viewModel.allLayouts) { preset in
-                        Text("\(preset.name) (\(preset.summaryLabel))")
-                            .tag(preset.id)
+                    if !defaultLayouts.isEmpty {
+                        Section("Default") {
+                            ForEach(defaultLayouts) { preset in
+                                Text("\(preset.name) (\(preset.summaryLabel))")
+                                    .tag(preset.id)
+                            }
+                        }
+                    }
+                    if !customLayouts.isEmpty {
+                        Section("Custom") {
+                            ForEach(customLayouts) { preset in
+                                Text("\(preset.name) (\(preset.summaryLabel))")
+                                    .tag(preset.id)
+                            }
+                        }
                     }
                 }
+                .id("preset-picker-\(viewModel.pickerResetToken)")
                 .labelsHidden()
                 .frame(width: 205)
+                .modifier(EditorTooltipModifier(
+                    text: "Select a saved grid layout",
+                    onHoverChange: handleTooltipHover
+                ))
 
                 TextField("Layout Name", text: $viewModel.draftLayout.name)
                     .textFieldStyle(.roundedBorder)
+                    .focused($isEditingLayoutName)
+                    .onChange(of: isEditingLayoutName) { _, isFocused in
+                        if isFocused {
+                            viewModel.beginContinuousEdit()
+                        } else {
+                            viewModel.endContinuousEdit()
+                        }
+                    }
                     .frame(width: 155)
+                    .modifier(EditorTooltipModifier(
+                        text: "Rename the current grid layout",
+                        onHoverChange: handleTooltipHover
+                    ))
 
                 Menu {
                     Button("Regular Grid (2 × 4)") {
-                        viewModel.createNewPreset(.regularTwoByFour)
+                        viewModel.requestCreateNewPreset(.regularTwoByFour)
                     }
                     Divider()
                     Section("Dynamic Mosaic") {
                         Button("Focus + Stack (3 tiles)") {
-                            viewModel.createNewPreset(.mosaicFocusAndStack)
+                            viewModel.requestCreateNewPreset(.mosaicFocusAndStack)
                         }
                         Button("Ultrawide Bento (5 tiles)") {
-                            viewModel.createNewPreset(.mosaicUltrawideBento)
+                            viewModel.requestCreateNewPreset(.mosaicUltrawideBento)
                         }
                         Button("Dashboard 1 + 3 (4 tiles)") {
-                            viewModel.createNewPreset(.mosaicDashboard)
+                            viewModel.requestCreateNewPreset(.mosaicDashboard)
                         }
                         Button("Blank Single Tile") {
-                            viewModel.createNewPreset(.mosaicSingleTile)
+                            viewModel.requestCreateNewPreset(.mosaicSingleTile)
                         }
                     }
                 } label: {
@@ -1116,7 +1712,10 @@ struct GridEditorView: View {
                 .menuIndicator(.hidden)
                 .frame(width: 28)
                 .accessibilityLabel("New Layout")
-                .help("New Regular or Dynamic Mosaic Layout")
+                .modifier(EditorTooltipModifier(
+                    text: "Create a new Regular or Dynamic Mosaic layout",
+                    onHoverChange: handleTooltipHover
+                ))
 
                 Button {
                     viewModel.duplicateCurrentPreset()
@@ -1124,16 +1723,66 @@ struct GridEditorView: View {
                     Image(systemName: "doc.on.doc")
                 }
                 .accessibilityLabel("Duplicate Layout")
-                .help("Duplicate Layout")
+                .modifier(EditorTooltipModifier(
+                    text: "Duplicate current layout as a Custom grid",
+                    onHoverChange: handleTooltipHover
+                ))
 
                 Button(role: .destructive) {
-                    viewModel.deleteCurrentPreset()
+                    clearTooltip()
+                    showDeleteConfirmation = true
                 } label: {
                     Image(systemName: "trash")
                 }
                 .disabled(!viewModel.canDeleteCurrentLayout)
                 .accessibilityLabel("Delete Layout")
-                .help("Delete Layout")
+                .modifier(EditorTooltipModifier(
+                    text: viewModel.canDeleteCurrentLayout
+                        ? "Delete current layout"
+                        : "Cannot delete the last remaining layout",
+                    onHoverChange: handleTooltipHover
+                ))
+
+                Button(role: .destructive) {
+                    clearTooltip()
+                    showResetAllGridsConfirmation = true
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                }
+                .accessibilityLabel("Reset All Grids to Defaults")
+                .modifier(EditorTooltipModifier(
+                    text: "Reset all grids to factory defaults",
+                    onHoverChange: handleTooltipHover
+                ))
+
+                Divider()
+                    .frame(height: 18)
+
+                Button {
+                    viewModel.undo()
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .disabled(!viewModel.canUndo)
+                .keyboardShortcut("z", modifiers: .command)
+                .accessibilityLabel("Undo")
+                .modifier(EditorTooltipModifier(
+                    text: viewModel.canUndo ? "Undo last edit (⌘Z)" : "Nothing to undo",
+                    onHoverChange: handleTooltipHover
+                ))
+
+                Button {
+                    viewModel.redo()
+                } label: {
+                    Image(systemName: "arrow.uturn.forward")
+                }
+                .disabled(!viewModel.canRedo)
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .accessibilityLabel("Redo")
+                .modifier(EditorTooltipModifier(
+                    text: viewModel.canRedo ? "Redo last undone edit (⇧⌘Z)" : "Nothing to redo",
+                    onHoverChange: handleTooltipHover
+                ))
 
                 if viewModel.displays.count > 1 {
                     Divider()
@@ -1143,16 +1792,21 @@ struct GridEditorView: View {
                         get: { viewModel.targetDisplay.id },
                         set: { newID in
                             if let match = viewModel.displays.first(where: { $0.id == newID }) {
-                                viewModel.onSelectDisplay(match)
+                                viewModel.requestSelectDisplay(match)
                             }
                         }
                     )) {
                         ForEach(viewModel.displays) { display in
-                            Text(display.localizedName).tag(display.id)
+                            Text(display.disambiguatedName(in: viewModel.displays)).tag(display.id)
                         }
                     }
+                    .id("display-picker-\(viewModel.pickerResetToken)")
                     .labelsHidden()
                     .frame(width: 150)
+                    .modifier(EditorTooltipModifier(
+                        text: "Switch target monitor",
+                        onHoverChange: handleTooltipHover
+                    ))
                 }
 
                 if let workspaceLabel = viewModel.workspaceLabel, !workspaceLabel.isEmpty {
@@ -1166,12 +1820,17 @@ struct GridEditorView: View {
                                 .fill(Color.primary.opacity(0.08))
                         )
                         .accessibilityLabel("Target workspace: \(workspaceLabel)")
+                        .modifier(EditorTooltipModifier(
+                            text: "Target workspace: \(workspaceLabel)",
+                            onHoverChange: handleTooltipHover
+                        ))
                 }
 
                 Divider()
                     .frame(height: 18)
 
                 Button {
+                    clearTooltip()
                     withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.85)) {
                         viewModel.hudAtTop.toggle()
                     }
@@ -1179,7 +1838,10 @@ struct GridEditorView: View {
                     Image(systemName: viewModel.hudAtTop ? "arrow.down.to.line" : "arrow.up.to.line")
                 }
                 .accessibilityLabel(viewModel.hudAtTop ? "Move Toolbar to Bottom" : "Move Toolbar to Top")
-                .help(viewModel.hudAtTop ? "Move Toolbar to Bottom" : "Move Toolbar to Top")
+                .modifier(EditorTooltipModifier(
+                    text: viewModel.hudAtTop ? "Move toolbar to bottom of screen" : "Move toolbar to top of screen",
+                    onHoverChange: handleTooltipHover
+                ))
             }
 
             Divider()
@@ -1190,11 +1852,18 @@ struct GridEditorView: View {
                     Label("Dynamic Mosaic", systemImage: "rectangle.3.group")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
+                        .modifier(EditorTooltipModifier(
+                            text: "Split or merge individual tiles independently",
+                            onHoverChange: handleTooltipHover
+                        ))
 
                     Button("Equalize Splits") {
                         viewModel.equalize()
                     }
-                    .help("Rebalance split ratios proportionally across tiles")
+                    .modifier(EditorTooltipModifier(
+                        text: "Rebalance split ratios proportionally across tiles",
+                        onHoverChange: handleTooltipHover
+                    ))
                 } else {
                     trackStepper(
                         label: "Columns",
@@ -1213,12 +1882,18 @@ struct GridEditorView: View {
                     Button("Equalize") {
                         viewModel.equalize()
                     }
-                    .help("Reset all columns and rows to equal widths/heights")
+                    .modifier(EditorTooltipModifier(
+                        text: "Reset all columns and rows to equal widths and heights",
+                        onHoverChange: handleTooltipHover
+                    ))
 
                     Button("Make Dynamic") {
                         viewModel.convertToDynamicMosaic()
                     }
-                    .help("Convert into a Dynamic Mosaic to split or merge individual tiles independently")
+                    .modifier(EditorTooltipModifier(
+                        text: "Convert into a Dynamic Mosaic to split or merge individual tiles",
+                        onHoverChange: handleTooltipHover
+                    ))
                 }
 
                 Divider()
@@ -1229,7 +1904,18 @@ struct GridEditorView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Slider(value: $viewModel.draftLayout.cellGap, in: 0...48, step: 2) {
+                    Slider(
+                        value: $viewModel.draftLayout.cellGap,
+                        in: 0...48,
+                        step: 2,
+                        onEditingChanged: { editing in
+                            if editing {
+                                viewModel.beginContinuousEdit()
+                            } else {
+                                viewModel.endContinuousEdit()
+                            }
+                        }
+                    ) {
                         Text("Window Gap")
                     }
                     .labelsHidden()
@@ -1240,13 +1926,28 @@ struct GridEditorView: View {
                         .frame(width: 32, alignment: .trailing)
                         .accessibilityHidden(true)
                 }
+                .modifier(EditorTooltipModifier(
+                    text: "Space between adjacent snapped windows",
+                    onHoverChange: handleTooltipHover
+                ))
 
                 HStack(spacing: 6) {
                     Text("Screen Margin")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Slider(value: $viewModel.draftLayout.outerMargin, in: 0...48, step: 2) {
+                    Slider(
+                        value: $viewModel.draftLayout.outerMargin,
+                        in: 0...48,
+                        step: 2,
+                        onEditingChanged: { editing in
+                            if editing {
+                                viewModel.beginContinuousEdit()
+                            } else {
+                                viewModel.endContinuousEdit()
+                            }
+                        }
+                    ) {
                         Text("Screen Margin")
                     }
                     .labelsHidden()
@@ -1257,26 +1958,43 @@ struct GridEditorView: View {
                         .frame(width: 32, alignment: .trailing)
                         .accessibilityHidden(true)
                 }
+                .modifier(EditorTooltipModifier(
+                    text: "Margin between the grid and screen edges",
+                    onHoverChange: handleTooltipHover
+                ))
 
                 Divider()
                     .frame(height: 20)
 
                 Button("Cancel") {
-                    viewModel.onCancel()
+                    clearTooltip()
+                    viewModel.requestCancel()
                 }
                 .keyboardShortcut(.escape, modifiers: [])
+                .modifier(EditorTooltipModifier(
+                    text: viewModel.hasUnsavedChanges
+                        ? "Close editor (prompts to save or discard changes, Esc)"
+                        : "Close editor (Esc)",
+                    onHoverChange: handleTooltipHover
+                ))
 
                 Button("Save & Apply") {
                     viewModel.saveAndClose()
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.return, modifiers: .command)
+                .modifier(EditorTooltipModifier(
+                    text: viewModel.savedBaselineLayout.isDefault && viewModel.hasUnsavedChanges
+                        ? "Save as a new Custom grid and apply (⌘↩)"
+                        : "Save changes and apply this grid (⌘↩)",
+                    onHoverChange: handleTooltipHover
+                ))
             }
 
             Text(
                 isMosaic
-                    ? "Split/merge tiles via buttons • Drag or Tab + Arrow keys on dividers • Hold ⇧ for 5% snap • ⌘↩ to save"
-                    : "Drag or Tab + Arrow keys on dividers • Hold ⇧ for 5% snap • Make Dynamic for bento tiles • ⌘↩ to save"
+                    ? "Split/merge tiles via buttons • Drag or Tab + Arrow keys on dividers • ⌘Z undo • ⇧⌘Z redo • ⌘↩ save"
+                    : "Drag or Tab + Arrow keys on dividers • Hold ⇧ for 5% snap • ⌘Z undo • ⇧⌘Z redo • ⌘↩ save"
             )
             .font(.caption2)
             .foregroundStyle(.secondary)
@@ -1299,7 +2017,8 @@ struct GridEditorView: View {
         onDecrement: @escaping () -> Void,
         onIncrement: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 6) {
+        let singular = String(label.dropLast())
+        return HStack(spacing: 6) {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -1312,7 +2031,10 @@ struct GridEditorView: View {
             }
             .disabled(count <= 1)
             .accessibilityLabel("Decrease \(label)")
-            .help("Remove \(label.dropLast())")
+            .modifier(EditorTooltipModifier(
+                text: count <= 1 ? "Minimum 1 \(singular.lowercased())" : "Remove \(singular.lowercased())",
+                onHoverChange: handleTooltipHover
+            ))
 
             Text("\(count)")
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
@@ -1327,7 +2049,10 @@ struct GridEditorView: View {
                     .frame(width: 14, height: 14)
             }
             .accessibilityLabel("Increase \(label)")
-            .help("Add \(label.dropLast())")
+            .modifier(EditorTooltipModifier(
+                text: "Add \(singular.lowercased())",
+                onHoverChange: handleTooltipHover
+            ))
         }
     }
 }

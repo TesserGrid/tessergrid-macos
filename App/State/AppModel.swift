@@ -37,6 +37,7 @@ final class AppModel {
     private(set) var isGridEditorOpen: Bool = false
     private(set) var launchAtLoginError: String?
     private(set) var cachedActiveDisplayID: String?
+    private(set) var failedShortcutActions: Set<ShortcutAction> = []
     private var hasPresentedOnboarding: Bool = false
 
     var isDragToSnapEnabled: Bool {
@@ -147,6 +148,7 @@ final class AppModel {
             self?.handleShortcutAction(action)
         }
         self.hotkeyManager.register(bindings: self.state.settings.shortcuts)
+        self.failedShortcutActions = self.hotkeyManager.failedActions
 
         if hasAccessibilityAccess {
             syncDragMonitorState()
@@ -177,6 +179,22 @@ final class AppModel {
 
     var layouts: [GridLayout] {
         state.layouts
+    }
+
+    var defaultLayouts: [GridLayout] {
+        state.layouts.filter(\.isDefault)
+    }
+
+    var customLayouts: [GridLayout] {
+        state.layouts.filter { !$0.isDefault }
+    }
+
+    var hasUnsavedGridEditorChanges: Bool {
+        editorController.hasUnsavedChanges
+    }
+
+    var unsavedGridEditorLayoutName: String? {
+        editorController.unsavedLayoutName
     }
 
     var displays: [DisplayInfo] {
@@ -235,6 +253,15 @@ final class AppModel {
 
     func userSpaces(forDisplayID displayID: String) -> [SpaceInfo] {
         spaceManager.userSpaces(forDisplayID: displayID)
+    }
+
+    /// Returns the preferred Space selection ID for `displayID` in Settings (`""` for Monitor Default).
+    func defaultSelectedSpaceID(forDisplayID displayID: String) -> String {
+        let validUserSpaceIDs = Set(userSpaces(forDisplayID: displayID).map(\.id))
+        if let active = activeSpaceID(forDisplayID: displayID), validUserSpaceIDs.contains(active) {
+            return active
+        }
+        return ""
     }
 
     func activeLayout(forDisplayID displayID: String) -> GridLayout {
@@ -466,7 +493,7 @@ final class AppModel {
     }
 
     func cycleNextLayout(showFeedback: Bool = false) {
-        guard !state.layouts.isEmpty else { return }
+        guard !isGridEditorOpen, !state.layouts.isEmpty else { return }
         let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay
         let current = targetDisplay.map { activeLayout(forDisplayID: $0.id) } ?? activeLayout
         let currentIndex = state.layouts.firstIndex(where: { $0.id == current.id }) ?? 0
@@ -504,16 +531,55 @@ final class AppModel {
         }
         persist()
         hotkeyManager.register(bindings: state.settings.shortcuts)
+        failedShortcutActions = hotkeyManager.failedActions
     }
 
     func resetShortcutsToDefaults() {
         state.settings.shortcuts = ShortcutBinding.defaults
         persist()
         hotkeyManager.register(bindings: state.settings.shortcuts)
+        failedShortcutActions = hotkeyManager.failedActions
+    }
+
+    /// Resets all user preferences (General, Drag-to-Snap & Resizing, Startup, Shortcuts, Excluded Apps)
+    /// back to their factory defaults while preserving grid layouts and monitor/workspace assignments.
+    func resetAllSettingsToDefaults() {
+        var defaults = AppSettings()
+        if LaunchAtLoginManager.isEnabled {
+            switch LaunchAtLoginManager.setEnabled(false) {
+            case .success(let actualState):
+                defaults.launchAtLogin = actualState
+                launchAtLoginError = nil
+            case .failure(let error):
+                defaults.launchAtLogin = LaunchAtLoginManager.isEnabled
+                launchAtLoginError = "Could not update Launch at Login: \(error.localizedDescription)"
+            }
+        } else {
+            defaults.launchAtLogin = false
+            launchAtLoginError = nil
+        }
+
+        state.settings = defaults
+        persist()
+        hotkeyManager.register(bindings: state.settings.shortcuts)
+        failedShortcutActions = hotkeyManager.failedActions
+        syncDragMonitorState()
+    }
+
+    /// Resets all grid layouts and display/workspace assignments back to the built-in starter presets,
+    /// preserving preferences.
+    @discardableResult
+    func resetAllLayoutsToDefaults() -> [GridLayout] {
+        state.resetLayoutsToDefaults()
+        persist()
+        return state.layouts
     }
 
     func setHotkeysPaused(_ paused: Bool) {
         hotkeyManager.setPaused(paused)
+        if !paused {
+            failedShortcutActions = hotkeyManager.failedActions
+        }
     }
 
     func handleShortcutAction(_ action: ShortcutAction) {
@@ -536,7 +602,7 @@ final class AppModel {
         case .undoLastSnap: undoLastSnap(showFeedback: true)
         case .toggleGridEditor:
             if isGridEditorOpen {
-                editorController.close()
+                editorController.requestClose()
             } else {
                 openGridEditor()
             }
@@ -589,9 +655,6 @@ final class AppModel {
         let previousLayout = state.layout(forDisplayID: displayID, spaceID: targetSpaceID)
 
         state.assign(layoutID: layout.id, toDisplayID: displayID, spaceID: targetSpaceID)
-        if targetSpaceID == nil && (targetDisplay?.isPrimary ?? true) {
-            state.defaultLayoutID = layout.id
-        }
         persist()
 
         if let targetDisplay {
@@ -603,6 +666,13 @@ final class AppModel {
                     from: previousLayout,
                     to: layout,
                     excludingBundleIDs: excludedBundleIDs
+                )
+            }
+            if editorController.isOpen {
+                editorController.syncExternalLayoutSelection(
+                    layout,
+                    onDisplayID: targetDisplay.id,
+                    allLayouts: state.layouts
                 )
             }
         }
@@ -747,11 +817,25 @@ final class AppModel {
                 let previousLayout = self.state.layout(forDisplayID: savedDisplay.id, spaceID: targetSpaceID)
                 self.state.upsertLayout(savedLayout)
                 self.state.assign(layoutID: savedLayout.id, toDisplayID: savedDisplay.id, spaceID: targetSpaceID)
-                if targetSpaceID == nil && savedDisplay.isPrimary {
-                    self.state.defaultLayoutID = savedLayout.id
-                }
                 self.persist()
                 if targetSpaceID == nil || targetSpaceID == self.activeSpaceID(forDisplayID: savedDisplay.id) {
+                    self.windowManager.realignSnappedWindows(
+                        on: savedDisplay,
+                        spaceID: targetSpaceID ?? self.activeSpaceID(forDisplayID: savedDisplay.id),
+                        from: previousLayout,
+                        to: savedLayout,
+                        excludingBundleIDs: self.excludedBundleIDs
+                    )
+                }
+            },
+            onSaveLayoutOnly: { [weak self] savedLayout, savedDisplay in
+                guard let self else { return }
+                let targetSpaceID = resolvedScope(savedDisplay).spaceID
+                let previousLayout = self.state.layout(forDisplayID: savedDisplay.id, spaceID: targetSpaceID)
+                self.state.upsertLayout(savedLayout)
+                self.persist()
+                if previousLayout.id == savedLayout.id,
+                   targetSpaceID == nil || targetSpaceID == self.activeSpaceID(forDisplayID: savedDisplay.id) {
                     self.windowManager.realignSnappedWindows(
                         on: savedDisplay,
                         spaceID: targetSpaceID ?? self.activeSpaceID(forDisplayID: savedDisplay.id),
@@ -775,6 +859,9 @@ final class AppModel {
                     self.persist()
                 }
                 return deleted
+            },
+            onResetAllLayouts: { [weak self] in
+                self?.resetAllLayoutsToDefaults() ?? GridLayout.starterPresets()
             },
             onClose: { [weak self] in
                 self?.isGridEditorOpen = false

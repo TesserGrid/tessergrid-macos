@@ -197,4 +197,69 @@ struct PresetStoreTests {
         #expect(!state.hasWorkspaceAssignment(forDisplayID: "DISP-1", spaceID: "DELETED-2"))
         #expect(!state.hasWorkspaceAssignment(forDisplayID: "DISP-2", spaceID: "DELETED-3"))
     }
+
+    @Test("GridLayout tracks isDefault for starter vs custom layouts and migrates legacy JSON")
+    func defaultVsCustomClassificationAndMigration() throws {
+        let starters = GridLayout.starterPresets()
+        #expect(starters.allSatisfy { $0.isDefault })
+
+        let customRegular = GridLayout.uniform(name: "My 3x3", rows: 3, columns: 3)
+        let customMosaic = GridLayout.mosaic(name: "Focus + Stack", root: .focusAndStack())
+        #expect(!customRegular.isDefault)
+        #expect(!customMosaic.isDefault)
+
+        // Explicit isDefault: false is preserved even when the name matches a starter preset
+        let encodedCustom = try JSONEncoder().encode(customMosaic)
+        let decodedCustom = try JSONDecoder().decode(GridLayout.self, from: encodedCustom)
+        #expect(!decodedCustom.isDefault)
+
+        // Legacy JSON without `isDefault` infers built-in starter presets by name
+        let legacyStarterJSON = """
+        {
+          "id": "\(UUID().uuidString)",
+          "name": "Focus + Stack",
+          "columnDividers": [],
+          "rowDividers": []
+        }
+        """
+        let decodedLegacyStarter = try JSONDecoder().decode(GridLayout.self, from: Data(legacyStarterJSON.utf8))
+        #expect(decodedLegacyStarter.isDefault)
+
+        let legacyCustomJSON = """
+        {
+          "id": "\(UUID().uuidString)",
+          "name": "Ultrawide Work",
+          "columnDividers": [0.25, 0.75],
+          "rowDividers": []
+        }
+        """
+        let decodedLegacyCustom = try JSONDecoder().decode(GridLayout.self, from: Data(legacyCustomJSON.utf8))
+        #expect(!decodedLegacyCustom.isDefault)
+    }
+
+    @Test("WorkspaceState.resetLayoutsToDefaults restores starter presets and clears assignments while keeping settings")
+    func resetLayoutsToDefaultsPreservesSettings() {
+        var state = WorkspaceState.initialDefault()
+        state.settings.dragTrigger = .option
+        state.settings.lockGridLayout = true
+        state.settings.excludedBundleIdentifiers = ["com.example.App"]
+
+        let custom = GridLayout.uniform(name: "Custom Studio", rows: 3, columns: 3)
+        state.upsertLayout(custom)
+        _ = state.assign(layoutID: custom.id, toDisplayID: "DISP-1")
+        _ = state.assign(layoutID: custom.id, toDisplayID: "DISP-1", spaceID: "SPACE-1")
+
+        state.resetLayoutsToDefaults()
+
+        #expect(state.layouts.count == GridLayout.starterPresets().count)
+        #expect(state.layouts.allSatisfy { $0.isDefault })
+        #expect(!state.layouts.contains(where: { $0.id == custom.id }))
+        #expect(state.displayAssignments.isEmpty)
+        #expect(state.workspaceAssignments.isEmpty)
+        #expect(state.defaultLayoutID == state.layouts[0].id)
+        // Preferences remain intact
+        #expect(state.settings.dragTrigger == .option)
+        #expect(state.settings.lockGridLayout == true)
+        #expect(state.settings.excludedBundleIdentifiers == ["com.example.App"])
+    }
 }

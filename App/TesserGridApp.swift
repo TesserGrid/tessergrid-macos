@@ -46,14 +46,37 @@ private struct MenuBarContentView: View {
             }
 
             Menu("Switch Layout") {
-                ForEach(model.layouts) { layout in
-                    Button {
-                        model.selectLayout(layout, scope: .activeWorkspace)
-                    } label: {
-                        if layout.id == active.id {
-                            Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
-                        } else {
-                            Text("\(layout.name) (\(layout.summaryLabel))")
+                let defaultLayouts = model.defaultLayouts
+                let customLayouts = model.customLayouts
+
+                if !defaultLayouts.isEmpty {
+                    Section("Default") {
+                        ForEach(defaultLayouts) { layout in
+                            Button {
+                                selectLayoutFromMenuBar(layout)
+                            } label: {
+                                if layout.id == active.id {
+                                    Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
+                                } else {
+                                    Text("\(layout.name) (\(layout.summaryLabel))")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !customLayouts.isEmpty {
+                    Section("Custom") {
+                        ForEach(customLayouts) { layout in
+                            Button {
+                                selectLayoutFromMenuBar(layout)
+                            } label: {
+                                if layout.id == active.id {
+                                    Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
+                                } else {
+                                    Text("\(layout.name) (\(layout.summaryLabel))")
+                                }
+                            }
                         }
                     }
                 }
@@ -330,5 +353,28 @@ private struct MenuBarContentView: View {
             NSApplication.shared.terminate(nil)
         }
         .keyboardShortcut("q")
+    }
+
+    private func selectLayoutFromMenuBar(_ layout: GridCore.GridLayout) {
+        guard model.hasUnsavedGridEditorChanges else {
+            model.selectLayout(layout, scope: .activeWorkspace)
+            return
+        }
+
+        let currentName = model.unsavedGridEditorLayoutName ?? "the current grid"
+        Task { @MainActor in
+            NSApp.activate()
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Unsaved Grid Editor Changes"
+            alert.informativeText = "“\(currentName)” has unsaved edits in the Interactive Grid Editor. Switching to “\(layout.name)” will discard those unsaved changes."
+            alert.addButton(withTitle: "Discard & Apply")
+            alert.addButton(withTitle: "Cancel")
+            alert.buttons.first?.hasDestructiveAction = true
+            alert.window.level = .modalPanel
+            if alert.runModal() == .alertFirstButtonReturn {
+                model.selectLayout(layout, scope: .activeWorkspace)
+            }
+        }
     }
 }

@@ -42,11 +42,14 @@ struct SpaceSnapshot: Equatable, Sendable {
     )
 
     func activeSpace(forDisplayID displayID: String) -> SpaceInfo? {
-        activeSpaceByDisplayID[displayID] ?? sharedActiveSpace
+        activeSpaceByDisplayID[displayID]
+            ?? activeSpaceByDisplayID[displayID.uppercased()]
+            ?? sharedActiveSpace
     }
 
     func spaces(forDisplayID displayID: String) -> [SpaceInfo] {
-        if let direct = spacesByDisplayID[displayID], !direct.isEmpty {
+        if let direct = spacesByDisplayID[displayID] ?? spacesByDisplayID[displayID.uppercased()],
+           !direct.isEmpty {
             return direct
         }
         return sharedSpaces
@@ -233,9 +236,10 @@ final class SpaceManager {
                 sharedSpaces = parsedSpaces
                 sharedActiveSpace = activeSpace
             } else {
-                spacesByDisplayID[displayID] = parsedSpaces
+                let normalizedID = displayID.uppercased()
+                spacesByDisplayID[normalizedID] = parsedSpaces
                 if let activeSpace {
-                    activeSpaceByDisplayID[displayID] = activeSpace
+                    activeSpaceByDisplayID[normalizedID] = activeSpace
                 }
             }
         }

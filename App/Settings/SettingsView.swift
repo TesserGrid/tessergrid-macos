@@ -11,9 +11,19 @@ struct SettingsView: View {
     @State private var manualBundleID: String = ""
     @State private var selectedDisplayID: String = ""
     @State private var selectedSpaceID: String = ""
+    @State private var hasInitializedSpaceSelection: Bool = false
     @State private var transferStatusMessage: String?
     @State private var transferStatusIsError: Bool = false
     @State private var copiedBrewCommand: Bool = false
+    @State private var showResetOptionsConfirmation: Bool = false
+    @State private var pendingAssignedGridSelection: PendingAssignedGridSelection?
+    @State private var assignedGridPickerResetToken: Int = 0
+
+    private struct PendingAssignedGridSelection {
+        let layout: GridCore.GridLayout
+        let display: DisplayInfo?
+        let scope: LayoutAssignmentScope
+    }
 
     var body: some View {
         Group {
@@ -33,20 +43,18 @@ struct SettingsView: View {
         .frame(minWidth: 580, maxWidth: .infinity, minHeight: 460, maxHeight: .infinity)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: navigation.selectedTab)
         .onAppear {
-            model.spaceManager.refresh()
-            model.refreshCachedActiveDisplay()
-            if selectedDisplayID.isEmpty {
-                selectedDisplayID = model.activeDisplayID
-            }
-            if selectedSpaceID.isEmpty, let activeSpace = model.activeSpaceID(forDisplayID: selectedDisplayID) {
-                selectedSpaceID = activeSpace
+            syncDisplayAndSpaceSelection()
+        }
+        .onChange(of: navigation.selectedTab) { _, newTab in
+            if newTab == .grid {
+                syncDisplayAndSpaceSelection()
             }
         }
-        .onChange(of: selectedDisplayID) { _, newDisplayID in
-            let validSpaceIDs = Set(model.userSpaces(forDisplayID: newDisplayID).map(\.id))
-            if !selectedSpaceID.isEmpty && !validSpaceIDs.contains(selectedSpaceID) {
-                selectedSpaceID = model.activeSpaceID(forDisplayID: newDisplayID) ?? ""
-            }
+        .onChange(of: model.displays) { _, _ in
+            syncDisplayAndSpaceSelection()
+        }
+        .onChange(of: model.spaceManager.snapshot) { _, _ in
+            syncDisplayAndSpaceSelection(refreshSpaces: false)
         }
         .onChange(of: navigation.recordingAction) { _, activeAction in
             model.setHotkeysPaused(activeAction != nil)
@@ -54,6 +62,62 @@ struct SettingsView: View {
         .onDisappear {
             navigation.recordingAction = nil
             model.setHotkeysPaused(false)
+        }
+        .alert("Reset All Options to Defaults?", isPresented: $showResetOptionsConfirmation) {
+            Button("Reset Options", role: .destructive) {
+                navigation.recordingAction = nil
+                model.resetAllSettingsToDefaults()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This resets General preferences, Drag-to-Snap & Resizing options, Launch at Login, keyboard shortcuts, and excluded apps to their defaults. Your custom grids will not be affected.")
+        }
+        .alert(
+            "Unsaved Grid Editor Changes",
+            isPresented: Binding(
+                get: { pendingAssignedGridSelection != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        pendingAssignedGridSelection = nil
+                        assignedGridPickerResetToken &+= 1
+                    }
+                }
+            ),
+            presenting: pendingAssignedGridSelection
+        ) { pending in
+            Button("Discard & Apply", role: .destructive) {
+                model.selectLayout(pending.layout, for: pending.display, scope: pending.scope)
+                pendingAssignedGridSelection = nil
+                assignedGridPickerResetToken &+= 1
+            }
+            Button("Cancel", role: .cancel) {
+                pendingAssignedGridSelection = nil
+                assignedGridPickerResetToken &+= 1
+            }
+        } message: { pending in
+            let currentName = model.unsavedGridEditorLayoutName ?? "the current grid"
+            Text("“\(currentName)” has unsaved edits in the Interactive Grid Editor. Applying “\(pending.layout.name)” will discard those unsaved changes.")
+        }
+    }
+
+    private func syncDisplayAndSpaceSelection(refreshSpaces: Bool = true) {
+        if refreshSpaces {
+            model.spaceManager.refresh()
+        }
+        model.refreshCachedActiveDisplay()
+        let displays = model.displays
+        if selectedDisplayID.isEmpty || !displays.contains(where: { $0.id == selectedDisplayID }) {
+            selectedDisplayID = model.activeDisplayID
+            selectedSpaceID = model.defaultSelectedSpaceID(forDisplayID: selectedDisplayID)
+            hasInitializedSpaceSelection = true
+            return
+        }
+        let validSpaceIDs = Set(model.userSpaces(forDisplayID: selectedDisplayID).map(\.id))
+        if !hasInitializedSpaceSelection {
+            selectedSpaceID = model.defaultSelectedSpaceID(forDisplayID: selectedDisplayID)
+            hasInitializedSpaceSelection = true
+        } else if !selectedSpaceID.isEmpty && !validSpaceIDs.contains(selectedSpaceID) {
+            selectedSpaceID = model.defaultSelectedSpaceID(forDisplayID: selectedDisplayID)
         }
     }
 
@@ -211,6 +275,24 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            Section("Reset") {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Reset All Options to Defaults")
+                            .fontWeight(.medium)
+                        Text("Restore General preferences, Drag-to-Snap options, shortcuts, and excluded apps to defaults.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+
+                    Button("Reset Options…", role: .destructive) {
+                        showResetOptionsConfirmation = true
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
     }
@@ -260,12 +342,31 @@ struct SettingsView: View {
     private var shortcutsTab: some View {
         VStack(spacing: 0) {
             Form {
+                if !model.failedShortcutActions.isEmpty {
+                    Section {
+                        HStack(spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                                .accessibilityHidden(true)
+                            Text("Some shortcuts could not be registered because macOS or another app is already using them. Record a different key combination to resolve conflicts.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
                 ForEach(ShortcutCategory.allCases) { category in
                     Section(category.rawValue) {
                         ForEach(category.actions) { action in
-                            HStack {
+                            HStack(spacing: 8) {
                                 Text(action.title)
                                 Spacer()
+                                if model.failedShortcutActions.contains(action) {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .foregroundStyle(.orange)
+                                        .help("This shortcut conflicts with macOS or another application and could not be registered.")
+                                        .accessibilityLabel("Shortcut conflict warning")
+                                }
                                 ShortcutRecorderButton(
                                     actionTitle: action.title,
                                     binding: model.shortcutBinding(for: action),
@@ -321,13 +422,22 @@ struct SettingsView: View {
         let assignmentScope: LayoutAssignmentScope = effectiveSpaceID.map { .workspace(spaceID: $0) } ?? .displayDefault
         let layout = model.layout(forDisplayID: targetDisplayID, spaceID: effectiveSpaceID)
         let hasWorkspaceOverride = model.hasExplicitWorkspaceLayout(forDisplayID: targetDisplayID, spaceID: effectiveSpaceID)
+        let defaultLayouts = model.defaultLayouts
+        let customLayouts = model.customLayouts
 
         return Form {
             Section("Display, Workspace & Preset") {
                 if displays.count > 1 {
-                    Picker("Monitor", selection: $selectedDisplayID) {
+                    Picker("Monitor", selection: Binding(
+                        get: { targetDisplayID },
+                        set: { newDisplayID in
+                            model.spaceManager.refresh()
+                            selectedDisplayID = newDisplayID
+                            selectedSpaceID = model.defaultSelectedSpaceID(forDisplayID: newDisplayID)
+                        }
+                    )) {
                         ForEach(displays) { display in
-                            Text(display.localizedName).tag(display.id)
+                            Text(display.disambiguatedName(in: displays)).tag(display.id)
                         }
                     }
                 } else if let onlyDisplay = targetDisplay {
@@ -335,7 +445,10 @@ struct SettingsView: View {
                 }
 
                 if !spaces.isEmpty {
-                    Picker("Workspace", selection: $selectedSpaceID) {
+                    Picker("Workspace", selection: Binding(
+                        get: { effectiveSpaceID ?? "" },
+                        set: { selectedSpaceID = $0 }
+                    )) {
                         Text("All Workspaces (Monitor Default)").tag("")
                         ForEach(spaces) { space in
                             let isCurrent = space.id == activeSpaceID
@@ -348,21 +461,46 @@ struct SettingsView: View {
                                 .tag(space.id)
                         }
                     }
+                    .id(targetDisplayID)
                 }
 
                 Picker("Assigned Grid", selection: Binding(
                     get: { layout.id },
                     set: { newID in
-                        if let found = model.layouts.first(where: { $0.id == newID }) {
+                        guard newID != layout.id,
+                              let found = model.layouts.first(where: { $0.id == newID }) else {
+                            return
+                        }
+                        if model.hasUnsavedGridEditorChanges {
+                            pendingAssignedGridSelection = PendingAssignedGridSelection(
+                                layout: found,
+                                display: targetDisplay,
+                                scope: assignmentScope
+                            )
+                            assignedGridPickerResetToken &+= 1
+                        } else {
                             model.selectLayout(found, for: targetDisplay, scope: assignmentScope)
                         }
                     }
                 )) {
-                    ForEach(model.layouts) { preset in
-                        Text("\(preset.name) (\(preset.summaryLabel))")
-                            .tag(preset.id)
+                    if !defaultLayouts.isEmpty {
+                        Section("Default") {
+                            ForEach(defaultLayouts) { preset in
+                                Text("\(preset.name) (\(preset.summaryLabel))")
+                                    .tag(preset.id)
+                            }
+                        }
+                    }
+                    if !customLayouts.isEmpty {
+                        Section("Custom") {
+                            ForEach(customLayouts) { preset in
+                                Text("\(preset.name) (\(preset.summaryLabel))")
+                                    .tag(preset.id)
+                            }
+                        }
                     }
                 }
+                .id("\(targetDisplayID)::\(effectiveSpaceID ?? "default")::\(assignedGridPickerResetToken)")
 
                 if let effectiveSpaceID {
                     HStack {
@@ -413,7 +551,7 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Spacing") {
+            Section {
                 HStack {
                     Text("Window Gap")
                         .accessibilityHidden(true)
@@ -461,6 +599,10 @@ struct SettingsView: View {
                         .frame(width: 44, alignment: .trailing)
                         .accessibilityHidden(true)
                 }
+            } header: {
+                Text("Spacing")
+            } footer: {
+                Text("Window Gap and Screen Margin are saved per grid preset (“\(layout.name)”) and apply to every monitor or workspace using it.")
             }
 
             Section {

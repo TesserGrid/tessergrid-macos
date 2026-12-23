@@ -61,6 +61,10 @@ final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDeleg
     private static let toolbarIdentifier = NSToolbar.Identifier("com.tessergrid.settings.toolbar")
 
     func show(model: AppModel, initialTab: SettingsTab? = nil) {
+        model.displayManager.refresh()
+        model.spaceManager.refresh()
+        model.refreshCachedActiveDisplay()
+
         if let initialTab {
             selectTab(initialTab)
         }

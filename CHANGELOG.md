@@ -2,6 +2,20 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.1.6] - 2026-12-23
+
+### Added
+- **Default & Custom Grid Grouping**: Grouped grids into **Default** and **Custom** sections in **Settings → Grid & Spacing**, the Interactive Grid Editor preset picker, and the Menu Bar **Switch Layout** menu (with automatic migration for existing saved states). Editing and saving a built-in Default preset now automatically forks a new Custom grid so factory defaults stay intact.
+- **Interactive Grid Editor Undo & Redo**: Added **Undo (`⌘Z`)** and **Redo (`⇧⌘Z`)** buttons and a 50-step edit history covering discrete actions and coalesced divider drags, spacing sliders, and layout renames.
+- **Interactive Grid Editor Tooltips**: Added crisp, unclipped hover tooltips to all buttons, icons, menus, pickers, sliders, and tile controls in the Interactive Grid Editor.
+- **Reset Options & Reset Grids**: Added **Reset Options…** in **Settings → General** (restoring all preferences, shortcuts, and excluded apps while keeping custom grids) and **Reset All Grids** in the Interactive Grid Editor (restoring factory presets while keeping preferences), both behind confirmation prompts.
+- **Destructive & Unsaved-Edit Confirmations**: Added confirmation prompts before deleting a grid, before switching grids/monitors/templates or closing (`Cancel`/`Esc`/toggle shortcut) with unsaved edits in the Grid Editor, and before applying a grid from Settings or the Menu Bar while the editor has unsaved changes.
+- **Shortcut Conflict Indicators & Spacing Note**: Surfaced global hotkey registration conflicts with warning indicators in **Settings → Shortcuts**, and clarified in **Settings → Grid & Spacing** that spacing applies per grid preset.
+
+### Fixed
+- **Multi-Monitor Assigned Grid Selection**: Fixed an issue in **Settings → Grid & Spacing** where selecting another monitor did not display its currently assigned grid (synchronously updates Space selection, refreshes displays/Spaces on reopen and live Mission Control changes, normalizes Display UUID lookups, and disambiguates duplicate monitor names).
+- **Primary Monitor Default Isolation**: Changing the primary monitor's default grid no longer overwrites the fallback layout for unassigned secondary monitors.
+
 ## [0.1.5] - 2026-12-22
 
 ### Added
