@@ -69,6 +69,11 @@ open TesserGrid.xcodeproj
 
 > **Tip (Preserving Accessibility Permission Across Updates):** Ad-hoc signed builds (`CODE_SIGN_IDENTITY = "-"`) change their binary hash on every build, causing macOS TCC to re-prompt for Accessibility permission after updates. To keep Accessibility permissions intact across releases without a paid Developer ID, run `./scripts/setup-signing-cert.sh` once to generate a persistent 10-year self-signed Code Signing certificate and upload its secrets (`CODESIGN_CERT_P12_BASE64`, `CODESIGN_CERT_PASSWORD`, `CODESIGN_IDENTITY`) for `.github/workflows/release.yml`. For local builds, sign with `./scripts/sign-app.sh /Applications/TesserGrid.app` (or select your Apple Development team in Xcode).
 
+## Links & Social
+
+- **Website:** [tessergrid.app](https://tessergrid.app/)
+- **Social:** [X (@tessergrid)](https://x.com/tessergrid) · [Bluesky (@tessergrid.app)](https://bsky.app/profile/tessergrid.app) · [Mastodon (@TesserGrid)](https://mastodon.social/@TesserGrid) · [Instagram](https://www.instagram.com/tessergrid/) · [Threads](https://www.threads.com/@tessergrid) · [YouTube](https://www.youtube.com/@TesserGrid) · [LinkedIn](https://www.linkedin.com/company/tessergrid/)
+
 ## License
 
 TesserGrid is licensed under the [GNU General Public License v3.0](LICENSE).
