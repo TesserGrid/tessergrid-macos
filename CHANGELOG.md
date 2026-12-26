@@ -2,6 +2,12 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.1.8] - 2026-12-26
+
+### Fixed
+- **Bundle Version Reporting After Updates**: Switched `CFBundleShortVersionString` and `CFBundleVersion` in `App/Resources/Info.plist` from hardcoded values (`0.1.6` / `7`) to `$(MARKETING_VERSION)` and `$(CURRENT_PROJECT_VERSION)` so installed updates display the new version correctly and no longer re-prompt for an update after **Install & Relaunch**.
+- **Release Bundle Version Check**: Added an automated `Info.plist` version assertion to `.github/workflows/release.yml` so packaged releases always match their Git release tag.
+
 ## [0.1.7] - 2026-12-26
 
 ### Fixed

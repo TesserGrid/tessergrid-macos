@@ -112,11 +112,18 @@ jobs:
           ZIP_NAME="TesserGrid-${VERSION}-macos-universal.zip"
           ZIP_PATH="/tmp/${ZIP_NAME}"
 
-          # Verify Universal architectures
+          # Verify Universal architectures and embedded bundle version
           ARCHS=$(lipo -info "${APP_PATH}/Contents/MacOS/TesserGrid")
           echo "$ARCHS"
           echo "$ARCHS" | grep -q "arm64"
           echo "$ARCHS" | grep -q "x86_64"
+
+          BUNDLED_VERSION=$(plutil -extract CFBundleShortVersionString raw "${APP_PATH}/Contents/Info.plist")
+          echo "Bundled CFBundleShortVersionString: ${BUNDLED_VERSION}"
+          if [ "${BUNDLED_VERSION}" != "${VERSION}" ]; then
+            echo "::error::Bundled CFBundleShortVersionString (${BUNDLED_VERSION}) does not match release version (${VERSION})!"
+            exit 1
+          fi
 
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
           SHA256=$(shasum -a 256 "$ZIP_PATH" | awk '{print $1}')
