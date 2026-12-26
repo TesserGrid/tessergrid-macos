@@ -2,6 +2,16 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.1.7] - 2026-12-26
+
+### Fixed
+- **Non-Finite Value Hardening (`GridCore`)**: Guarded `GridLayout`, `SplitNode`, `FrameCalculator`, `ZoneHitTester`, and `AppSettings` against `NaN` and `±Infinity` coordinates, ratios, snap steps, margins, and thresholds.
+- **Release Code Signing Keychain**: Fixed temporary keychain search list handling in `.github/workflows/release.yml`.
+
+### Improved
+- **Expanded `GridCore` Test Suite**: Grew automated Swift Testing coverage from 36 to **63 tests across 9 suites** (including deterministic seeded property/invariant tests, multi-monitor coordinate involutions, and verbatim Linux/Windows JSON bundle interop) compiling cleanly under `-warnings-as-errors`.
+- **CI & Release Tooling**: Upgraded GitHub Actions workflows to Node 24-compatible `actions/checkout@v7`.
+
 ## [0.1.6] - 2026-12-23
 
 ### Added
