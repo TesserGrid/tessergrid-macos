@@ -129,17 +129,57 @@ jobs:
           echo "size_mb=${SIZE_MB}" >> "$GITHUB_OUTPUT"
           echo "Packaged ${ZIP_NAME} (${SIZE_MB}, SHA-256: ${SHA256})"
 
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          ZIP_NAME: ${{ steps.package.outputs.zip_name }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          ruby -e '
+            ver = ENV.fetch("VERSION")
+            tag = ENV.fetch("TAG")
+            zip_name = ENV.fetch("ZIP_NAME")
+            sha = ENV.fetch("SHA256")
+
+            changelog = File.exist?("CHANGELOG.md") ? File.read("CHANGELOG.md") : ""
+            section = changelog[/^## \[#{Regexp.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\z)/m, 1]
+
+            lines = ["## What'\''s New in TesserGrid #{tag}", ""]
+            if section && !section.strip.empty?
+              lines << section.strip
+            else
+              lines << "Universal macOS release (`arm64` + `x86_64`). See [CHANGELOG.md](https://github.com/TesserGrid/tessergrid-macos/blob/main/CHANGELOG.md) for details."
+            end
+            lines << ""
+            lines << "### Checksum (`SHA-256`)"
+            lines << "`#{sha}` (`#{zip_name}`)"
+            lines << ""
+            lines << "### Install or Upgrade via Homebrew"
+            lines << "```bash"
+            lines << "brew install --cask tessergrid/tap/tessergrid"
+            lines << "# or upgrade an existing install:"
+            lines << "brew update && brew upgrade --cask tessergrid"
+            lines << "```"
+            File.write("/tmp/release-notes.md", lines.join("\n") + "\n")
+          '
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if gh release view "${{ steps.meta.outputs.tag }}" >/dev/null 2>&1; then
-            echo "Release ${{ steps.meta.outputs.tag }} already exists; skipping creation."
+            echo "Release ${{ steps.meta.outputs.tag }} already exists; updating assets and notes."
+            gh release upload "${{ steps.meta.outputs.tag }}" \
+              "${{ steps.package.outputs.zip_path }}" \
+              --clobber
+            gh release edit "${{ steps.meta.outputs.tag }}" \
+              --notes-file /tmp/release-notes.md
           else
             gh release create "${{ steps.meta.outputs.tag }}" \
               "${{ steps.package.outputs.zip_path }}" \
               --title "TesserGrid ${{ steps.meta.outputs.tag }}" \
-              --generate-notes
+              --notes-file /tmp/release-notes.md
           fi
 
       - name: Update Homebrew tap (TesserGrid/homebrew-tap)
