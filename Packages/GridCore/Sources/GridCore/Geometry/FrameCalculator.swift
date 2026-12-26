@@ -456,7 +456,7 @@ public enum FrameCalculator {
             leaves.append((id, rounded))
 
         case .split(let id, let axis, let ratio, let first, let second):
-            let clampedRatio = min(max(ratio, 0.05), 0.95)
+            let clampedRatio = ratio.isFinite ? min(max(ratio, 0.05), 0.95) : 0.5
             let halfGap = gap / 2.0
 
             switch axis {

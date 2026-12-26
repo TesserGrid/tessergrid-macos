@@ -82,7 +82,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.enableDragToSnap = enableDragToSnap
         self.dragTrigger = dragTrigger
         self.sweepModifier = sweepModifier
-        self.dividerSpanThreshold = max(0, dividerSpanThreshold)
+        self.dividerSpanThreshold = dividerSpanThreshold.isFinite ? max(0, dividerSpanThreshold) : 24
         self.enableDividerAutoSpan = enableDividerAutoSpan
         self.enableLinkedWindowResizing = enableLinkedWindowResizing
         self.lockGridLayout = lockGridLayout
@@ -96,10 +96,8 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.enableDragToSnap = try container.decodeIfPresent(Bool.self, forKey: .enableDragToSnap) ?? true
         self.dragTrigger = try container.decodeIfPresent(DragTriggerModifier.self, forKey: .dragTrigger) ?? .command
         self.sweepModifier = try container.decodeIfPresent(SweepModifier.self, forKey: .sweepModifier) ?? .automatic
-        self.dividerSpanThreshold = max(
-            0,
-            try container.decodeIfPresent(Double.self, forKey: .dividerSpanThreshold) ?? 24
-        )
+        let rawThreshold = try container.decodeIfPresent(Double.self, forKey: .dividerSpanThreshold) ?? 24
+        self.dividerSpanThreshold = rawThreshold.isFinite ? max(0, rawThreshold) : 24
         self.enableDividerAutoSpan = try container.decodeIfPresent(Bool.self, forKey: .enableDividerAutoSpan) ?? true
         self.enableLinkedWindowResizing = try container.decodeIfPresent(
             Bool.self,

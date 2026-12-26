@@ -45,4 +45,57 @@ struct WindowFrameHistoryTests {
         #expect(!history.canUndo(for: "pid1-b"))
         #expect(history.canUndo(for: "pid2-a"))
     }
+
+    @Test("Clamps non-positive limits, respects exact 1pt tolerance, refreshes LRU on duplicate/pop, and clears")
+    func capacityClampingToleranceAndLRURefresh() {
+        // Non-positive limits clamp to 1
+        var tiny = WindowFrameHistory<String>(maxEntriesPerWindow: 0, maxTrackedWindows: -5)
+        #expect(tiny.maxEntriesPerWindow == 1)
+        #expect(tiny.maxTrackedWindows == 1)
+
+        let base = CGRect(x: 100, y: 200, width: 800, height: 600)
+        tiny.record(base, for: "w1")
+        // Exact 1.0pt delta is considered duplicate and ignored
+        tiny.record(CGRect(x: 101, y: 199, width: 801, height: 599), for: "w1")
+        let poppedBase = tiny.popLast(for: "w1")
+        #expect(poppedBase == base)
+        #expect(tiny.trackedWindowCount == 0)
+
+        // 1.01pt delta is distinct and replaces base when maxEntriesPerWindow == 1
+        let shifted = CGRect(x: 101.01, y: 200, width: 800, height: 600)
+        tiny.record(base, for: "w1")
+        tiny.record(shifted, for: "w1")
+        let poppedShifted = tiny.popLast(for: "w1")
+        let poppedEmpty = tiny.popLast(for: "w1")
+        #expect(poppedShifted == shifted)
+        #expect(poppedEmpty == nil)
+
+        // Duplicate record refreshes LRU order so w1 survives eviction when w3 arrives
+        var lru = WindowFrameHistory<String>(maxEntriesPerWindow: 4, maxTrackedWindows: 2)
+        lru.record(base, for: "w1")
+        lru.record(base, for: "w2")
+        lru.record(base, for: "w1") // touches w1 -> w2 is now oldest
+        lru.record(base, for: "w3") // evicts w2, keeps w1 and w3
+        #expect(lru.canUndo(for: "w1"))
+        #expect(!lru.canUndo(for: "w2"))
+        #expect(lru.canUndo(for: "w3"))
+
+        // Non-empty popLast also refreshes LRU recency
+        lru.record(shifted, for: "w1")
+        _ = lru.popLast(for: "w1") // w1 still has `base` and is now most recent; w3 is oldest
+        lru.record(base, for: "w4") // evicts w3, keeps w1 and w4
+        #expect(lru.canUndo(for: "w1"))
+        #expect(!lru.canUndo(for: "w3"))
+        #expect(lru.canUndo(for: "w4"))
+
+        // clear(for:), clear(where:) with no match, and clearAll()
+        lru.clear { _ in false }
+        #expect(lru.trackedWindowCount == 2)
+        lru.clear(for: "w1")
+        #expect(lru.trackedWindowCount == 1)
+        lru.clearAll()
+        #expect(lru.trackedWindowCount == 0)
+        let poppedCleared = lru.popLast(for: "w4")
+        #expect(poppedCleared == nil)
+    }
 }

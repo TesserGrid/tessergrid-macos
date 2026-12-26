@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import GridCore
 
@@ -153,5 +154,214 @@ struct GeometryTests {
                 clampToBounds: true
             ) == CellSpan(row: 0, column: 0)
         )
+    }
+
+    @Test("CoordinateConverter handles inverted, zero-sized, fractional, and below-primary rects")
+    func coordinateConverterEdgeCases() {
+        let converter = CoordinateConverter(primaryDisplayHeight: 1117.5)
+
+        // Inverted rect (negative width and height) is standardized before flipping Y
+        let inverted = CGRect(x: 300, y: 500, width: -100, height: -200)
+        let expectedStd = CGRect(x: 200, y: 300, width: 100, height: 200)
+        #expect(converter.appKitToAX(inverted) == converter.appKitToAX(expectedStd))
+        #expect(converter.axToAppKit(inverted) == converter.axToAppKit(expectedStd))
+
+        // Zero-sized rect and zero primary height
+        let zeroHeightConverter = CoordinateConverter(primaryDisplayHeight: 0)
+        #expect(zeroHeightConverter.appKitToAX(CGRect.zero) == CGRect.zero)
+        #expect(zeroHeightConverter.axToAppKit(CGPoint(x: 42, y: -10)) == CGPoint(x: 42, y: 10))
+
+        // Monitor positioned below primary in AppKit (negative Y) maps to Y > primaryDisplayHeight in AX
+        let belowAppKit = CGRect(x: 0, y: -1080, width: 1920, height: 1080)
+        let belowAX = converter.appKitToAX(belowAppKit)
+        #expect(belowAX == CGRect(x: 0, y: 1117.5, width: 1920, height: 1080))
+        #expect(converter.axToAppKit(belowAX) == belowAppKit)
+    }
+
+    @Test("FrameCalculator handles 1x1 grids, inverted/zero containers, and extreme margins or gaps")
+    func frameCalculatorBoundaryConditions() {
+        // 1x1 grid has no interior dividers and fills usable bounds
+        let single = GridLayout.uniform(name: "1x1", rows: 1, columns: 1, outerMargin: 12, cellGap: 16)
+        let screen = CGRect(x: 100, y: 50, width: 1000, height: 800)
+        #expect(FrameCalculator.dividerPositions(axis: .column, in: single, containerRect: screen).isEmpty)
+        #expect(FrameCalculator.dividerPositions(axis: .row, in: single, containerRect: screen).isEmpty)
+        #expect(FrameCalculator.dividerPosition(axis: .column, index: 0, in: single, containerRect: screen) == nil)
+        #expect(
+            FrameCalculator.rect(for: CellSpan(row: 0, column: 0), in: single, containerRect: screen)
+                == CGRect(x: 112, y: 62, width: 976, height: 776)
+        )
+
+        // Inverted container rect produces identical geometry to standardized rect
+        let layout = GridLayout.defaultTwoByFour()
+        let inverted = CGRect(x: 1100, y: 850, width: -1000, height: -800)
+        #expect(
+            FrameCalculator.cellRects(for: layout, in: inverted)
+                == FrameCalculator.cellRects(for: layout, in: screen)
+        )
+
+        // dividerPosition valid and out-of-bounds indices
+        #expect(FrameCalculator.dividerPosition(axis: .column, index: -1, in: layout, containerRect: screen) == nil)
+        #expect(FrameCalculator.dividerPosition(axis: .column, index: 3, in: layout, containerRect: screen) == nil)
+        #expect(FrameCalculator.dividerPosition(axis: .column, index: 1, in: layout, containerRect: screen) == 600)
+        #expect(FrameCalculator.dividerPosition(axis: .row, index: 0, in: layout, containerRect: screen) == 450)
+
+        // Extreme outerMargin and cellGap larger than container still produce finite positive >= 1pt rects
+        let extremeRegular = GridLayout.uniform(
+            name: "Extreme",
+            rows: 2,
+            columns: 3,
+            outerMargin: 900,
+            cellGap: 500
+        )
+        for row in FrameCalculator.cellRects(for: extremeRegular, in: CGRect(x: 0, y: 0, width: 200, height: 150)) {
+            for cell in row {
+                #expect(cell.origin.x.isFinite && cell.origin.y.isFinite)
+                #expect(cell.width >= 1 && cell.height >= 1)
+            }
+        }
+
+        let extremeMosaic = GridLayout.mosaic(
+            name: "Extreme Mosaic",
+            root: .ultrawideBento(),
+            outerMargin: 900,
+            cellGap: 500
+        )
+        for tile in FrameCalculator.tiles(for: extremeMosaic, in: CGRect(x: 0, y: 0, width: 200, height: 150)) {
+            #expect(tile.rect.origin.x.isFinite && tile.rect.origin.y.isFinite)
+            #expect(tile.rect.width >= 1 && tile.rect.height >= 1)
+        }
+
+        // Zero-sized container: normalizedFraction & normalizedMosaicRatio return safe 0.5 fallback
+        #expect(FrameCalculator.normalizedFraction(for: 100, axis: .column, in: layout, containerRect: .zero) == 0.5)
+        #expect(FrameCalculator.normalizedFraction(for: 100, axis: .row, in: layout, containerRect: .zero) == 0.5)
+        let zeroColDivider = ResolvedMosaicDivider(
+            id: UUID(),
+            axis: .column,
+            position: 0,
+            bounds: CGRect(x: 0, y: 0, width: 0, height: 500),
+            ratio: 0.5
+        )
+        let zeroRowDivider = ResolvedMosaicDivider(
+            id: UUID(),
+            axis: .row,
+            position: 0,
+            bounds: CGRect(x: 0, y: 0, width: 500, height: 0),
+            ratio: 0.5
+        )
+        #expect(FrameCalculator.normalizedMosaicRatio(for: 50, divider: zeroColDivider) == 0.5)
+        #expect(FrameCalculator.normalizedMosaicRatio(for: 50, divider: zeroRowDivider) == 0.5)
+
+        // Negative-origin multi-monitor normalizedFraction round-trip
+        let leftMonitor = CGRect(x: -1920, y: -1080, width: 1920, height: 1080)
+        let colMid = FrameCalculator.dividerPosition(axis: .column, index: 1, in: layout, containerRect: leftMonitor)!
+        let fracX = FrameCalculator.normalizedFraction(for: colMid, axis: .column, in: layout, containerRect: leftMonitor)
+        #expect(abs(fracX - 0.5) < 1e-3)
+    }
+
+    @Test("ZoneHitTester guards NaN/Infinity/zero rects, 1x1 grids, threshold capping, and mosaic gaps")
+    func zoneHitTesterEdgeCases() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let regular = GridLayout.uniform(name: "2x4", rows: 2, columns: 4, outerMargin: 0, cellGap: 12)
+        let mosaic = GridLayout.mosaic(name: "Focus", root: .focusAndStack(), outerMargin: 0, cellGap: 12)
+
+        // Zero, null, and infinite containers return nil
+        #expect(ZoneHitTester.hitTest(point: .zero, in: regular, containerRect: .zero) == nil)
+        #expect(ZoneHitTester.hitTest(point: .zero, in: regular, containerRect: .null) == nil)
+        #expect(ZoneHitTester.hitTest(point: .zero, in: regular, containerRect: .infinite) == nil)
+        #expect(ZoneHitTester.hitTestTarget(point: .zero, in: mosaic, containerRect: .zero) == nil)
+        #expect(ZoneHitTester.hitTestTarget(point: .zero, in: mosaic, containerRect: .null) == nil)
+
+        // Non-finite points return nil even with clampToBounds: true
+        let nanPoint = CGPoint(x: CGFloat.nan, y: 100)
+        let infPoint = CGPoint(x: 100, y: CGFloat.infinity)
+        #expect(ZoneHitTester.hitTest(point: nanPoint, in: regular, containerRect: screen, clampToBounds: true) == nil)
+        #expect(ZoneHitTester.hitTest(point: infPoint, in: regular, containerRect: screen, clampToBounds: true) == nil)
+        #expect(ZoneHitTester.hitTestTarget(point: nanPoint, in: mosaic, containerRect: screen, clampToBounds: true) == nil)
+        #expect(ZoneHitTester.hitTestTarget(point: infPoint, in: mosaic, containerRect: screen, clampToBounds: true) == nil)
+
+        // Inverted container works identically to standardized
+        let inverted = CGRect(x: 1000, y: 800, width: -1000, height: -800)
+        #expect(
+            ZoneHitTester.hitTest(point: CGPoint(x: 100, y: 100), in: regular, containerRect: inverted)
+                == CellSpan(row: 0, column: 0)
+        )
+
+        // 1x1 regular and 1-leaf mosaic always hit the sole tile
+        let oneByOne = GridLayout.uniform(name: "1x1", rows: 1, columns: 1, outerMargin: 0, cellGap: 0)
+        #expect(
+            ZoneHitTester.hitTest(point: CGPoint(x: 500, y: 400), in: oneByOne, containerRect: screen)
+                == CellSpan(row: 0, column: 0)
+        )
+        let soleLeaf = UUID()
+        let singleMosaic = GridLayout.mosaic(name: "Single", root: .leaf(id: soleLeaf), outerMargin: 0, cellGap: 0)
+        #expect(
+            ZoneHitTester.hitTestTarget(point: CGPoint(x: 500, y: 400), in: singleMosaic, containerRect: screen)
+                == .mosaic([soleLeaf])
+        )
+
+        // Negative or NaN dividerSpanThreshold disables auto-span without crashing
+        #expect(
+            ZoneHitTester.hitTest(
+                point: CGPoint(x: 250, y: 200),
+                in: regular,
+                containerRect: screen,
+                dividerSpanThreshold: -10
+            ) == CellSpan(row: 0, column: 1)
+        )
+        #expect(
+            ZoneHitTester.hitTest(
+                point: CGPoint(x: 250, y: 200),
+                in: regular,
+                containerRect: screen,
+                dividerSpanThreshold: .nan
+            ) == CellSpan(row: 0, column: 1)
+        )
+
+        // Huge dividerSpanThreshold is capped to 35% of narrower track so tile centers remain single-cell
+        #expect(
+            ZoneHitTester.hitTest(
+                point: CGPoint(x: 125, y: 200),
+                in: regular,
+                containerRect: screen,
+                dividerSpanThreshold: 500
+            ) == CellSpan(row: 0, column: 0)
+        )
+
+        // Mosaic out-of-bounds returns nil unless clampToBounds is true, and gap falls back to nearest tile
+        #expect(
+            ZoneHitTester.hitTestTarget(
+                point: CGPoint(x: -40, y: 400),
+                in: mosaic,
+                containerRect: screen,
+                clampToBounds: false
+            ) == nil
+        )
+        let mosaicTiles = FrameCalculator.tiles(for: mosaic, in: screen)
+        #expect(
+            ZoneHitTester.hitTestTarget(
+                point: CGPoint(x: -40, y: 400),
+                in: mosaic,
+                containerRect: screen,
+                dividerSpanThreshold: 0,
+                clampToBounds: true
+            ) == .mosaic([mosaicTiles[0].leafID!])
+        )
+        // Inside the 12pt gap between left tile (maxX=614) and right tiles (minX=626) with threshold=0
+        let gapHit = ZoneHitTester.hitTestTarget(
+            point: CGPoint(x: 618, y: 200),
+            in: mosaic,
+            containerRect: screen,
+            dividerSpanThreshold: 0
+        )
+        #expect(gapHit == .mosaic([mosaicTiles[0].leafID!]))
+
+        // T-junction in Focus + Stack (x=620, y=400) spans all 3 tiles when auto-span is active
+        let tJunctionHit = ZoneHitTester.hitTestTarget(
+            point: CGPoint(x: 620, y: 400),
+            in: mosaic,
+            containerRect: screen,
+            dividerSpanThreshold: 24
+        )
+        #expect(tJunctionHit == .mosaic(Set(mosaicTiles.compactMap(\.leafID))))
     }
 }

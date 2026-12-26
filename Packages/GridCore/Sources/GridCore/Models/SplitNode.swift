@@ -143,7 +143,8 @@ public indirect enum SplitNode: Codable, Equatable, Hashable, Sendable {
         switch self {
         case .leaf(let id):
             guard id == targetID else { return self }
-            let clamped = min(max(ratio, 0.15), 0.85)
+            let safeRatio = ratio.isFinite ? ratio : 0.5
+            let clamped = min(max(safeRatio, 0.15), 0.85)
             return .split(
                 id: newSplitID,
                 axis: axis,
@@ -196,9 +197,10 @@ public indirect enum SplitNode: Codable, Equatable, Hashable, Sendable {
             return self
         case .split(let id, let axis, let ratio, let first, let second):
             if id == splitID {
-                let bound = min(max(minRatio, 0.05), 0.45)
+                guard !proposedRatio.isNaN else { return self }
+                let bound = minRatio.isFinite ? min(max(minRatio, 0.05), 0.45) : 0.12
                 var candidate = proposedRatio
-                if let step = snapStep, step > 0 {
+                if let step = snapStep, step.isFinite, step > 0, candidate.isFinite {
                     candidate = (candidate / step).rounded() * step
                 }
                 let clamped = min(max(candidate, bound), 1.0 - bound)

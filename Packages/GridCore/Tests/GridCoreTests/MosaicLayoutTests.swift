@@ -219,4 +219,118 @@ struct MosaicLayoutTests {
         #expect(singlePass.tiles == FrameCalculator.tiles(for: layout, in: screen))
         #expect(singlePass.dividers == FrameCalculator.mosaicDividers(for: layout, in: screen))
     }
+
+    @Test("SplitNode guards NaN/Infinity ratios, unknown IDs, single-leaf trees, and deep equalizing")
+    func splitNodeEdgeCases() {
+        let leafA = UUID()
+        let missingID = UUID()
+        let singleLeaf = SplitNode.leaf(id: leafA)
+
+        // Single-leaf summaryLabel and removal semantics
+        let singleLayout = GridLayout.mosaic(name: "Solo", root: singleLeaf)
+        #expect(singleLayout.summaryLabel == "1 tile")
+        #expect(singleLeaf.removingLeaf(leafA) == nil)
+        #expect(singleLeaf.removingLeaf(missingID) == singleLeaf)
+        #expect(singleLeaf.leafIDs(underSplit: missingID).isEmpty)
+
+        // Splitting with NaN or out-of-range ratios produces safe finite ratios in [0.15, 0.85]
+        let splitID = UUID()
+        let leafB = UUID()
+        let splitNaN = singleLeaf.splittingLeaf(leafA, axis: .column, ratio: .nan, newLeafID: leafB, newSplitID: splitID)
+        if case .split(_, _, let r, _, _) = splitNaN {
+            #expect(r == 0.5)
+        } else {
+            Issue.record("Expected split node")
+        }
+        let splitLow = singleLeaf.splittingLeaf(leafA, axis: .row, ratio: -10.0)
+        if case .split(_, _, let r, _, _) = splitLow {
+            #expect(r == 0.15)
+        }
+        let splitHigh = singleLeaf.splittingLeaf(leafA, axis: .row, ratio: 99.0)
+        if case .split(_, _, let r, _, _) = splitHigh {
+            #expect(r == 0.85)
+        }
+
+        // updatingSplitRatio ignores NaN proposedRatio and non-finite snapStep
+        let afterNaN = splitNaN.updatingSplitRatio(splitID, to: .nan, minRatio: 0.12)
+        #expect(afterNaN == splitNaN)
+        let afterInfStep = splitNaN.updatingSplitRatio(splitID, to: 0.7, minRatio: .nan, snapStep: .infinity)
+        if case .split(_, _, let r, _, _) = afterInfStep {
+            #expect(abs(r - 0.7) < 1e-9)
+        }
+        let afterPosInf = splitNaN.updatingSplitRatio(splitID, to: .infinity, minRatio: 0.15, snapStep: 0.05)
+        if case .split(_, _, let r, _, _) = afterPosInf {
+            #expect(abs(r - 0.85) < 1e-9)
+        }
+
+        // moveMosaicDivider returns false for NaN or unknown splitID
+        var layout = GridLayout.mosaic(name: "Pair", root: splitNaN)
+        let movedNaN = layout.moveMosaicDivider(splitID, to: .nan)
+        let movedMissing = layout.moveMosaicDivider(missingID, to: 0.5)
+        #expect(!movedNaN)
+        #expect(!movedMissing)
+
+        // sanitized(maxDepth: 0) clamps depth to 1
+        let bentoCapped = SplitNode.ultrawideBento().sanitized(maxDepth: 0)
+        #expect(bentoCapped.leafCount == 2)
+
+        // Equalizing asymmetric templates balances column/row track weights
+        let eqBento = SplitNode.ultrawideBento().equalized()
+        if case .split(_, .column, let rootRatio, _, let right) = eqBento {
+            #expect(abs(rootRatio - (1.0 / 3.0)) < 1e-9)
+            if case .split(_, .column, let innerRatio, _, _) = right {
+                #expect(abs(innerRatio - 0.5) < 1e-9)
+            }
+        }
+        let eqDash = SplitNode.dashboardOnePlusThree().equalized()
+        if case .split(_, .row, let rootRatio, _, _) = eqDash {
+            #expect(abs(rootRatio - 0.5) < 1e-9)
+        }
+
+        // fromRegularGrid handles 1x1 and non-uniform dividers; convertedToMosaic is idempotent on mosaic
+        let oneByOneTree = SplitNode.fromRegularGrid(columnDividers: [], rowDividers: [])
+        #expect(oneByOneTree.leafCount == 1)
+        let nonUniformRegular = GridLayout(name: "NU", columnDividers: [0.2, 0.7], rowDividers: [0.3])
+        let converted = nonUniformRegular.convertedToMosaic()
+        #expect(converted.tileCount == 6)
+        #expect(converted.convertedToMosaic() == converted)
+    }
+
+    @Test("Mosaic navigation boundary no-ops, GridTile helpers, and perpendicular shrink")
+    func mosaicBoundaryNavigationAndTileHelpers() {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let layout = GridLayout.mosaic(name: "Focus + Stack", root: .focusAndStack(), outerMargin: 0, cellGap: 8)
+        let (tiles, dividers) = FrameCalculator.mosaicGeometry(for: layout, in: screen)
+
+        // Divider percentages sum to 100
+        for d in dividers {
+            #expect(d.firstPercent + d.secondPercent == 100)
+        }
+
+        // SnapTarget metadata & cross-mode contains() returns false
+        let regularTile = ResolvedTile(
+            id: "r0c0",
+            displayIndex: 1,
+            rect: CGRect(x: 0, y: 0, width: 100, height: 100),
+            cellSpan: CellSpan(row: 0, column: 0),
+            leafID: nil
+        )
+        let leftTarget = tiles[0].snapTarget
+        #expect(leftTarget.isSingleTile)
+        #expect(leftTarget.contains(tile: tiles[0]))
+        #expect(!leftTarget.contains(tile: regularTile))
+        #expect(!regularTile.snapTarget.contains(tile: tiles[0]))
+
+        // Moving or expanding past outer edge returns target unchanged
+        #expect(FrameCalculator.movedTarget(leftTarget, direction: .left, in: layout, containerRect: screen) == leftTarget)
+        #expect(FrameCalculator.expandedTarget(leftTarget, direction: .left, in: layout, containerRect: screen) == leftTarget)
+        #expect(FrameCalculator.shrunkTarget(leftTarget, direction: .left, in: layout, containerRect: screen) == leftTarget)
+
+        // Shrinking a vertical 2-tile stack horizontally (perpendicular) is a safe no-op
+        let rightStack: SnapTarget = .mosaic([tiles[1].leafID!, tiles[2].leafID!])
+        #expect(FrameCalculator.shrunkTarget(rightStack, direction: .left, in: layout, containerRect: screen) == rightStack)
+        #expect(FrameCalculator.shrunkTarget(rightStack, direction: .right, in: layout, containerRect: screen) == rightStack)
+        // Shrinking down removes top tile, leaving bottom tile
+        #expect(FrameCalculator.shrunkTarget(rightStack, direction: .down, in: layout, containerRect: screen) == .mosaic([tiles[2].leafID!]))
+    }
 }

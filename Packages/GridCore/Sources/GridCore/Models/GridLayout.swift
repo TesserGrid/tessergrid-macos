@@ -56,9 +56,11 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
     ) {
         self.id = id
         self.name = name
-        self.outerMargin = max(0, outerMargin)
-        self.cellGap = max(0, cellGap)
-        self.minTrackFraction = min(max(minTrackFraction, 0.02), 0.45)
+        self.outerMargin = outerMargin.isFinite ? max(0, outerMargin) : 0
+        self.cellGap = cellGap.isFinite ? max(0, cellGap) : 0
+        self.minTrackFraction = minTrackFraction.isFinite
+            ? min(max(minTrackFraction, 0.02), 0.45)
+            : Self.defaultMinTrackFraction
         self.columnDividers = Self.sanitizedDividers(columnDividers, minTrackFraction: self.minTrackFraction)
         self.rowDividers = Self.sanitizedDividers(rowDividers, minTrackFraction: self.minTrackFraction)
         self.mosaicRoot = mosaicRoot?.sanitized()
@@ -333,6 +335,7 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         snapStep: Double? = nil
     ) -> Double? {
         guard !isMosaic else { return nil }
+        guard !proposedValue.isNaN else { return nil }
         var current = dividers(for: axis)
         guard current.indices.contains(index) else { return nil }
 
@@ -340,7 +343,7 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         let upperBound = (index == current.count - 1 ? 1.0 : current[index + 1]) - minTrackFraction
 
         var candidate = proposedValue
-        if let step = snapStep, step > 0 {
+        if let step = snapStep, step.isFinite, step > 0, candidate.isFinite {
             candidate = (candidate / step).rounded() * step
         }
 
@@ -385,7 +388,7 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         to proposedRatio: Double,
         snapStep: Double? = nil
     ) -> Bool {
-        guard let root = mosaicRoot, root.containsSplit(splitID) else { return false }
+        guard !proposedRatio.isNaN, let root = mosaicRoot, root.containsSplit(splitID) else { return false }
         mosaicRoot = root.updatingSplitRatio(
             splitID,
             to: proposedRatio,

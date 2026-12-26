@@ -119,4 +119,182 @@ struct GridLayoutTests {
         let union = CellSpan(union: CellSpan(row: 1, column: 3), CellSpan(row: 0, column: 1))
         #expect(union == CellSpan(rowStart: 0, rowEnd: 1, colStart: 1, colEnd: 3))
     }
+
+    @Test("GridLayout sanitizes NaN, Infinity, negative, unsorted, and colliding inputs")
+    func layoutSanitizationAndBounds() {
+        let dirty = GridLayout(
+            name: "Dirty",
+            columnDividers: [0.9, -0.5, .nan, .infinity, -.infinity, 0.0, 1.0, 0.5, 0.5, 0.52, 0.2],
+            rowDividers: [0.01, 0.99],
+            outerMargin: -20,
+            cellGap: .infinity,
+            minTrackFraction: .nan
+        )
+
+        #expect(dirty.outerMargin == 0)
+        #expect(dirty.cellGap == 0)
+        #expect(dirty.minTrackFraction == GridLayout.defaultMinTrackFraction)
+        #expect(dirty.columnDividers.allSatisfy { $0.isFinite && $0 > 0 && $0 < 1 })
+        // Strictly ascending and separated by at least minTrackFraction
+        let colEdges = dirty.columnEdges
+        for i in 0..<(colEdges.count - 1) {
+            #expect(colEdges[i + 1] - colEdges[i] >= dirty.minTrackFraction - 1e-9)
+        }
+        let rowEdges = dirty.rowEdges
+        for i in 0..<(rowEdges.count - 1) {
+            #expect(rowEdges[i + 1] - rowEdges[i] >= dirty.minTrackFraction - 1e-9)
+        }
+
+        // minTrackFraction clamped to [0.02, 0.45]
+        let tooSmallMin = GridLayout(name: "SmallMin", columnDividers: [0.5], rowDividers: [], minTrackFraction: 0.001)
+        let tooLargeMin = GridLayout(name: "LargeMin", columnDividers: [0.5], rowDividers: [], minTrackFraction: 0.9)
+        #expect(tooSmallMin.minTrackFraction == 0.02)
+        #expect(tooLargeMin.minTrackFraction == 0.45)
+
+        // Non-positive rows/columns clamp to 1x1
+        let oneByOne = GridLayout.uniform(name: "Zero", rows: 0, columns: -3)
+        #expect(oneByOne.rowCount == 1)
+        #expect(oneByOne.columnCount == 1)
+        #expect(oneByOne.tileCount == 1)
+        #expect(oneByOne.summaryLabel == "1 × 1")
+        #expect(oneByOne.fullGridTarget == .regular(CellSpan(row: 0, column: 0)))
+    }
+
+    @Test("Regular grid track capacity limits, removeDivider, and divider snapping edge cases")
+    func regularGridCapacityAndEdgeSnapping() {
+        // Uniform grid with high minTrackFraction hits capacity limit cleanly
+        var highMin = GridLayout(
+            name: "TwoCols",
+            columnDividers: [0.5],
+            rowDividers: [],
+            minTrackFraction: 0.40
+        )
+        let addedOverCap = highMin.addTrack(axis: .column)
+        #expect(!addedOverCap) // 1/3 < 0.40
+        #expect(highMin.columnCount == 2)
+
+        // Non-uniform grid whose widest track is < 2 * minTrackFraction refuses addTrack
+        var nonUniformTight = GridLayout(
+            name: "Tight",
+            columnDividers: [0.35, 0.70],
+            rowDividers: [],
+            minTrackFraction: 0.25
+        )
+        #expect(!nonUniformTight.isUniform(axis: .column))
+        let addedTight = nonUniformTight.addTrack(axis: .column)
+        #expect(!addedTight) // widest track 0.35 < 0.50
+
+        // removeDivider rejects negative and out-of-bounds indices, succeeds on valid index
+        let removedNeg = nonUniformTight.removeDivider(axis: .column, at: -1)
+        let removedOOB = nonUniformTight.removeDivider(axis: .column, at: 5)
+        let removedValid = nonUniformTight.removeDivider(axis: .column, at: 0)
+        #expect(!removedNeg)
+        #expect(!removedOOB)
+        #expect(removedValid)
+        #expect(nonUniformTight.columnDividers == [0.70])
+
+        // moveDivider handles NaN, ±Infinity, non-positive/infinite snapStep, and edge snapping
+        var layout = GridLayout.defaultTwoByFour()
+        let before = layout.columnDividers
+        let movedNaN = layout.moveDivider(axis: .column, at: 1, to: .nan)
+        #expect(movedNaN == nil)
+        #expect(layout.columnDividers == before)
+
+        let clampedLow = layout.moveDivider(axis: .column, at: 0, to: -.infinity, snapStep: 0.05)
+        #expect(abs((clampedLow ?? 0) - layout.minTrackFraction) < 1e-9)
+
+        let clampedHigh = layout.moveDivider(axis: .column, at: 2, to: .infinity, snapStep: 0.05)
+        #expect(abs((clampedHigh ?? 0) - (1.0 - layout.minTrackFraction)) < 1e-9)
+
+        // Snapping near lower edge still respects minTrackFraction clamp (0.01 snaps to 0.0 -> clamped to 0.08)
+        let edgeSnapped = layout.moveDivider(axis: .column, at: 0, to: 0.01, snapStep: 0.05)
+        #expect(abs((edgeSnapped ?? 0) - layout.minTrackFraction) < 1e-9)
+
+        // Zero, negative, NaN, and Infinity snapStep are safely ignored
+        let noSnapZero = layout.moveDivider(axis: .column, at: 1, to: 0.513, snapStep: 0)
+        #expect(abs((noSnapZero ?? 0) - 0.513) < 1e-9)
+        let noSnapInf = layout.moveDivider(axis: .column, at: 1, to: 0.527, snapStep: .infinity)
+        #expect(abs((noSnapInf ?? 0) - 0.527) < 1e-9)
+    }
+
+    @Test("Cross-mode operations return false/nil and clamping handles inverted or mismatched targets")
+    func crossModeSafetyAndClamping() {
+        var regular = GridLayout.defaultTwoByFour()
+        let someID = UUID()
+        let splitOnReg = regular.splitMosaicTile(someID, axis: .column)
+        let removeOnReg = regular.removeMosaicTile(someID)
+        let moveOnReg = regular.moveMosaicDivider(someID, to: 0.5)
+        #expect(!splitOnReg)
+        #expect(!removeOnReg)
+        #expect(!moveOnReg)
+
+        // Clamping a mosaic target against a regular layout falls back to (0, 0)
+        #expect(regular.clamped(.mosaic([someID])) == .regular(CellSpan(row: 0, column: 0)))
+
+        // Inverted CellSpan arguments normalize automatically, and negative/oversized spans clamp cleanly
+        let inverted = CellSpan(rowStart: 3, rowEnd: 1, colStart: 5, colEnd: 2)
+        #expect(inverted.rowStart == 1 && inverted.rowEnd == 3)
+        #expect(inverted.colStart == 2 && inverted.colEnd == 5)
+        #expect(regular.clamped(inverted) == CellSpan(rowStart: 1, rowEnd: 1, colStart: 2, colEnd: 3))
+
+        let negativeSpan = CellSpan(rowStart: -4, rowEnd: -1, colStart: -2, colEnd: -1)
+        #expect(regular.clamped(negativeSpan) == CellSpan(row: 0, column: 0))
+
+        // Mosaic layout refuses regular track mutations
+        var mosaic = GridLayout.mosaic(name: "Focus", root: .focusAndStack())
+        let addOnMosaic = mosaic.addTrack(axis: .column)
+        let removeOnMosaic = mosaic.removeTrack(axis: .row)
+        let removeDivOnMosaic = mosaic.removeDivider(axis: .column, at: 0)
+        let moveDivOnMosaic = mosaic.moveDivider(axis: .column, at: 0, to: 0.5)
+        #expect(!addOnMosaic)
+        #expect(!removeOnMosaic)
+        #expect(!removeDivOnMosaic)
+        #expect(moveDivOnMosaic == nil)
+
+        // Clamping targets against mosaic layout filters invalid UUIDs and handles empty/regular targets
+        let validIDs = mosaic.mosaicRoot!.leafIDs
+        #expect(mosaic.clamped(.mosaic([validIDs[1], UUID()])) == .mosaic([validIDs[1]]))
+        #expect(mosaic.clamped(.mosaic([UUID()])) == .mosaic([validIDs[0]]))
+        #expect(mosaic.clamped(.mosaic([])) == .mosaic([validIDs[0]]))
+        #expect(mosaic.clamped(.regular(CellSpan(row: 0, column: 0))) == .mosaic([validIDs[0]]))
+    }
+
+    @Test("CellSpan full directional movement, expansion, shrinking, and contains boundaries")
+    func cellSpanExhaustiveDirections() {
+        let layout = GridLayout.uniform(name: "3x3", rows: 3, columns: 3)
+        let center = CellSpan(row: 1, column: 1)
+
+        // All 4 directions for move
+        #expect(center.moved(.right, in: layout) == CellSpan(row: 1, column: 2))
+        #expect(center.moved(.right, in: layout).moved(.right, in: layout) == CellSpan(row: 1, column: 2))
+        #expect(center.moved(.down, in: layout).moved(.down, in: layout) == CellSpan(row: 2, column: 1))
+
+        // All 4 directions for expand
+        let full = center
+            .expanded(.left, in: layout)
+            .expanded(.right, in: layout)
+            .expanded(.up, in: layout)
+            .expanded(.down, in: layout)
+        #expect(full == CellSpan(rowStart: 0, rowEnd: 2, colStart: 0, colEnd: 2))
+        #expect(full.cellCount == 9)
+        #expect(!full.isSingleCell)
+        #expect(full.contains(row: 0, column: 0))
+        #expect(full.contains(row: 2, column: 2))
+        #expect(!full.contains(row: -1, column: 0))
+        #expect(!full.contains(row: 3, column: 0))
+
+        // Shrinking from right (increments colStart) and down (increments rowStart)
+        let shrunkRight = full.shrunk(.right)
+        #expect(shrunkRight == CellSpan(rowStart: 0, rowEnd: 2, colStart: 1, colEnd: 2))
+        let shrunkDown = shrunkRight.shrunk(.down)
+        #expect(shrunkDown == CellSpan(rowStart: 1, rowEnd: 2, colStart: 1, colEnd: 2))
+
+        // 1x1 grid movement and expansion stay at (0, 0)
+        let oneByOne = GridLayout.uniform(name: "1x1", rows: 1, columns: 1)
+        for dir in GridDirection.allCases {
+            #expect(CellSpan(row: 0, column: 0).moved(dir, in: oneByOne) == CellSpan(row: 0, column: 0))
+            #expect(CellSpan(row: 0, column: 0).expanded(dir, in: oneByOne) == CellSpan(row: 0, column: 0))
+            #expect(CellSpan(row: 0, column: 0).shrunk(dir) == CellSpan(row: 0, column: 0))
+        }
+    }
 }

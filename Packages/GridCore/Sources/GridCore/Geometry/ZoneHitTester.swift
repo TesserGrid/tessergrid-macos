@@ -13,7 +13,13 @@ public enum ZoneHitTester {
         clampToBounds: Bool = false
     ) -> CellSpan? {
         let rect = containerRect.standardized
-        guard rect.width > 0, rect.height > 0 else { return nil }
+        guard point.x.isFinite, point.y.isFinite,
+              !rect.isNull, !rect.isInfinite,
+              rect.origin.x.isFinite, rect.origin.y.isFinite,
+              rect.size.width.isFinite, rect.size.height.isFinite,
+              rect.width > 0, rect.height > 0 else {
+            return nil
+        }
 
         let targetPoint: CGPoint
         if rect.contains(point) {
@@ -28,6 +34,7 @@ public enum ZoneHitTester {
         }
 
         let margin = CGFloat(layout.outerMargin)
+        let safeThreshold: CGFloat = dividerSpanThreshold.isFinite ? max(0, dividerSpanThreshold) : 0
         let colDividers = FrameCalculator.dividerPositions(axis: .column, in: layout, containerRect: rect)
         let rowDividers = FrameCalculator.dividerPositions(axis: .row, in: layout, containerRect: rect)
 
@@ -36,7 +43,7 @@ public enum ZoneHitTester {
             minEdge: rect.minX + margin,
             maxEdge: rect.maxX - margin,
             dividers: colDividers,
-            threshold: max(0, dividerSpanThreshold)
+            threshold: safeThreshold
         )
 
         let (rowStart, rowEnd) = resolveAxisRange(
@@ -44,7 +51,7 @@ public enum ZoneHitTester {
             minEdge: rect.minY + margin,
             maxEdge: rect.maxY - margin,
             dividers: rowDividers,
-            threshold: max(0, dividerSpanThreshold)
+            threshold: safeThreshold
         )
 
         return CellSpan(
@@ -77,7 +84,13 @@ public enum ZoneHitTester {
         }
 
         let rect = containerRect.standardized
-        guard rect.width > 0, rect.height > 0 else { return nil }
+        guard point.x.isFinite, point.y.isFinite,
+              !rect.isNull, !rect.isInfinite,
+              rect.origin.x.isFinite, rect.origin.y.isFinite,
+              rect.size.width.isFinite, rect.size.height.isFinite,
+              rect.width > 0, rect.height > 0 else {
+            return nil
+        }
 
         let targetPoint: CGPoint
         if rect.contains(point) {
@@ -95,20 +108,21 @@ public enum ZoneHitTester {
         guard !tiles.isEmpty else { return nil }
 
         // Check divider proximity for multi-tile auto-spanning in mosaic mode
-        if dividerSpanThreshold > 0 {
+        let safeThreshold: CGFloat = dividerSpanThreshold.isFinite ? max(0, dividerSpanThreshold) : 0
+        if safeThreshold > 0 {
             let gapHalf = CGFloat(layout.cellGap) / 2.0
             var spannedIDs = Set<UUID>()
 
             for divider in dividers {
                 switch divider.axis {
                 case .column:
-                    guard targetPoint.y >= divider.bounds.minY - dividerSpanThreshold,
-                          targetPoint.y <= divider.bounds.maxY + dividerSpanThreshold else {
+                    guard targetPoint.y >= divider.bounds.minY - safeThreshold,
+                          targetPoint.y <= divider.bounds.maxY + safeThreshold else {
                         continue
                     }
                     let leftWidth = max(0, divider.position - divider.bounds.minX)
                     let rightWidth = max(0, divider.bounds.maxX - divider.position)
-                    let effectiveThreshold = min(dividerSpanThreshold, min(leftWidth, rightWidth) * 0.35)
+                    let effectiveThreshold = min(safeThreshold, min(leftWidth, rightWidth) * 0.35)
                     if abs(targetPoint.x - divider.position) <= effectiveThreshold {
                         let sampleOffset = max(gapHalf + 6, effectiveThreshold + 4)
                         let leftPt = CGPoint(x: divider.position - sampleOffset, y: targetPoint.y)
@@ -122,13 +136,13 @@ public enum ZoneHitTester {
                     }
 
                 case .row:
-                    guard targetPoint.x >= divider.bounds.minX - dividerSpanThreshold,
-                          targetPoint.x <= divider.bounds.maxX + dividerSpanThreshold else {
+                    guard targetPoint.x >= divider.bounds.minX - safeThreshold,
+                          targetPoint.x <= divider.bounds.maxX + safeThreshold else {
                         continue
                     }
                     let topHeight = max(0, divider.position - divider.bounds.minY)
                     let bottomHeight = max(0, divider.bounds.maxY - divider.position)
-                    let effectiveThreshold = min(dividerSpanThreshold, min(topHeight, bottomHeight) * 0.35)
+                    let effectiveThreshold = min(safeThreshold, min(topHeight, bottomHeight) * 0.35)
                     if abs(targetPoint.y - divider.position) <= effectiveThreshold {
                         let sampleOffset = max(gapHalf + 6, effectiveThreshold + 4)
                         let topPt = CGPoint(x: targetPoint.x, y: divider.position - sampleOffset)
