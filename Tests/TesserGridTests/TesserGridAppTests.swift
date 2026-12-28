@@ -584,6 +584,30 @@ struct TesserGridAppTests {
 
         let writableTempApp = FileManager.default.temporaryDirectory.appendingPathComponent("TesserGrid.app")
         #expect(UpdateChecker.isInstallableAppBundleURL(writableTempApp))
+
+        // Progress message formatting across download, install, and relaunch phases
+        let sampleRelease = ReleaseInfo(
+            tagName: "v0.2.1",
+            version: SemanticVersion(major: 0, minor: 2, patch: 1),
+            title: "TesserGrid v0.2.1",
+            releaseURL: UpdateChecker.releasesPageURL
+        )
+        let dlMsg = UpdateChecker.progressMessage(
+            for: .downloading(sampleRelease, progress: 0.5, downloadedBytes: 1_000_000, totalBytes: 2_000_000)
+        )
+        #expect(dlMsg.contains("Downloading v0.2.1…"))
+        #expect(dlMsg.contains("50%"))
+
+        let dlUnknownTotal = UpdateChecker.progressMessage(
+            for: .downloading(sampleRelease, progress: nil, downloadedBytes: 512_000, totalBytes: nil)
+        )
+        #expect(dlUnknownTotal.contains("Downloading v0.2.1…"))
+
+        let installMsg = UpdateChecker.progressMessage(for: .installing(sampleRelease))
+        #expect(installMsg == "Verifying & installing v0.2.1…")
+
+        let relaunchMsg = UpdateChecker.progressMessage(for: .relaunching(sampleRelease))
+        #expect(relaunchMsg == "Relaunching TesserGrid…")
     }
 
     @Test("Multi-monitor Settings selection resolves each display's active space and assigned grid")

@@ -4,6 +4,7 @@ import Foundation
 import GridCore
 import Observation
 import OSLog
+import SwiftUI
 
 /// Release metadata returned from the GitHub Releases API.
 struct ReleaseInfo: Equatable, Sendable {
@@ -44,8 +45,9 @@ enum UpdateStatus: Equatable, Sendable {
     case checking
     case upToDate(currentVersion: String)
     case available(ReleaseInfo)
-    case downloading(ReleaseInfo, progress: Double?)
+    case downloading(ReleaseInfo, progress: Double?, downloadedBytes: Int64 = 0, totalBytes: Int64? = nil)
     case installing(ReleaseInfo)
+    case relaunching(ReleaseInfo)
     case failed(String)
 }
 
@@ -131,6 +133,7 @@ final class UpdateChecker {
     private(set) var status: UpdateStatus = .idle
     private let currentVersionString: String
     private let urlSession: URLSession
+    private let progressWindowController = UpdateProgressWindowController()
 
     init(
         currentVersionString: String? = nil,
@@ -144,7 +147,7 @@ final class UpdateChecker {
 
     var isBusy: Bool {
         switch status {
-        case .checking, .downloading, .installing:
+        case .checking, .downloading, .installing, .relaunching:
             true
         case .idle, .upToDate, .available, .failed:
             false
@@ -153,7 +156,7 @@ final class UpdateChecker {
 
     var availableRelease: ReleaseInfo? {
         switch status {
-        case .available(let info), .downloading(let info, _), .installing(let info):
+        case .available(let info), .downloading(let info, _, _, _), .installing(let info), .relaunching(let info):
             info
         case .idle, .checking, .upToDate, .failed:
             nil
@@ -218,7 +221,9 @@ final class UpdateChecker {
             return
         }
 
-        status = .downloading(targetRelease, progress: 0)
+        let expectedTotalBytes = targetRelease.assetSizeBytes.map { Int64($0) }
+        status = .downloading(targetRelease, progress: 0, downloadedBytes: 0, totalBytes: expectedTotalBytes)
+        progressWindowController.show(checker: self)
 
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("TesserGrid-Update-\(UUID().uuidString)", isDirectory: true)
@@ -250,10 +255,13 @@ final class UpdateChecker {
                 tempDirURL: tempDir
             )
 
-            Self.logger.info("Launched updater helper for \(targetRelease.tagName, privacy: .public); terminating to swap.")
+            status = .relaunching(targetRelease)
+            Self.logger.info("Launched updater helper for \(targetRelease.tagName, privacy: .public); showing relaunching status before terminating.")
+            try? await Task.sleep(for: .milliseconds(650))
             NSApp.terminate(nil)
         } catch {
             try? FileManager.default.removeItem(at: tempDir)
+            progressWindowController.close()
             let message = error.localizedDescription
             Self.logger.error("In-app update failed: \(message, privacy: .public)")
             status = .failed(message)
@@ -321,6 +329,33 @@ final class UpdateChecker {
     static func sha256Hex(of data: Data) -> String {
         let digest = SHA256.hash(data: data)
         return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func formatByteCount(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: max(0, bytes), countStyle: .file)
+    }
+
+    static func progressMessage(for status: UpdateStatus) -> String {
+        switch status {
+        case .downloading(let release, let progress, let downloadedBytes, let totalBytes):
+            if let totalBytes, totalBytes > 0 {
+                let pct = Int(((progress ?? min(1.0, Double(downloadedBytes) / Double(totalBytes))) * 100).rounded())
+                return "Downloading \(release.tagName)… \(formatByteCount(downloadedBytes)) of \(formatByteCount(totalBytes)) (\(pct)%)"
+            }
+            if downloadedBytes > 0 {
+                return "Downloading \(release.tagName)… \(formatByteCount(downloadedBytes))"
+            }
+            if let progress {
+                return "Downloading \(release.tagName)… \(Int((progress * 100).rounded()))%"
+            }
+            return "Downloading \(release.tagName)…"
+        case .installing(let release):
+            return "Verifying & installing \(release.tagName)…"
+        case .relaunching:
+            return "Relaunching TesserGrid…"
+        default:
+            return ""
+        }
     }
 
     static func isInstallableAppBundleURL(_ url: URL, fileManager: FileManager = .default) -> Bool {
@@ -396,26 +431,42 @@ final class UpdateChecker {
             throw UpdateInstallError.httpError(http.statusCode)
         }
 
-        let expectedBytes = http.expectedContentLength > 0
-            ? Int(http.expectedContentLength)
-            : (release.assetSizeBytes ?? 0)
+        let expectedBytes: Int64 = http.expectedContentLength > 0
+            ? http.expectedContentLength
+            : Int64(release.assetSizeBytes ?? 0)
+        let totalBytes: Int64? = expectedBytes > 0 ? expectedBytes : nil
 
         var data = Data()
         if expectedBytes > 0 {
-            data.reserveCapacity(expectedBytes)
+            data.reserveCapacity(Int(min(expectedBytes, Int64(Int.max))))
         }
 
+        status = .downloading(release, progress: totalBytes != nil ? 0 : nil, downloadedBytes: 0, totalBytes: totalBytes)
+
         var lastReportedProgress: Double = 0
+        var lastReportedBytes: Int64 = 0
         for try await byte in bytes {
             data.append(byte)
-            if expectedBytes > 0 {
-                let progress = min(1.0, Double(data.count) / Double(expectedBytes))
-                if progress - lastReportedProgress >= 0.04 || data.count == expectedBytes {
+            let count = Int64(data.count)
+            if let totalBytes, totalBytes > 0 {
+                let progress = min(1.0, Double(count) / Double(totalBytes))
+                if progress - lastReportedProgress >= 0.02 || count - lastReportedBytes >= 65_536 || count == totalBytes {
                     lastReportedProgress = progress
-                    status = .downloading(release, progress: progress)
+                    lastReportedBytes = count
+                    status = .downloading(release, progress: progress, downloadedBytes: count, totalBytes: totalBytes)
                 }
+            } else if count - lastReportedBytes >= 65_536 {
+                lastReportedBytes = count
+                status = .downloading(release, progress: nil, downloadedBytes: count, totalBytes: nil)
             }
         }
+        let finalCount = Int64(data.count)
+        status = .downloading(
+            release,
+            progress: totalBytes != nil ? 1.0 : nil,
+            downloadedBytes: finalCount,
+            totalBytes: totalBytes ?? finalCount
+        )
         return data
     }
 
@@ -563,7 +614,7 @@ final class UpdateChecker {
             alert.addButton(withTitle: "OK")
             alert.runModal()
 
-        case .idle, .checking, .downloading, .installing:
+        case .idle, .checking, .downloading, .installing, .relaunching:
             break
         }
     }
@@ -578,6 +629,112 @@ final class UpdateChecker {
         alert.addButton(withTitle: "OK")
         if alert.runModal() == .alertFirstButtonReturn {
             openReleasePage()
+        }
+    }
+}
+
+/// Floating native progress popup displayed during one-click Install & Relaunch updates.
+@MainActor
+private final class UpdateProgressWindowController {
+    private var window: NSWindow?
+
+    func show(checker: UpdateChecker) {
+        let hostingView = NSHostingView(rootView: UpdateProgressView(checker: checker))
+        if let existing = window {
+            existing.contentView = hostingView
+            NSApp.activate()
+            existing.center()
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let panel = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 390, height: 152),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "Updating TesserGrid"
+        panel.isReleasedWhenClosed = false
+        panel.level = .floating
+        panel.collectionBehavior = [.moveToActiveSpace]
+        panel.contentView = hostingView
+        panel.center()
+
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
+        self.window = panel
+    }
+
+    func close() {
+        window?.orderOut(nil)
+        window?.close()
+        window = nil
+    }
+}
+
+private struct UpdateProgressView: View {
+    let checker: UpdateChecker
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 56, height: 56)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(headingText)
+                        .font(.headline)
+                    if let release = checker.availableRelease {
+                        Text("TesserGrid \(release.tagName)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                progressBarView
+
+                Text(UpdateChecker.progressMessage(for: checker.status))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(20)
+        .frame(width: 390)
+    }
+
+    private var headingText: String {
+        switch checker.status {
+        case .relaunching:
+            "Relaunching TesserGrid…"
+        case .installing:
+            "Installing Update…"
+        default:
+            "Updating TesserGrid…"
+        }
+    }
+
+    @ViewBuilder
+    private var progressBarView: some View {
+        switch checker.status {
+        case .downloading(_, let progress, _, _):
+            if let progress {
+                ProgressView(value: min(max(progress, 0), 1))
+                    .progressViewStyle(.linear)
+            } else {
+                ProgressView()
+                    .progressViewStyle(.linear)
+            }
+        case .installing, .relaunching:
+            ProgressView()
+                .progressViewStyle(.linear)
+        default:
+            ProgressView(value: 0)
+                .progressViewStyle(.linear)
         }
     }
 }

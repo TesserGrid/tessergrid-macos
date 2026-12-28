@@ -248,12 +248,16 @@ struct SettingsView: View {
                     .disabled(model.updateChecker.isBusy)
                 }
 
-                if case .downloading(_, let progress) = model.updateChecker.status {
+                if case .downloading(_, let progress, _, _) = model.updateChecker.status {
                     if let progress {
                         ProgressView(value: progress)
                     } else {
                         ProgressView()
                     }
+                } else if case .installing = model.updateChecker.status {
+                    ProgressView()
+                } else if case .relaunching = model.updateChecker.status {
+                    ProgressView()
                 } else if case .available(let release) = model.updateChecker.status {
                     HStack(spacing: 8) {
                         if release.canInstallDirectly && model.updateChecker.canInstallInPlace {
@@ -324,18 +328,16 @@ struct SettingsView: View {
             Text("Update available: \(release.tagName) • Ready to install or update via Homebrew.")
                 .font(.caption)
                 .foregroundStyle(.orange)
-        case .downloading(let release, let progress):
-            if let progress {
-                Text("Downloading \(release.tagName)… \(Int((progress * 100).rounded()))%")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Downloading \(release.tagName)…")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        case .installing(let release):
-            Text("Verifying & installing \(release.tagName)…")
+        case .downloading:
+            Text(UpdateChecker.progressMessage(for: model.updateChecker.status))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .installing:
+            Text(UpdateChecker.progressMessage(for: model.updateChecker.status))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .relaunching:
+            Text(UpdateChecker.progressMessage(for: model.updateChecker.status))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         case .failed(let message):

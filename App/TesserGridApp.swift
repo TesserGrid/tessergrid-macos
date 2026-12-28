@@ -362,11 +362,14 @@ private struct MenuBarContentView: View {
         Divider()
 
         switch model.updateChecker.status {
-        case .downloading(let release, _):
+        case .downloading(let release, _, _, _):
             Button("Downloading \(release.tagName)…") {}
                 .disabled(true)
         case .installing(let release):
             Button("Installing \(release.tagName)…") {}
+                .disabled(true)
+        case .relaunching:
+            Button("Relaunching TesserGrid…") {}
                 .disabled(true)
         case .available(let release):
             if release.canInstallDirectly && model.updateChecker.canInstallInPlace {
