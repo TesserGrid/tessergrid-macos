@@ -1,8 +1,8 @@
 import Foundation
 
-/// Full persisted application state: layouts, per-display and per-workspace assignments, and preferences.
+/// Full persisted application state: layouts, per-display/per-Space assignments, named workspaces, and preferences.
 public struct WorkspaceState: Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 2
+    public static let currentSchemaVersion = 3
 
     public var schemaVersion: Int
     public var layouts: [GridLayout]
@@ -10,6 +10,12 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     public var displayAssignments: [String: UUID]
     /// Maps a composite `(displayID, spaceID)` workspace key (`"<displayID>::<spaceID>"`) to a `GridLayout.id`.
     public var workspaceAssignments: [String: UUID]
+    /// Custom user-defined names for macOS Spaces keyed by `spaceID` (e.g. `"SPACE-UUID": "Work"`).
+    public var spaceNames: [String: String]
+    /// User-defined named logical workspaces with optional grid layouts, assigned apps, and global hotkeys.
+    public var logicalWorkspaces: [LogicalWorkspace]
+    /// Currently active logical workspace ID, or `nil` when operating purely per macOS Space.
+    public var activeLogicalWorkspaceID: UUID?
     /// Fallback layout used for displays without an explicit assignment.
     public var defaultLayoutID: UUID
     public var settings: AppSettings
@@ -29,6 +35,9 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         layouts: [GridLayout],
         displayAssignments: [String: UUID] = [:],
         workspaceAssignments: [String: UUID] = [:],
+        spaceNames: [String: String] = [:],
+        logicalWorkspaces: [LogicalWorkspace] = [],
+        activeLogicalWorkspaceID: UUID? = nil,
         defaultLayoutID: UUID? = nil,
         settings: AppSettings = AppSettings()
     ) {
@@ -45,6 +54,25 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         let validIDs = Set(nonEmptyLayouts.map(\.id))
         self.displayAssignments = displayAssignments.filter { validIDs.contains($0.value) }
         self.workspaceAssignments = workspaceAssignments.filter { validIDs.contains($0.value) }
+        self.spaceNames = spaceNames.reduce(into: [:]) { result, pair in
+            let trimmed = pair.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !pair.key.isEmpty && !trimmed.isEmpty {
+                result[pair.key] = trimmed
+            }
+        }
+        self.logicalWorkspaces = logicalWorkspaces.map { workspace in
+            var copy = workspace
+            if let lid = copy.layoutID, !validIDs.contains(lid) {
+                copy.layoutID = nil
+            }
+            return copy
+        }
+        if let activeID = activeLogicalWorkspaceID,
+           self.logicalWorkspaces.contains(where: { $0.id == activeID }) {
+            self.activeLogicalWorkspaceID = activeID
+        } else {
+            self.activeLogicalWorkspaceID = nil
+        }
         self.settings = settings
     }
 
@@ -54,6 +82,9 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         let layouts = try container.decode([GridLayout].self, forKey: .layouts)
         let displayAssignments = try container.decodeIfPresent([String: UUID].self, forKey: .displayAssignments) ?? [:]
         let workspaceAssignments = try container.decodeIfPresent([String: UUID].self, forKey: .workspaceAssignments) ?? [:]
+        let spaceNames = try container.decodeIfPresent([String: String].self, forKey: .spaceNames) ?? [:]
+        let logicalWorkspaces = try container.decodeIfPresent([LogicalWorkspace].self, forKey: .logicalWorkspaces) ?? []
+        let activeLogicalWorkspaceID = try container.decodeIfPresent(UUID.self, forKey: .activeLogicalWorkspaceID)
         let defaultLayoutID = try container.decodeIfPresent(UUID.self, forKey: .defaultLayoutID)
         let settings = try container.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
         self.init(
@@ -61,6 +92,9 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             layouts: layouts,
             displayAssignments: displayAssignments,
             workspaceAssignments: workspaceAssignments,
+            spaceNames: spaceNames,
+            logicalWorkspaces: logicalWorkspaces,
+            activeLogicalWorkspaceID: activeLogicalWorkspaceID,
             defaultLayoutID: defaultLayoutID,
             settings: settings
         )
@@ -72,9 +106,56 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             layouts: presets,
             displayAssignments: [:],
             workspaceAssignments: [:],
+            spaceNames: [:],
+            logicalWorkspaces: [],
+            activeLogicalWorkspaceID: nil,
             defaultLayoutID: presets[0].id,
             settings: AppSettings()
         )
+    }
+
+    /// Returns a custom name assigned to `spaceID`, if any.
+    public func customName(forSpaceID spaceID: String) -> String? {
+        guard let name = spaceNames[spaceID] else { return nil }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Sets or clears a custom name for `spaceID`.
+    public mutating func setCustomName(_ rawName: String?, forSpaceID spaceID: String) {
+        guard !spaceID.isEmpty else { return }
+        let trimmed = rawName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmed.isEmpty {
+            spaceNames.removeValue(forKey: spaceID)
+        } else {
+            spaceNames[spaceID] = trimmed
+        }
+    }
+
+    /// Inserts or updates a logical workspace by ID.
+    public mutating func upsertLogicalWorkspace(_ workspace: LogicalWorkspace) {
+        var sanitized = workspace
+        if let lid = sanitized.layoutID, !layouts.contains(where: { $0.id == lid }) {
+            sanitized.layoutID = nil
+        }
+        if let idx = logicalWorkspaces.firstIndex(where: { $0.id == sanitized.id }) {
+            logicalWorkspaces[idx] = sanitized
+        } else {
+            logicalWorkspaces.append(sanitized)
+        }
+    }
+
+    /// Deletes a logical workspace by ID and clears `activeLogicalWorkspaceID` if it was active.
+    @discardableResult
+    public mutating func deleteLogicalWorkspace(id: UUID) -> Bool {
+        guard let idx = logicalWorkspaces.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        logicalWorkspaces.remove(at: idx)
+        if activeLogicalWorkspaceID == id {
+            activeLogicalWorkspaceID = nil
+        }
+        return true
     }
 
     /// Returns whether `(displayID, spaceID)` has an explicit workspace-level grid assignment.
@@ -133,8 +214,8 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         }
     }
 
-    /// Removes persisted workspace overrides whose `spaceID` is no longer in `keepingSpaceIDs`.
-    /// No-ops and returns `0` when `keepingSpaceIDs` is empty.
+    /// Removes persisted workspace overrides (and stale custom Space names) whose `spaceID`
+    /// is no longer in `keepingSpaceIDs`. No-ops and returns `0` when `keepingSpaceIDs` is empty.
     @discardableResult
     public mutating func pruneWorkspaceAssignments(keepingSpaceIDs: Set<String>) -> Int {
         guard !keepingSpaceIDs.isEmpty else { return 0 }
@@ -143,6 +224,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             guard let spaceID = Self.extractSpaceID(fromWorkspaceKey: key) else { return false }
             return keepingSpaceIDs.contains(spaceID)
         }
+        spaceNames = spaceNames.filter { keepingSpaceIDs.contains($0.key) }
         return before - workspaceAssignments.count
     }
 
@@ -170,6 +252,9 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             displayAssignments[displayID] = defaultLayoutID
         }
         workspaceAssignments = workspaceAssignments.filter { $0.value != id }
+        for idx in logicalWorkspaces.indices where logicalWorkspaces[idx].layoutID == id {
+            logicalWorkspaces[idx].layoutID = nil
+        }
         return true
     }
 
@@ -296,6 +381,9 @@ public struct PresetStore: Sendable {
             layouts: decoded.layouts,
             displayAssignments: decoded.displayAssignments,
             workspaceAssignments: decoded.workspaceAssignments,
+            spaceNames: decoded.spaceNames,
+            logicalWorkspaces: decoded.logicalWorkspaces,
+            activeLogicalWorkspaceID: decoded.activeLogicalWorkspaceID,
             defaultLayoutID: decoded.defaultLayoutID,
             settings: decoded.settings
         )

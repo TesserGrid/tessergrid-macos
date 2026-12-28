@@ -904,4 +904,76 @@ struct TesserGridAppTests {
         #expect(savedAndApplied.last?.isDefault == false)
         #expect(savedAndApplied.last?.name == "Ultrawide Coding")
     }
+
+    @Test("AppModel manages custom Space names, logical workspaces, shortcut deduplication, and activation")
+    func appModelHybridWorkspacesAndSpaceNames() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let displayID = DisplayManager().primaryDisplay?.id ?? "primary"
+        let spaceManager = SpaceManager(observeSystemNotifications: false) {
+            let s1 = SpaceInfo(
+                id: "SPACE-1",
+                cgSpaceID: 1,
+                displayID: displayID,
+                desktopIndex: 1,
+                isUserDesktop: true,
+                isCurrent: true
+            )
+            return SpaceSnapshot(
+                spacesByDisplayID: [displayID: [s1]],
+                activeSpaceByDisplayID: [displayID: s1],
+                sharedSpaces: [],
+                sharedActiveSpace: nil
+            )
+        }
+
+        let model = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
+        #expect(model.activeWorkspaceDisplayName == "Desktop 1")
+
+        // Custom Space name overrides "Desktop 1"
+        model.setCustomSpaceName("Engineering", forSpaceID: "SPACE-1")
+        #expect(model.activeWorkspaceDisplayName == "Engineering")
+
+        // Creating & activating a Logical Workspace switches layout, sets active label, and deduplicates shortcuts
+        let layouts = model.layouts
+        #expect(layouts.count >= 2)
+        let targetLayout = layouts[1]
+        let optionW = ShortcutBinding(keyCode: 13, modifiers: ShortcutModifiers(option: true))
+
+        let work = model.createLogicalWorkspace(
+            name: "Work",
+            symbolName: "briefcase.fill",
+            layoutID: targetLayout.id,
+            shortcut: optionW
+        )
+        let comms = model.createLogicalWorkspace(
+            name: "Comms",
+            symbolName: "bubble.left.and.bubble.right.fill",
+            shortcut: optionW // collides with Work -> steals from Work
+        )
+        #expect(model.logicalWorkspaces.first(where: { $0.id == work.id })?.shortcut == nil)
+        #expect(model.logicalWorkspaces.first(where: { $0.id == comms.id })?.shortcut == optionW)
+
+        model.activateLogicalWorkspace(id: work.id, showFeedback: false)
+        #expect(model.activeLogicalWorkspace?.id == work.id)
+        #expect(model.activeWorkspaceDisplayName == "Work")
+        #expect(model.activeLayout.id == targetLayout.id)
+
+        // Clearing active logical workspace falls back to custom Space name
+        model.clearActiveLogicalWorkspace()
+        #expect(model.activeLogicalWorkspace == nil)
+        #expect(model.activeWorkspaceDisplayName == "Engineering")
+
+        // Persistence round-trip
+        model.showWorkspaceNameInMenuBar = true
+        let reloaded = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
+        #expect(reloaded.showWorkspaceNameInMenuBar == true)
+        #expect(reloaded.customSpaceName(forSpaceID: "SPACE-1") == "Engineering")
+        #expect(reloaded.logicalWorkspaces.count == 2)
+
+        // SettingsTab.workspaces round-trip
+        #expect(SettingsTab.allCases.contains(.workspaces))
+        #expect(SettingsTab(toolbarIdentifier: SettingsTab.workspaces.toolbarIdentifier) == .workspaces)
+    }
 }

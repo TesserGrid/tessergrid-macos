@@ -7,6 +7,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case shortcuts
     case grid
+    case workspaces
     case excludedApps
     case about
 
@@ -17,6 +18,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "General"
         case .shortcuts: "Shortcuts"
         case .grid: "Grid & Spacing"
+        case .workspaces: "Workspaces"
         case .excludedApps: "Excluded Apps"
         case .about: "About"
         }
@@ -27,6 +29,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .shortcuts: "command"
         case .grid: "square.grid.2x2"
+        case .workspaces: "square.stack.3d.up"
         case .excludedApps: "hand.raised"
         case .about: "info.circle"
         }
@@ -50,6 +53,17 @@ final class SettingsNavigationState {
     var selectedTab: SettingsTab = .general
     /// Tracks the single shortcut row currently recording, ensuring only one local key monitor is active.
     var recordingAction: ShortcutAction?
+    /// Tracks a logical workspace row currently recording its global hotkey.
+    var recordingWorkspaceID: UUID?
+
+    var isRecordingAnyShortcut: Bool {
+        recordingAction != nil || recordingWorkspaceID != nil
+    }
+
+    func clearRecording() {
+        recordingAction = nil
+        recordingWorkspaceID = nil
+    }
 }
 
 /// Presents the native macOS Settings window with a `.preference`-style icon+label `NSToolbar`
@@ -111,13 +125,16 @@ final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDeleg
         if tab != .shortcuts {
             navigation.recordingAction = nil
         }
+        if tab != .workspaces {
+            navigation.recordingWorkspaceID = nil
+        }
         navigation.selectedTab = tab
         window?.title = tab.title
         window?.toolbar?.selectedItemIdentifier = tab.toolbarIdentifier
     }
 
     func windowWillClose(_ notification: Notification) {
-        navigation.recordingAction = nil
+        navigation.clearRecording()
     }
 
     @objc private func handleToolbarItemClick(_ sender: NSToolbarItem) {

@@ -60,6 +60,8 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     public var enableLinkedWindowResizing: Bool
     /// When `true`, blocks all automatic grid divider resizing outside the Grid Editor (including during drags/sweeps).
     public var lockGridLayout: Bool
+    /// When `true`, displays the active workspace or custom macOS Space name next to the menu bar icon.
+    public var showWorkspaceNameInMenuBar: Bool
     /// Whether to start TesserGrid automatically at macOS login.
     public var launchAtLogin: Bool
     /// Bundle identifiers ignored by drag-to-snap and shortcuts.
@@ -75,6 +77,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         enableDividerAutoSpan: Bool = true,
         enableLinkedWindowResizing: Bool = true,
         lockGridLayout: Bool = false,
+        showWorkspaceNameInMenuBar: Bool = false,
         launchAtLogin: Bool = false,
         excludedBundleIdentifiers: [String] = [],
         shortcuts: [ShortcutAction: ShortcutBinding] = ShortcutBinding.defaults
@@ -86,6 +89,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.enableDividerAutoSpan = enableDividerAutoSpan
         self.enableLinkedWindowResizing = enableLinkedWindowResizing
         self.lockGridLayout = lockGridLayout
+        self.showWorkspaceNameInMenuBar = showWorkspaceNameInMenuBar
         self.launchAtLogin = launchAtLogin
         self.excludedBundleIdentifiers = excludedBundleIdentifiers
         self.shortcuts = shortcuts
@@ -104,6 +108,10 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
             forKey: .enableLinkedWindowResizing
         ) ?? true
         self.lockGridLayout = try container.decodeIfPresent(Bool.self, forKey: .lockGridLayout) ?? false
+        self.showWorkspaceNameInMenuBar = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .showWorkspaceNameInMenuBar
+        ) ?? false
         self.launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         self.excludedBundleIdentifiers = try container.decodeIfPresent(
             [String].self,

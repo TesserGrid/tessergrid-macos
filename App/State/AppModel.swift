@@ -38,6 +38,7 @@ final class AppModel {
     private(set) var launchAtLoginError: String?
     private(set) var cachedActiveDisplayID: String?
     private(set) var failedShortcutActions: Set<ShortcutAction> = []
+    private(set) var failedWorkspaceShortcutIDs: Set<UUID> = []
     private var hasPresentedOnboarding: Bool = false
 
     var isDragToSnapEnabled: Bool {
@@ -131,7 +132,7 @@ final class AppModel {
                     self?.activeSpaceID(forDisplayID: displayID)
                 },
                 activeSpaceNameForDisplay: { [weak self] displayID in
-                    self?.activeSpace(forDisplayID: displayID)?.displayName
+                    self?.activeWorkspaceDisplayName(forDisplayID: displayID)
                 },
                 onLiveLayoutUpdated: { [weak self] updatedLayout, display, spaceID, shouldPersist in
                     guard let self, !self.state.settings.lockGridLayout else { return }
@@ -147,8 +148,10 @@ final class AppModel {
         self.hotkeyManager.onAction = { [weak self] action in
             self?.handleShortcutAction(action)
         }
-        self.hotkeyManager.register(bindings: self.state.settings.shortcuts)
-        self.failedShortcutActions = self.hotkeyManager.failedActions
+        self.hotkeyManager.onWorkspaceShortcut = { [weak self] workspaceID in
+            self?.activateLogicalWorkspace(id: workspaceID, showFeedback: true)
+        }
+        self.registerAllHotkeys()
 
         if hasAccessibilityAccess {
             syncDragMonitorState()
@@ -241,6 +244,51 @@ final class AppModel {
 
     var activeSpaceID: String? {
         activeSpace?.id
+    }
+
+    var logicalWorkspaces: [LogicalWorkspace] {
+        state.logicalWorkspaces
+    }
+
+    var activeLogicalWorkspace: LogicalWorkspace? {
+        guard let activeID = state.activeLogicalWorkspaceID else { return nil }
+        return state.logicalWorkspaces.first(where: { $0.id == activeID })
+    }
+
+    var showWorkspaceNameInMenuBar: Bool {
+        get { state.settings.showWorkspaceNameInMenuBar }
+        set {
+            state.settings.showWorkspaceNameInMenuBar = newValue
+            persist()
+        }
+    }
+
+    /// Returns the user's custom name for `space` if set, otherwise its numbered default (`Desktop N`).
+    func displayName(for space: SpaceInfo) -> String {
+        state.customName(forSpaceID: space.id) ?? space.displayName
+    }
+
+    func customSpaceName(forSpaceID spaceID: String) -> String {
+        state.customName(forSpaceID: spaceID) ?? ""
+    }
+
+    func setCustomSpaceName(_ name: String, forSpaceID spaceID: String) {
+        state.setCustomName(name, forSpaceID: spaceID)
+        persist()
+    }
+
+    /// Returns the preferred human-readable workspace label for `displayID`:
+    /// prefers an active Logical Workspace name when set, otherwise the display's active macOS Space name.
+    func activeWorkspaceDisplayName(forDisplayID displayID: String) -> String? {
+        if let logical = activeLogicalWorkspace {
+            return logical.displayName
+        }
+        guard let space = activeSpace(forDisplayID: displayID) else { return nil }
+        return displayName(for: space)
+    }
+
+    var activeWorkspaceDisplayName: String? {
+        activeWorkspaceDisplayName(forDisplayID: activeDisplayID)
     }
 
     func activeSpace(forDisplayID displayID: String) -> SpaceInfo? {
@@ -500,7 +548,7 @@ final class AppModel {
         let nextLayout = state.layouts[(currentIndex + 1) % state.layouts.count]
         selectLayout(nextLayout, for: targetDisplay, scope: .activeWorkspace)
         if showFeedback, let targetDisplay {
-            let spacePrefix = activeSpace(forDisplayID: targetDisplay.id).map { "\($0.displayName) • " } ?? ""
+            let spacePrefix = activeWorkspaceDisplayName(forDisplayID: targetDisplay.id).map { "\($0) • " } ?? ""
             let layoutSummary = nextLayout.isMosaic
                 ? "Dynamic Mosaic • \(nextLayout.summaryLabel)"
                 : "\(nextLayout.rowCount) rows × \(nextLayout.columnCount) columns"
@@ -512,6 +560,127 @@ final class AppModel {
         }
     }
 
+    // MARK: - Logical Workspaces (Hybrid Switching)
+
+    @discardableResult
+    func createLogicalWorkspace(
+        name: String,
+        symbolName: String = "briefcase.fill",
+        layoutID: UUID? = nil,
+        assignedBundleIdentifiers: [String] = [],
+        hideOtherApps: Bool = true,
+        shortcut: ShortcutBinding? = nil
+    ) -> LogicalWorkspace {
+        let workspace = LogicalWorkspace(
+            name: name,
+            symbolName: symbolName,
+            layoutID: layoutID,
+            assignedBundleIdentifiers: assignedBundleIdentifiers,
+            hideOtherApps: hideOtherApps,
+            shortcut: shortcut
+        )
+        if let shortcut {
+            removeDuplicateShortcut(shortcut, excludingAction: nil, excludingWorkspaceID: workspace.id)
+        }
+        state.upsertLogicalWorkspace(workspace)
+        persist()
+        registerAllHotkeys()
+        return workspace
+    }
+
+    func updateLogicalWorkspace(_ workspace: LogicalWorkspace) {
+        if let shortcut = workspace.shortcut {
+            removeDuplicateShortcut(shortcut, excludingAction: nil, excludingWorkspaceID: workspace.id)
+        }
+        state.upsertLogicalWorkspace(workspace)
+        persist()
+        registerAllHotkeys()
+    }
+
+    func setShortcut(_ binding: ShortcutBinding?, forWorkspaceID workspaceID: UUID) {
+        guard var workspace = state.logicalWorkspaces.first(where: { $0.id == workspaceID }) else { return }
+        if let binding {
+            removeDuplicateShortcut(binding, excludingAction: nil, excludingWorkspaceID: workspaceID)
+        }
+        workspace.shortcut = binding
+        state.upsertLogicalWorkspace(workspace)
+        persist()
+        registerAllHotkeys()
+    }
+
+    func deleteLogicalWorkspace(id: UUID) {
+        guard state.deleteLogicalWorkspace(id: id) else { return }
+        persist()
+        registerAllHotkeys()
+    }
+
+    func clearActiveLogicalWorkspace() {
+        guard state.activeLogicalWorkspaceID != nil else { return }
+        state.activeLogicalWorkspaceID = nil
+        persist()
+    }
+
+    /// Activates a named logical workspace: switches the active Space's grid layout (if configured),
+    /// raises its assigned apps (optionally hiding non-assigned apps with zero Space-switch delay),
+    /// and displays a brief Liquid Glass confirmation toast.
+    func activateLogicalWorkspace(id: UUID, showFeedback: Bool = true) {
+        guard let workspace = state.logicalWorkspaces.first(where: { $0.id == id }) else { return }
+        let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay
+
+        state.activeLogicalWorkspaceID = workspace.id
+
+        var appliedLayout: GridLayout?
+        if let layoutID = workspace.layoutID,
+           let matchedLayout = state.layouts.first(where: { $0.id == layoutID }) {
+            appliedLayout = matchedLayout
+            selectLayout(matchedLayout, for: targetDisplay, scope: .activeWorkspace)
+        } else {
+            persist()
+        }
+
+        let assignedSet = Set(workspace.assignedBundleIdentifiers)
+        if !assignedSet.isEmpty {
+            applyAppVisibility(forAssignedBundleIDs: assignedSet, hideOthers: workspace.hideOtherApps)
+        }
+
+        if showFeedback, let targetDisplay {
+            var subtitleParts: [String] = []
+            if let appliedLayout {
+                subtitleParts.append(appliedLayout.name)
+            }
+            if !assignedSet.isEmpty {
+                subtitleParts.append(assignedSet.count == 1 ? "1 app" : "\(assignedSet.count) apps")
+            }
+            overlayController.flashToast(
+                on: targetDisplay,
+                title: workspace.displayName,
+                subtitle: subtitleParts.joined(separator: " • ")
+            )
+        }
+    }
+
+    private func applyAppVisibility(forAssignedBundleIDs assigned: Set<String>, hideOthers: Bool) {
+        let ownBundle = Bundle.main.bundleIdentifier
+        let excluded = excludedBundleIDs
+        let regularApps = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && !$0.isTerminated
+        }
+
+        var firstActivated = false
+        for app in regularApps {
+            guard let bundleID = app.bundleIdentifier, bundleID != ownBundle else { continue }
+            if assigned.contains(bundleID) {
+                app.unhide()
+                if !firstActivated {
+                    app.activate()
+                    firstActivated = true
+                }
+            } else if hideOthers && !excluded.contains(bundleID) {
+                app.hide()
+            }
+        }
+    }
+
     // MARK: - Shortcuts
 
     func shortcutBinding(for action: ShortcutAction) -> ShortcutBinding? {
@@ -520,25 +689,52 @@ final class AppModel {
 
     func setShortcut(_ binding: ShortcutBinding?, for action: ShortcutAction) {
         if let binding {
-            // Remove duplicate binding from any other action to prevent collisions
-            for (existingAction, existingBinding) in state.settings.shortcuts
-            where existingAction != action && existingBinding == binding {
-                state.settings.shortcuts.removeValue(forKey: existingAction)
-            }
+            removeDuplicateShortcut(binding, excludingAction: action, excludingWorkspaceID: nil)
             state.settings.shortcuts[action] = binding
         } else {
             state.settings.shortcuts.removeValue(forKey: action)
         }
         persist()
-        hotkeyManager.register(bindings: state.settings.shortcuts)
-        failedShortcutActions = hotkeyManager.failedActions
+        registerAllHotkeys()
     }
 
     func resetShortcutsToDefaults() {
         state.settings.shortcuts = ShortcutBinding.defaults
+        for defaultBinding in ShortcutBinding.defaults.values {
+            for idx in state.logicalWorkspaces.indices where state.logicalWorkspaces[idx].shortcut == defaultBinding {
+                state.logicalWorkspaces[idx].shortcut = nil
+            }
+        }
         persist()
-        hotkeyManager.register(bindings: state.settings.shortcuts)
+        registerAllHotkeys()
+    }
+
+    private func removeDuplicateShortcut(
+        _ binding: ShortcutBinding,
+        excludingAction: ShortcutAction?,
+        excludingWorkspaceID: UUID?
+    ) {
+        for (existingAction, existingBinding) in state.settings.shortcuts
+        where existingAction != excludingAction && existingBinding == binding {
+            state.settings.shortcuts.removeValue(forKey: existingAction)
+        }
+        for idx in state.logicalWorkspaces.indices
+        where state.logicalWorkspaces[idx].id != excludingWorkspaceID
+            && state.logicalWorkspaces[idx].shortcut == binding {
+            state.logicalWorkspaces[idx].shortcut = nil
+        }
+    }
+
+    private func registerAllHotkeys() {
+        var workspaceBindings: [UUID: ShortcutBinding] = [:]
+        for workspace in state.logicalWorkspaces {
+            if let shortcut = workspace.shortcut {
+                workspaceBindings[workspace.id] = shortcut
+            }
+        }
+        hotkeyManager.register(bindings: state.settings.shortcuts, workspaceBindings: workspaceBindings)
         failedShortcutActions = hotkeyManager.failedActions
+        failedWorkspaceShortcutIDs = hotkeyManager.failedWorkspaceIDs
     }
 
     /// Resets all user preferences (General, Drag-to-Snap & Resizing, Startup, Shortcuts, Excluded Apps)
@@ -788,15 +984,17 @@ final class AppModel {
                 return (nil, "Monitor Default")
             case .workspace(let explicitSpaceID):
                 if chosenDisplay.id == targetDisplay.id {
-                    let name = self.spaceManager.space(withID: explicitSpaceID, onDisplayID: chosenDisplay.id)?.displayName
+                    let space = self.spaceManager.space(withID: explicitSpaceID, onDisplayID: chosenDisplay.id)
+                    let name = space.map { self.displayName(for: $0) }
+                        ?? self.state.customName(forSpaceID: explicitSpaceID)
                         ?? "Workspace"
                     return (explicitSpaceID, name)
                 }
                 let active = self.activeSpace(forDisplayID: chosenDisplay.id)
-                return (active?.id, active?.displayName)
+                return (active?.id, active.map { self.displayName(for: $0) })
             case .activeWorkspace:
                 let active = self.activeSpace(forDisplayID: chosenDisplay.id)
-                return (active?.id, active?.displayName)
+                return (active?.id, active.map { self.displayName(for: $0) })
             }
         }
 

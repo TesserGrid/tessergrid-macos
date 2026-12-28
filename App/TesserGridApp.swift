@@ -10,12 +10,17 @@ struct TesserGridApp: App {
         MenuBarExtra {
             MenuBarContentView(model: model)
         } label: {
-            Image(model.hasAccessibilityAccess ? "MenuBarIcon" : "MenuBarIconBadge")
-                .accessibilityLabel(
-                    model.hasAccessibilityAccess
-                        ? "TesserGrid"
-                        : "TesserGrid — Accessibility Permission Required"
-                )
+            HStack(spacing: 4) {
+                Image(model.hasAccessibilityAccess ? "MenuBarIcon" : "MenuBarIconBadge")
+                if model.showWorkspaceNameInMenuBar, let workspaceLabel = model.activeWorkspaceDisplayName {
+                    Text(workspaceLabel)
+                }
+            }
+            .accessibilityLabel(
+                model.hasAccessibilityAccess
+                    ? (model.activeWorkspaceDisplayName.map { "TesserGrid — \($0)" } ?? "TesserGrid")
+                    : "TesserGrid — Accessibility Permission Required"
+            )
         }
         .menuBarExtraStyle(.menu)
     }
@@ -26,7 +31,7 @@ private struct MenuBarContentView: View {
 
     var body: some View {
         let active = model.activeLayout
-        let activeSpaceName = model.activeSpace?.displayName
+        let activeSpaceName = model.activeWorkspaceDisplayName
         let sectionTitle = activeSpaceName.map { "\(active.name) (\(active.summaryLabel)) — \($0)" }
             ?? "\(active.name) (\(active.summaryLabel))"
 
@@ -40,9 +45,48 @@ private struct MenuBarContentView: View {
             Divider()
         }
 
+        if !model.logicalWorkspaces.isEmpty {
+            Menu(
+                model.activeLogicalWorkspace.map { "Workspace: \($0.displayName)" } ?? "Workspaces"
+            ) {
+                ForEach(model.logicalWorkspaces) { workspace in
+                    let isActive = model.activeLogicalWorkspace?.id == workspace.id
+                    let shortcutSuffix = workspace.shortcut.map { "  \($0.displayString)" } ?? ""
+                    Button {
+                        model.activateLogicalWorkspace(id: workspace.id, showFeedback: true)
+                    } label: {
+                        if isActive {
+                            Label("\(workspace.displayName)\(shortcutSuffix)", systemImage: "checkmark")
+                        } else {
+                            Label("\(workspace.displayName)\(shortcutSuffix)", systemImage: workspace.symbolName)
+                        }
+                    }
+                }
+
+                if model.activeLogicalWorkspace != nil {
+                    Divider()
+                    Button("Clear Active Logical Workspace") {
+                        model.clearActiveLogicalWorkspace()
+                    }
+                }
+
+                Divider()
+                Button("Manage Workspaces…") {
+                    model.openSettings(initialTab: .workspaces)
+                }
+            }
+            Divider()
+        }
+
         Section(sectionTitle) {
             Button("Edit Grid Layout…") {
                 model.openGridEditor()
+            }
+
+            if model.logicalWorkspaces.isEmpty {
+                Button("Configure Workspaces…") {
+                    model.openSettings(initialTab: .workspaces)
+                }
             }
 
             Menu("Switch Layout") {

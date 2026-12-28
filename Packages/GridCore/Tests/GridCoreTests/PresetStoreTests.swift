@@ -623,4 +623,55 @@ struct PresetStoreTests {
         let bareArrayData = try JSONEncoder().encode(linuxImported)
         #expect(try PresetStore.importLayouts(from: bareArrayData) == linuxImported)
     }
+
+    @Test("Schema v3 persists custom Space names and logical workspaces with safe layout deletion")
+    func logicalWorkspacesAndSpaceNamesPersistence() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GridCoreTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = PresetStore(fileURL: tempDir.appendingPathComponent("state.json"))
+        let base = GridLayout.defaultTwoByFour()
+        let focus = GridLayout.mosaic(name: "Focus + Stack", root: .focusAndStack())
+        let workShortcut = ShortcutBinding(keyCode: 13, modifiers: ShortcutModifiers(option: true))
+
+        var state = WorkspaceState(layouts: [base, focus], defaultLayoutID: base.id)
+        state.setCustomName("  Work Desk  ", forSpaceID: "SPACE-1")
+        state.setCustomName("   ", forSpaceID: "SPACE-EMPTY")
+        #expect(state.customName(forSpaceID: "SPACE-1") == "Work Desk")
+        #expect(state.customName(forSpaceID: "SPACE-EMPTY") == nil)
+
+        let work = LogicalWorkspace(
+            name: "Work",
+            symbolName: "briefcase.fill",
+            layoutID: focus.id,
+            assignedBundleIdentifiers: ["com.apple.dt.Xcode", "com.apple.Terminal", "com.apple.dt.Xcode"],
+            hideOtherApps: true,
+            shortcut: workShortcut
+        )
+        state.upsertLogicalWorkspace(work)
+        state.activeLogicalWorkspaceID = work.id
+        state.settings.showWorkspaceNameInMenuBar = true
+
+        try store.save(state)
+        var reloaded = try store.load()
+        #expect(reloaded.schemaVersion == WorkspaceState.currentSchemaVersion)
+        #expect(reloaded.customName(forSpaceID: "SPACE-1") == "Work Desk")
+        #expect(reloaded.logicalWorkspaces.count == 1)
+        #expect(reloaded.logicalWorkspaces[0].assignedBundleIdentifiers == ["com.apple.Terminal", "com.apple.dt.Xcode"])
+        #expect(reloaded.logicalWorkspaces[0].shortcut == workShortcut)
+        #expect(reloaded.activeLogicalWorkspaceID == work.id)
+        #expect(reloaded.settings.showWorkspaceNameInMenuBar == true)
+
+        // Deleting a layout clears layoutID on referencing logical workspaces without deleting the workspace
+        let deletedFocus = reloaded.deleteLayout(id: focus.id)
+        #expect(deletedFocus)
+        #expect(reloaded.logicalWorkspaces.count == 1)
+        #expect(reloaded.logicalWorkspaces[0].layoutID == nil)
+
+        // Deleting the active logical workspace clears activeLogicalWorkspaceID
+        let deletedWork = reloaded.deleteLogicalWorkspace(id: work.id)
+        #expect(deletedWork)
+        #expect(reloaded.activeLogicalWorkspaceID == nil)
+    }
 }

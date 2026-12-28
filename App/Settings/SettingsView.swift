@@ -34,6 +34,8 @@ struct SettingsView: View {
                 shortcutsTab
             case .grid:
                 gridTab
+            case .workspaces:
+                workspacesTab
             case .excludedApps:
                 excludedAppsTab
             case .about:
@@ -46,7 +48,7 @@ struct SettingsView: View {
             syncDisplayAndSpaceSelection()
         }
         .onChange(of: navigation.selectedTab) { _, newTab in
-            if newTab == .grid {
+            if newTab == .grid || newTab == .workspaces {
                 syncDisplayAndSpaceSelection()
             }
         }
@@ -56,11 +58,14 @@ struct SettingsView: View {
         .onChange(of: model.spaceManager.snapshot) { _, _ in
             syncDisplayAndSpaceSelection(refreshSpaces: false)
         }
-        .onChange(of: navigation.recordingAction) { _, activeAction in
-            model.setHotkeysPaused(activeAction != nil)
+        .onChange(of: navigation.recordingAction) { _, _ in
+            model.setHotkeysPaused(navigation.isRecordingAnyShortcut)
+        }
+        .onChange(of: navigation.recordingWorkspaceID) { _, _ in
+            model.setHotkeysPaused(navigation.isRecordingAnyShortcut)
         }
         .onDisappear {
-            navigation.recordingAction = nil
+            navigation.clearRecording()
             model.setHotkeysPaused(false)
         }
         .alert("Reset All Options to Defaults?", isPresented: $showResetOptionsConfirmation) {
@@ -372,6 +377,7 @@ struct SettingsView: View {
                                     binding: model.shortcutBinding(for: action),
                                     isRecording: navigation.recordingAction == action,
                                     onStartRecording: {
+                                        navigation.recordingWorkspaceID = nil
                                         navigation.recordingAction = action
                                     },
                                     onStopRecording: {
@@ -453,11 +459,13 @@ struct SettingsView: View {
                         ForEach(spaces) { space in
                             let isCurrent = space.id == activeSpaceID
                             let hasCustom = model.hasExplicitWorkspaceLayout(forDisplayID: targetDisplayID, spaceID: space.id)
+                            let labelName = model.displayName(for: space)
                             let suffix = [
+                                labelName != space.displayName ? space.displayName : nil,
                                 isCurrent ? "Active" : nil,
                                 hasCustom ? "Custom" : nil
                             ].compactMap { $0 }.joined(separator: " • ")
-                            Text(suffix.isEmpty ? space.displayName : "\(space.displayName) (\(suffix))")
+                            Text(suffix.isEmpty ? labelName : "\(labelName) (\(suffix))")
                                 .tag(space.id)
                         }
                     }
@@ -670,6 +678,365 @@ struct SettingsView: View {
             transferStatusIsError = true
             transferStatusMessage = "Import failed: \(error.localizedDescription)"
         }
+    }
+
+    // MARK: - Workspaces Tab (Hybrid Named Spaces + Logical Workspaces)
+
+    private var workspacesTab: some View {
+        let displays = model.displays
+        let targetDisplay = displays.first(where: { $0.id == selectedDisplayID }) ?? model.activeDisplay
+        let targetDisplayID = targetDisplay?.id ?? model.activeDisplayID
+        let spaces = model.userSpaces(forDisplayID: targetDisplayID)
+        let activeSpaceID = model.activeSpaceID(forDisplayID: targetDisplayID)
+        let runningApps = runningExternalAppsAll()
+
+        return Form {
+            Section {
+                Toggle("Show Active Workspace Name in Menu Bar", isOn: $model.showWorkspaceNameInMenuBar)
+                    .help("Displays the active Logical Workspace or custom macOS Space name next to TesserGrid's menu bar icon.")
+            } header: {
+                Text("Menu Bar Indicator")
+            }
+
+            Section {
+                if !model.failedWorkspaceShortcutIDs.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text("One or more workspace shortcuts conflicted with macOS or another app. Record a different key combination to resolve.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if model.logicalWorkspaces.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Create named logical workspaces (like Work, Comms, or Personal) with a grid layout, optional assigned apps, and a 1-keystroke shortcut like ⌥W.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+
+                        HStack(spacing: 8) {
+                            Button {
+                                _ = model.createLogicalWorkspace(
+                                    name: "Work",
+                                    symbolName: "briefcase.fill",
+                                    layoutID: model.activeLayout.id,
+                                    shortcut: ShortcutBinding(keyCode: 13, modifiers: ShortcutModifiers(option: true))
+                                )
+                            } label: {
+                                Label("Add “Work” (⌥W)", systemImage: "briefcase.fill")
+                            }
+                            .buttonStyle(.borderedProminent)
+
+                            Button {
+                                _ = model.createLogicalWorkspace(
+                                    name: "Comms",
+                                    symbolName: "bubble.left.and.bubble.right.fill",
+                                    layoutID: model.activeLayout.id,
+                                    shortcut: ShortcutBinding(keyCode: 8, modifiers: ShortcutModifiers(option: true))
+                                )
+                            } label: {
+                                Label("Add “Comms” (⌥C)", systemImage: "bubble.left.and.bubble.right.fill")
+                            }
+
+                            Button {
+                                _ = model.createLogicalWorkspace(name: "New Workspace")
+                            } label: {
+                                Label("Blank Workspace", systemImage: "plus")
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                } else {
+                    ForEach(model.logicalWorkspaces) { workspace in
+                        logicalWorkspaceRow(workspace, runningApps: runningApps)
+                    }
+
+                    HStack {
+                        Button {
+                            _ = model.createLogicalWorkspace(
+                                name: "Workspace \(model.logicalWorkspaces.count + 1)",
+                                layoutID: model.activeLayout.id
+                            )
+                        } label: {
+                            Label("New Logical Workspace", systemImage: "plus")
+                        }
+
+                        Spacer()
+
+                        if model.activeLogicalWorkspace != nil {
+                            Button("Clear Active") {
+                                model.clearActiveLogicalWorkspace()
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            } header: {
+                Text("Logical Workspaces")
+            } footer: {
+                Text("Activating a logical workspace applies its grid layout and instantly raises its assigned apps (optionally hiding other apps) with zero macOS Space animation delay.")
+            }
+
+            Section {
+                if displays.count > 1 {
+                    Picker("Monitor", selection: Binding(
+                        get: { targetDisplayID },
+                        set: { newDisplayID in
+                            model.spaceManager.refresh()
+                            selectedDisplayID = newDisplayID
+                        }
+                    )) {
+                        ForEach(displays) { display in
+                            Text(display.disambiguatedName(in: displays)).tag(display.id)
+                        }
+                    }
+                }
+
+                if spaces.isEmpty {
+                    Text("No macOS Desktop Spaces detected.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(spaces) { space in
+                        let isCurrent = space.id == activeSpaceID
+                        HStack(spacing: 10) {
+                            HStack(spacing: 6) {
+                                Text(space.displayName)
+                                    .fontWeight(isCurrent ? .semibold : .regular)
+                                if isCurrent {
+                                    Text("Active")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.tint)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                                }
+                            }
+                            .frame(width: 135, alignment: .leading)
+
+                            TextField(
+                                "Custom name (e.g. Work)",
+                                text: Binding(
+                                    get: { model.customSpaceName(forSpaceID: space.id) },
+                                    set: { model.setCustomSpaceName($0, forSpaceID: space.id) }
+                                )
+                            )
+                            .textFieldStyle(.roundedBorder)
+
+                            if !model.customSpaceName(forSpaceID: space.id).isEmpty {
+                                Button {
+                                    model.setCustomSpaceName("", forSpaceID: space.id)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .help("Reset to \(space.displayName)")
+                                .accessibilityLabel("Reset custom name for \(space.displayName)")
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("macOS Space Names")
+            } footer: {
+                Text("Custom names replace generic “Desktop 1 / Desktop 2” labels across the Menu Bar, Drag-to-Snap HUD, Grid Editor, and Settings.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func logicalWorkspaceRow(
+        _ workspace: LogicalWorkspace,
+        runningApps: [(name: String, bundleID: String)]
+    ) -> some View {
+        let isActive = model.activeLogicalWorkspace?.id == workspace.id
+        let hasShortcutConflict = model.failedWorkspaceShortcutIDs.contains(workspace.id)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(LogicalWorkspace.recommendedSymbols, id: \.self) { symbol in
+                        Button {
+                            var updated = workspace
+                            updated.symbolName = symbol
+                            model.updateLogicalWorkspace(updated)
+                        } label: {
+                            Label(symbol, systemImage: symbol)
+                        }
+                    }
+                } label: {
+                    Image(systemName: workspace.symbolName)
+                        .frame(width: 24, height: 22)
+                }
+                .menuStyle(.borderlessButton)
+                .frame(width: 30)
+                .help("Change workspace icon")
+                .accessibilityLabel("Workspace icon for \(workspace.displayName)")
+
+                TextField(
+                    "Workspace Name",
+                    text: Binding(
+                        get: { workspace.name },
+                        set: { newName in
+                            var updated = workspace
+                            updated.name = newName
+                            model.updateLogicalWorkspace(updated)
+                        }
+                    )
+                )
+                .textFieldStyle(.roundedBorder)
+                .frame(minWidth: 120)
+
+                Spacer()
+
+                if isActive {
+                    Label("Active", systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.green)
+                } else {
+                    Button("Switch") {
+                        model.activateLogicalWorkspace(id: workspace.id, showFeedback: true)
+                    }
+                    .controlSize(.small)
+                }
+
+                Button(role: .destructive) {
+                    if navigation.recordingWorkspaceID == workspace.id {
+                        navigation.recordingWorkspaceID = nil
+                    }
+                    model.deleteLogicalWorkspace(id: workspace.id)
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .help("Delete workspace \(workspace.displayName)")
+                .accessibilityLabel("Delete workspace \(workspace.displayName)")
+            }
+
+            HStack(spacing: 12) {
+                Picker("Grid", selection: Binding(
+                    get: { workspace.layoutID?.uuidString ?? "" },
+                    set: { newValue in
+                        var updated = workspace
+                        updated.layoutID = UUID(uuidString: newValue)
+                        model.updateLogicalWorkspace(updated)
+                    }
+                )) {
+                    Text("Keep Current Grid").tag("")
+                    ForEach(model.layouts) { preset in
+                        Text("\(preset.name) (\(preset.summaryLabel))").tag(preset.id.uuidString)
+                    }
+                }
+                .frame(maxWidth: 260)
+
+                Spacer()
+
+                if hasShortcutConflict {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .help("Shortcut conflict with macOS or another app.")
+                }
+
+                ShortcutRecorderButton(
+                    actionTitle: workspace.displayName,
+                    binding: workspace.shortcut,
+                    isRecording: navigation.recordingWorkspaceID == workspace.id,
+                    onStartRecording: {
+                        navigation.recordingAction = nil
+                        navigation.recordingWorkspaceID = workspace.id
+                    },
+                    onStopRecording: {
+                        if navigation.recordingWorkspaceID == workspace.id {
+                            navigation.recordingWorkspaceID = nil
+                        }
+                    },
+                    onSelect: { newBinding in
+                        model.setShortcut(newBinding, forWorkspaceID: workspace.id)
+                    }
+                )
+            }
+
+            HStack(spacing: 10) {
+                Menu("Assign App…") {
+                    let available = runningApps.filter { !workspace.assignedBundleIdentifiers.contains($0.bundleID) }
+                    if available.isEmpty {
+                        Text("All running apps already assigned")
+                    } else {
+                        ForEach(available, id: \.bundleID) { app in
+                            Button(app.name) {
+                                var updated = workspace
+                                updated.assignedBundleIdentifiers.append(app.bundleID)
+                                updated.assignedBundleIdentifiers.sort()
+                                model.updateLogicalWorkspace(updated)
+                            }
+                        }
+                    }
+                }
+                .controlSize(.small)
+                .frame(width: 125)
+
+                if !workspace.assignedBundleIdentifiers.isEmpty {
+                    Toggle("Hide other apps on switch", isOn: Binding(
+                        get: { workspace.hideOtherApps },
+                        set: { newValue in
+                            var updated = workspace
+                            updated.hideOtherApps = newValue
+                            model.updateLogicalWorkspace(updated)
+                        }
+                    ))
+                    .controlSize(.small)
+                    .font(.caption)
+                } else {
+                    Text("Layout-only workspace (no apps pinned)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if !workspace.assignedBundleIdentifiers.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(workspace.assignedBundleIdentifiers, id: \.self) { bundleID in
+                            let appTitle = runningApps.first(where: { $0.bundleID == bundleID })?.name ?? bundleID
+                            HStack(spacing: 4) {
+                                Text(appTitle)
+                                    .font(.caption)
+                                Button {
+                                    var updated = workspace
+                                    updated.assignedBundleIdentifiers.removeAll { $0 == bundleID }
+                                    model.updateLogicalWorkspace(updated)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9, weight: .bold))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove \(appTitle) from \(workspace.displayName)")
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(Color.primary.opacity(0.08))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func runningExternalAppsAll() -> [(name: String, bundleID: String)] {
+        let ownBundle = Bundle.main.bundleIdentifier
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app -> (String, String)? in
+                guard let bundleID = app.bundleIdentifier, bundleID != ownBundle else { return nil }
+                return (app.localizedName ?? bundleID, bundleID)
+            }
+            .sorted { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
     }
 
     // MARK: - Excluded Apps Tab
