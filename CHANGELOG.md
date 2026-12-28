@@ -2,6 +2,16 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.2.1] - 2026-12-28
+
+### Added
+- **Update Progress Popup**: Clicking **Install & Relaunch** now opens a dedicated floating progress window displaying live download progress (loading bar, bytes downloaded, and percentage), a **Cancel** button, verification/installation status, and a **Relaunching TesserGrid…** message before restarting.
+
+### Improved & Fixed
+- **Updater Performance & Security**: Replaced byte-by-byte `@MainActor` download loops with chunked `URLSessionDownloadTask` streaming to disk (with a 100 MB cap and HTTPS-only redirects), moved SHA-256 verification off the main thread, added Team ID verification for signed builds, fixed stderr pipe draining in `runProcess`, and hardened the relaunch swap script.
+- **Settings Responsiveness & Accessibility**: Added buffered text fields for Desktop and App Workspace names (fixing space entry and eliminating per-keystroke disk writes), cached running-app & Mission Control shortcut lookups, added VoiceOver phase announcements and readable SF Symbol names, expanded remove-chip hit targets, and improved Increase Contrast styling.
+- **Workspace & Space Reliability**: Batched `AppleSymbolicHotKeys` checks, cancelled overlapping Space switches, cleared dangling layout IDs on layout reset, deduplicated default shortcuts on settings reset, included stale Desktop names/shortcuts in unused-override pruning, and prevented hiding all apps when no assigned workspace apps are running.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

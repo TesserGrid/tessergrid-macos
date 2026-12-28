@@ -86,6 +86,8 @@ private struct GitHubLatestReleaseResponse: Decodable {
 private enum UpdateInstallError: LocalizedError {
     case invalidDownloadURL
     case nonWritableLocation
+    case cancelled
+    case downloadTooLarge(Int64)
     case httpError(Int)
     case checksumMismatch
     case extractionFailed(String)
@@ -99,6 +101,10 @@ private enum UpdateInstallError: LocalizedError {
             "The update download URL is not from the official TesserGrid GitHub repository."
         case .nonWritableLocation:
             "Move TesserGrid.app into /Applications (or another writable folder) to enable one-click in-app updates."
+        case .cancelled:
+            "Update download cancelled."
+        case .downloadTooLarge(let limit):
+            "Update archive exceeds the maximum allowed size (\(UpdateChecker.formatByteCount(limit)))."
         case .httpError(let code):
             "Download failed with HTTP \(code)."
         case .checksumMismatch:
@@ -124,16 +130,23 @@ final class UpdateChecker {
     static let releasesPageURL = URL(string: "https://github.com/TesserGrid/tessergrid-macos/releases")!
     static let latestReleaseAPIURL = URL(string: "https://api.github.com/repos/TesserGrid/tessergrid-macos/releases/latest")!
     static let allowedDownloadPrefix = "https://github.com/TesserGrid/tessergrid-macos/releases/download/"
+    /// Hard upper bound (100 MB) for downloaded release archives.
+    static let maxDownloadBytes: Int64 = 100 * 1024 * 1024
 
     private static let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "com.tessergrid.app",
         category: "UpdateChecker"
     )
 
-    private(set) var status: UpdateStatus = .idle
+    private(set) var status: UpdateStatus = .idle {
+        didSet {
+            progressWindowController.update(status: status)
+        }
+    }
     private let currentVersionString: String
     private let urlSession: URLSession
     private let progressWindowController = UpdateProgressWindowController()
+    private var activeDownloadCoordinator: UpdateDownloadCoordinator?
 
     init(
         currentVersionString: String? = nil,
@@ -223,28 +236,36 @@ final class UpdateChecker {
 
         let expectedTotalBytes = targetRelease.assetSizeBytes.map { Int64($0) }
         status = .downloading(targetRelease, progress: 0, downloadedBytes: 0, totalBytes: expectedTotalBytes)
-        progressWindowController.show(checker: self)
+        progressWindowController.show(
+            initialStatus: status,
+            onCancel: { [weak self] in
+                self?.cancelActiveDownload()
+            }
+        )
 
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("TesserGrid-Update-\(UUID().uuidString)", isDirectory: true)
 
         do {
-            let zipData = try await downloadReleaseData(from: downloadURL, release: targetRelease)
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            let zipURL = tempDir.appendingPathComponent("update.zip")
+            try await downloadReleaseToFile(from: downloadURL, destinationURL: zipURL, release: targetRelease)
             status = .installing(targetRelease)
 
-            if let expectedSHA = targetRelease.expectedSHA256 {
-                let actualSHA = Self.sha256Hex(of: zipData)
-                guard actualSHA == expectedSHA else {
-                    throw UpdateInstallError.checksumMismatch
-                }
-            }
-
             let expectedBundleID = Bundle.main.bundleIdentifier ?? "com.tessergrid.app"
+            let expectedSHA = targetRelease.expectedSHA256
             let extractedAppURL = try await Task.detached(priority: .userInitiated) {
-                try Self.extractAndVerifyApp(
-                    zipData: zipData,
+                if let expectedSHA {
+                    let actualSHA = try Self.sha256Hex(ofFileAt: zipURL)
+                    guard actualSHA == expectedSHA else {
+                        throw UpdateInstallError.checksumMismatch
+                    }
+                }
+                return try Self.extractAndVerifyApp(
+                    zipURL: zipURL,
                     in: tempDir,
-                    expectedBundleID: expectedBundleID
+                    expectedBundleID: expectedBundleID,
+                    currentAppURL: currentAppURL
                 )
             }.value
 
@@ -259,6 +280,12 @@ final class UpdateChecker {
             Self.logger.info("Launched updater helper for \(targetRelease.tagName, privacy: .public); showing relaunching status before terminating.")
             try? await Task.sleep(for: .milliseconds(650))
             NSApp.terminate(nil)
+            // Fallback in case termination was cancelled by a modal sheet
+            progressWindowController.close()
+        } catch UpdateInstallError.cancelled {
+            try? FileManager.default.removeItem(at: tempDir)
+            progressWindowController.close()
+            status = .available(targetRelease)
         } catch {
             try? FileManager.default.removeItem(at: tempDir)
             progressWindowController.close()
@@ -269,6 +296,11 @@ final class UpdateChecker {
                 showInstallErrorAlert(message)
             }
         }
+    }
+
+    func cancelActiveDownload() {
+        activeDownloadCoordinator?.cancel()
+        activeDownloadCoordinator = nil
     }
 
     // MARK: - Pure Helpers (Unit Tested)
@@ -326,12 +358,23 @@ final class UpdateChecker {
         return hex
     }
 
-    static func sha256Hex(of data: Data) -> String {
+    nonisolated static func sha256Hex(of data: Data) -> String {
         let digest = SHA256.hash(data: data)
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    static func formatByteCount(_ bytes: Int64) -> String {
+    nonisolated static func sha256Hex(ofFileAt fileURL: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: fileURL)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 65_536), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        let digest = hasher.finalize()
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    nonisolated static func formatByteCount(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: max(0, bytes), countStyle: .file)
     }
 
@@ -376,7 +419,7 @@ final class UpdateChecker {
     PID="$1"
     SRC="$2"
     DST="$3"
-    TMPDIR="$4"
+    UPDATE_TMP="$4"
     BACKUP="${DST}.previous-$$"
 
     i=0
@@ -384,6 +427,11 @@ final class UpdateChecker {
       sleep 0.1
       i=$((i + 1))
     done
+
+    if kill -0 "$PID" 2>/dev/null; then
+      rm -rf "$UPDATE_TMP"
+      exit 1
+    fi
 
     rm -rf "$BACKUP"
     if [ -e "$DST" ]; then
@@ -393,13 +441,13 @@ final class UpdateChecker {
       if [ -e "$BACKUP" ]; then
         mv "$BACKUP" "$DST" || true
       fi
-      rm -rf "$TMPDIR"
+      rm -rf "$UPDATE_TMP"
       exit 1
     fi
 
     rm -rf "$BACKUP"
     xattr -dr com.apple.quarantine "$DST" 2>/dev/null || true
-    rm -rf "$TMPDIR"
+    rm -rf "$UPDATE_TMP"
     open -n "$DST"
     """
 
@@ -418,69 +466,48 @@ final class UpdateChecker {
 
     // MARK: - Private Download, Verification & Helper Launch
 
-    private func downloadReleaseData(from url: URL, release: ReleaseInfo) async throws -> Data {
+    private func downloadReleaseToFile(
+        from url: URL,
+        destinationURL: URL,
+        release: ReleaseInfo
+    ) async throws {
         var request = URLRequest(url: url)
-        request.timeoutInterval = 120
+        request.timeoutInterval = 180
         request.setValue("TesserGrid/\(currentVersionString)", forHTTPHeaderField: "User-Agent")
 
-        let (bytes, response) = try await urlSession.bytes(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw UpdateInstallError.httpError(0)
+        let fallbackTotalBytes = release.assetSizeBytes.map { Int64($0) }
+        let coordinator = UpdateDownloadCoordinator(
+            destinationURL: destinationURL,
+            maxBytes: Self.maxDownloadBytes,
+            fallbackTotalBytes: fallbackTotalBytes
+        ) { [weak self] downloadedBytes, totalBytes in
+            guard let self else { return }
+            let progress: Double? = (totalBytes.map { $0 > 0 ? min(1.0, Double(downloadedBytes) / Double($0)) : nil } ?? nil)
+            self.status = .downloading(
+                release,
+                progress: progress,
+                downloadedBytes: downloadedBytes,
+                totalBytes: totalBytes
+            )
         }
-        guard (200...299).contains(http.statusCode) else {
-            throw UpdateInstallError.httpError(http.statusCode)
-        }
-
-        let expectedBytes: Int64 = http.expectedContentLength > 0
-            ? http.expectedContentLength
-            : Int64(release.assetSizeBytes ?? 0)
-        let totalBytes: Int64? = expectedBytes > 0 ? expectedBytes : nil
-
-        var data = Data()
-        if expectedBytes > 0 {
-            data.reserveCapacity(Int(min(expectedBytes, Int64(Int.max))))
-        }
-
-        status = .downloading(release, progress: totalBytes != nil ? 0 : nil, downloadedBytes: 0, totalBytes: totalBytes)
-
-        var lastReportedProgress: Double = 0
-        var lastReportedBytes: Int64 = 0
-        for try await byte in bytes {
-            data.append(byte)
-            let count = Int64(data.count)
-            if let totalBytes, totalBytes > 0 {
-                let progress = min(1.0, Double(count) / Double(totalBytes))
-                if progress - lastReportedProgress >= 0.02 || count - lastReportedBytes >= 65_536 || count == totalBytes {
-                    lastReportedProgress = progress
-                    lastReportedBytes = count
-                    status = .downloading(release, progress: progress, downloadedBytes: count, totalBytes: totalBytes)
-                }
-            } else if count - lastReportedBytes >= 65_536 {
-                lastReportedBytes = count
-                status = .downloading(release, progress: nil, downloadedBytes: count, totalBytes: nil)
+        activeDownloadCoordinator = coordinator
+        defer {
+            if activeDownloadCoordinator === coordinator {
+                activeDownloadCoordinator = nil
             }
         }
-        let finalCount = Int64(data.count)
-        status = .downloading(
-            release,
-            progress: totalBytes != nil ? 1.0 : nil,
-            downloadedBytes: finalCount,
-            totalBytes: totalBytes ?? finalCount
-        )
-        return data
+        try await coordinator.download(request: request)
     }
 
     private nonisolated static func extractAndVerifyApp(
-        zipData: Data,
+        zipURL: URL,
         in tempDir: URL,
-        expectedBundleID: String
+        expectedBundleID: String,
+        currentAppURL: URL
     ) throws -> URL {
         let fm = FileManager.default
         let extractDir = tempDir.appendingPathComponent("extracted", isDirectory: true)
-        let zipURL = tempDir.appendingPathComponent("update.zip")
-
         try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
-        try zipData.write(to: zipURL, options: .atomic)
 
         let dittoResult = try runProcess(
             executable: "/usr/bin/ditto",
@@ -516,7 +543,33 @@ final class UpdateChecker {
             )
         }
 
+        if let currentTeamID = teamIdentifier(ofAppAt: currentAppURL) {
+            let candidateTeamID = teamIdentifier(ofAppAt: candidateApp)
+            guard candidateTeamID == currentTeamID else {
+                throw UpdateInstallError.invalidCodeSignature("Signing team identifier mismatch.")
+            }
+        }
+
         return candidateApp
+    }
+
+    private nonisolated static func teamIdentifier(ofAppAt appURL: URL) -> String? {
+        guard let result = try? runProcess(
+            executable: "/usr/bin/codesign",
+            arguments: ["-dvv", appURL.path]
+        ), result.status == 0 else {
+            return nil
+        }
+        for line in result.stderr.split(separator: "\n") {
+            let prefix = "TeamIdentifier="
+            if line.hasPrefix(prefix) {
+                let value = String(line.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty && value.lowercased() != "not set" {
+                    return value
+                }
+            }
+        }
+        return nil
     }
 
     private nonisolated static func launchSwapAndRelaunchHelper(
@@ -557,8 +610,9 @@ final class UpdateChecker {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = stderrPipe
         try process.run()
-        process.waitUntilExit()
+        // Drain stderr BEFORE waitUntilExit to prevent pipe buffer deadlocks
         let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
         let stderrText = String(decoding: stderrData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return (process.terminationStatus, stderrText)
     }
@@ -633,32 +687,215 @@ final class UpdateChecker {
     }
 }
 
+/// Background chunked download delegate enforcing HTTPS redirects, size caps, and throttled main-actor progress.
+private final class UpdateDownloadCoordinator: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let destinationURL: URL
+    private let maxBytes: Int64
+    private let fallbackTotalBytes: Int64?
+    private let onProgress: @MainActor (Int64, Int64?) -> Void
+
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var session: URLSession?
+    private var task: URLSessionDownloadTask?
+    private var isCancelled = false
+    private var lastReportedTime: CFTimeInterval = 0
+    private var lastReportedBytes: Int64 = 0
+
+    init(
+        destinationURL: URL,
+        maxBytes: Int64,
+        fallbackTotalBytes: Int64?,
+        onProgress: @escaping @MainActor (Int64, Int64?) -> Void
+    ) {
+        self.destinationURL = destinationURL
+        self.maxBytes = maxBytes
+        self.fallbackTotalBytes = fallbackTotalBytes
+        self.onProgress = onProgress
+    }
+
+    func download(request: URLRequest) async throws {
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            startDownload(request: request, continuation: cont)
+        }
+    }
+
+    private func startDownload(request: URLRequest, continuation cont: CheckedContinuation<Void, Error>) {
+        lock.lock()
+        if isCancelled {
+            lock.unlock()
+            cont.resume(throwing: UpdateInstallError.cancelled)
+            return
+        }
+        self.continuation = cont
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 300
+        let urlSession = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        let downloadTask = urlSession.downloadTask(with: request)
+        self.session = urlSession
+        self.task = downloadTask
+        lock.unlock()
+        downloadTask.resume()
+    }
+
+    func cancel() {
+        lock.lock()
+        isCancelled = true
+        let activeTask = task
+        let activeSession = session
+        lock.unlock()
+        activeTask?.cancel()
+        activeSession?.invalidateAndCancel()
+        finish(with: .failure(UpdateInstallError.cancelled))
+    }
+
+    private func finish(with result: Result<Void, Error>) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        let activeSession = session
+        session = nil
+        task = nil
+        lock.unlock()
+
+        activeSession?.finishTasksAndInvalidate()
+        switch result {
+        case .success:
+            cont?.resume()
+        case .failure(let err):
+            cont?.resume(throwing: err)
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard request.url?.scheme?.lowercased() == "https" else {
+            completionHandler(nil)
+            task.cancel()
+            finish(with: .failure(UpdateInstallError.invalidDownloadURL))
+            return
+        }
+        completionHandler(request)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        if totalBytesWritten > maxBytes || totalBytesExpectedToWrite > maxBytes {
+            downloadTask.cancel()
+            finish(with: .failure(UpdateInstallError.downloadTooLarge(maxBytes)))
+            return
+        }
+
+        let resolvedTotal: Int64? = totalBytesExpectedToWrite > 0
+            ? totalBytesExpectedToWrite
+            : fallbackTotalBytes
+        let now = CFAbsoluteTimeGetCurrent()
+        lock.lock()
+        let shouldReport = (now - lastReportedTime >= 0.05)
+            || (totalBytesWritten - lastReportedBytes >= 65_536)
+            || (resolvedTotal.map { totalBytesWritten >= $0 } ?? false)
+        if shouldReport {
+            lastReportedTime = now
+            lastReportedBytes = totalBytesWritten
+        }
+        lock.unlock()
+
+        guard shouldReport else { return }
+        let callback = onProgress
+        Task { @MainActor in
+            callback(totalBytesWritten, resolvedTotal)
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            finish(with: .failure(UpdateInstallError.httpError(http.statusCode)))
+            return
+        }
+        do {
+            let fm = FileManager.default
+            let attrs = try fm.attributesOfItem(atPath: location.path)
+            if let fileSize = (attrs[.size] as? NSNumber)?.int64Value, fileSize > maxBytes {
+                finish(with: .failure(UpdateInstallError.downloadTooLarge(maxBytes)))
+                return
+            }
+            if fm.fileExists(atPath: destinationURL.path) {
+                try fm.removeItem(at: destinationURL)
+            }
+            try fm.moveItem(at: location, to: destinationURL)
+            let finalSize = ((try? fm.attributesOfItem(atPath: destinationURL.path)[.size]) as? NSNumber)?.int64Value ?? 0
+            let callback = onProgress
+            Task { @MainActor in
+                callback(finalSize, finalSize > 0 ? finalSize : self.fallbackTotalBytes)
+            }
+            finish(with: .success(()))
+        } catch {
+            finish(with: .failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error else { return }
+        if (error as NSError).code == NSURLErrorCancelled {
+            finish(with: .failure(UpdateInstallError.cancelled))
+        } else {
+            finish(with: .failure(error))
+        }
+    }
+}
+
+/// Decoupled observable state for the update progress popup (avoids retaining `UpdateChecker`).
+@MainActor
+@Observable
+private final class UpdateProgressModel {
+    var status: UpdateStatus = .idle
+    var onCancel: (() -> Void)?
+}
+
 /// Floating native progress popup displayed during one-click Install & Relaunch updates.
 @MainActor
 private final class UpdateProgressWindowController {
     private var window: NSWindow?
+    private let model = UpdateProgressModel()
+    private var lastAnnouncedPhase: String = ""
 
-    func show(checker: UpdateChecker) {
-        let hostingView = NSHostingView(rootView: UpdateProgressView(checker: checker))
+    func show(initialStatus: UpdateStatus, onCancel: @escaping () -> Void) {
+        model.status = initialStatus
+        model.onCancel = onCancel
+        lastAnnouncedPhase = ""
+        announcePhaseIfNeeded(for: initialStatus)
+
         if let existing = window {
-            existing.contentView = hostingView
             NSApp.activate()
             existing.center()
             existing.makeKeyAndOrderFront(nil)
             return
         }
 
-        let panel = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 390, height: 152),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
-        )
+        let hostingController = NSHostingController(rootView: UpdateProgressView(model: model))
+        hostingController.sizingOptions = .intrinsicContentSize
+
+        let panel = NSWindow(contentViewController: hostingController)
         panel.title = "Updating TesserGrid"
+        panel.styleMask = [.titled]
         panel.isReleasedWhenClosed = false
         panel.level = .floating
         panel.collectionBehavior = [.moveToActiveSpace]
-        panel.contentView = hostingView
         panel.center()
 
         NSApp.activate()
@@ -666,49 +903,104 @@ private final class UpdateProgressWindowController {
         self.window = panel
     }
 
+    func update(status: UpdateStatus) {
+        model.status = status
+        announcePhaseIfNeeded(for: status)
+    }
+
     func close() {
+        model.onCancel = nil
         window?.orderOut(nil)
         window?.close()
         window = nil
     }
+
+    private func announcePhaseIfNeeded(for status: UpdateStatus) {
+        guard NSWorkspace.shared.isVoiceOverEnabled else { return }
+        let phase: String
+        switch status {
+        case .downloading(let release, _, _, _):
+            phase = "Downloading TesserGrid \(release.tagName)"
+        case .installing(let release):
+            phase = "Verifying and installing TesserGrid \(release.tagName)"
+        case .relaunching:
+            phase = "Relaunching TesserGrid"
+        default:
+            return
+        }
+        guard phase != lastAnnouncedPhase else { return }
+        lastAnnouncedPhase = phase
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: phase,
+                .priority: NSAccessibilityPriorityLevel.high.rawValue
+            ]
+        )
+    }
 }
 
 private struct UpdateProgressView: View {
-    let checker: UpdateChecker
+    let model: UpdateProgressModel
+
+    private var release: ReleaseInfo? {
+        switch model.status {
+        case .available(let info), .downloading(let info, _, _, _), .installing(let info), .relaunching(let info):
+            info
+        default:
+            nil
+        }
+    }
+
+    private var isDownloading: Bool {
+        if case .downloading = model.status { return true }
+        return false
+    }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 56, height: 56)
-                .accessibilityHidden(true)
+        VStack(alignment: .trailing, spacing: 14) {
+            HStack(alignment: .center, spacing: 16) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 56, height: 56)
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(headingText)
-                        .font(.headline)
-                    if let release = checker.availableRelease {
-                        Text("TesserGrid \(release.tagName)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(headingText)
+                            .font(.headline)
+                        if let release {
+                            Text("TesserGrid \(release.tagName)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     }
+
+                    progressBarView
+
+                    Text(UpdateChecker.progressMessage(for: model.status))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                progressBarView
-
-                Text(UpdateChecker.progressMessage(for: checker.status))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if isDownloading, let onCancel = model.onCancel {
+                Button("Cancel") {
+                    onCancel()
+                }
+                .keyboardShortcut(.cancelAction)
+                .controlSize(.small)
+            }
         }
         .padding(20)
-        .frame(width: 390)
+        .frame(width: 396)
     }
 
     private var headingText: String {
-        switch checker.status {
+        switch model.status {
         case .relaunching:
             "Relaunching TesserGrid…"
         case .installing:
@@ -720,21 +1012,31 @@ private struct UpdateProgressView: View {
 
     @ViewBuilder
     private var progressBarView: some View {
-        switch checker.status {
+        switch model.status {
         case .downloading(_, let progress, _, _):
             if let progress {
-                ProgressView(value: min(max(progress, 0), 1))
+                let clamped = min(max(progress, 0), 1)
+                ProgressView(value: clamped)
                     .progressViewStyle(.linear)
+                    .accessibilityLabel("Update download progress")
+                    .accessibilityValue("\(Int((clamped * 100).rounded())) percent")
             } else {
                 ProgressView()
                     .progressViewStyle(.linear)
+                    .accessibilityLabel("Downloading update")
             }
-        case .installing, .relaunching:
+        case .installing:
             ProgressView()
                 .progressViewStyle(.linear)
+                .accessibilityLabel("Installing update")
+        case .relaunching:
+            ProgressView()
+                .progressViewStyle(.linear)
+                .accessibilityLabel("Relaunching TesserGrid")
         default:
             ProgressView(value: 0)
                 .progressViewStyle(.linear)
+                .accessibilityLabel("Update progress")
         }
     }
 }

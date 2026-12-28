@@ -10,15 +10,18 @@ struct TesserGridApp: App {
         MenuBarExtra {
             MenuBarContentView(model: model)
         } label: {
+            let workspaceLabel = model.showWorkspaceNameInMenuBar ? model.menuBarWorkspaceLabel : nil
             HStack(spacing: 4) {
                 Image(model.hasAccessibilityAccess ? "MenuBarIcon" : "MenuBarIconBadge")
-                if model.showWorkspaceNameInMenuBar, let workspaceLabel = model.menuBarWorkspaceLabel {
+                if let workspaceLabel {
                     Text(workspaceLabel)
+                        .lineLimit(1)
                 }
             }
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(
                 model.hasAccessibilityAccess
-                    ? (model.menuBarWorkspaceLabel.map { "TesserGrid — \($0)" } ?? "TesserGrid")
+                    ? (workspaceLabel.map { "TesserGrid — \($0)" } ?? "TesserGrid")
                     : "TesserGrid — Accessibility Permission Required"
             )
         }

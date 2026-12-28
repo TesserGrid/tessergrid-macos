@@ -224,11 +224,32 @@ final class SpaceManager {
         return nil
     }
 
+    private var pendingSwitchTask: Task<Void, Never>?
+
     /// Returns whether macOS Mission Control's built-in "Switch to Desktop N" shortcut is enabled
     /// for `space`, enabling 1-hop direct jumps across any monitor.
     func isDirectSwitchEnabled(for space: SpaceInfo) -> Bool {
         guard let globalIndex = space.globalDesktopIndex else { return false }
         return Self.directSwitchHotkey(forGlobalDesktopIndex: globalIndex) != nil
+    }
+
+    /// Reads `AppleSymbolicHotKeys` once and returns sorted global Desktop numbers among `spaces`
+    /// that match `hasShortcut` while macOS's built-in "Switch to Desktop N" shortcut is disabled.
+    func desktopNumbersNeedingMissionControlShortcut(
+        in spaces: [SpaceInfo],
+        hasShortcut: (SpaceInfo) -> Bool
+    ) -> [Int] {
+        let hotKeys = Self.readSymbolicHotKeysDictionary()
+        return spaces.compactMap { space -> Int? in
+            guard hasShortcut(space),
+                  let globalIndex = space.globalDesktopIndex,
+                  (1...16).contains(globalIndex),
+                  Self.parseSymbolicHotkey(from: hotKeys, key: String(117 + globalIndex)) == nil else {
+                return nil
+            }
+            return globalIndex
+        }
+        .sorted()
     }
 
     /// Switches macOS to the target Desktop Space using either:
@@ -249,7 +270,7 @@ final class SpaceManager {
 
         if let globalIndex = target.globalDesktopIndex,
            let directHotkey = Self.directSwitchHotkey(forGlobalDesktopIndex: globalIndex) {
-            Self.postMissionControlShortcutAfterModifierRelease(directHotkey)
+            postMissionControlShortcutAfterModifierRelease(directHotkey)
             return .switchedDirectly
         }
 
@@ -270,7 +291,7 @@ final class SpaceManager {
             let stepKey = delta < 0 ? "79" : "81"
             if let stepHotkey = Self.symbolicHotkey(forKey: stepKey) {
                 let steps = abs(delta)
-                Self.postMissionControlShortcutAfterModifierRelease(stepHotkey, repeatCount: steps)
+                postMissionControlShortcutAfterModifierRelease(stepHotkey, repeatCount: steps)
                 return .steppedSpaces(steps: steps)
             }
         }
@@ -281,14 +302,15 @@ final class SpaceManager {
         return .spaceNotFound
     }
 
-    /// Reads macOS's `com.apple.symbolichotkeys` dictionary for Mission Control shortcut `key`
-    /// (`"118"`..`"133"` for Desktop 1..16, `"79"` for Move left, `"81"` for Move right).
-    static func symbolicHotkey(forKey key: String) -> MissionControlShortcut? {
-        guard let allHotKeys = CFPreferencesCopyAppValue(
+    private static func readSymbolicHotKeysDictionary() -> [String: Any] {
+        (CFPreferencesCopyAppValue(
             "AppleSymbolicHotKeys" as CFString,
             "com.apple.symbolichotkeys" as CFString
-        ) as? [String: Any],
-              let entry = allHotKeys[key] as? [String: Any],
+        ) as? [String: Any]) ?? [:]
+    }
+
+    private static func parseSymbolicHotkey(from allHotKeys: [String: Any], key: String) -> MissionControlShortcut? {
+        guard let entry = allHotKeys[key] as? [String: Any],
               let enabled = entry["enabled"] as? NSNumber,
               enabled.boolValue,
               let value = entry["value"] as? [String: Any],
@@ -313,6 +335,12 @@ final class SpaceManager {
         return MissionControlShortcut(keyCode: CGKeyCode(rawKeyCode), flags: flags)
     }
 
+    /// Reads macOS's `com.apple.symbolichotkeys` dictionary for Mission Control shortcut `key`
+    /// (`"118"`..`"133"` for Desktop 1..16, `"79"` for Move left, `"81"` for Move right).
+    static func symbolicHotkey(forKey key: String) -> MissionControlShortcut? {
+        parseSymbolicHotkey(from: readSymbolicHotKeysDictionary(), key: key)
+    }
+
     static func directSwitchHotkey(forGlobalDesktopIndex index: Int) -> MissionControlShortcut? {
         guard (1...16).contains(index) else { return nil }
         return symbolicHotkey(forKey: String(117 + index))
@@ -320,14 +348,17 @@ final class SpaceManager {
 
     /// Waits briefly for physically held trigger modifiers (e.g. Option from `⌥2`) to release
     /// so Mission Control receives the clean symbolic shortcut without modifier bleed.
-    private static func postMissionControlShortcutAfterModifierRelease(
+    /// Cancels any previous in-flight switch to prevent interleaved synthetic keystrokes.
+    private func postMissionControlShortcutAfterModifierRelease(
         _ shortcut: MissionControlShortcut,
         repeatCount: Int = 1
     ) {
+        pendingSwitchTask?.cancel()
         let targetModifierBits = shortcut.flags.intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand])
-        Task { @MainActor in
-            let maxAttempts = 12 // ~180 ms cap
+        pendingSwitchTask = Task { @MainActor in
+            let maxAttempts = 20 // ~300 ms cap
             for _ in 0..<maxAttempts {
+                guard !Task.isCancelled else { return }
                 let held = Self.currentModifierFlags()
                 let conflicting = held.subtracting(targetModifierBits)
                 if conflicting.isEmpty {
@@ -338,6 +369,7 @@ final class SpaceManager {
 
             let count = max(1, repeatCount)
             for idx in 0..<count {
+                guard !Task.isCancelled else { return }
                 Self.postKeyboardShortcut(shortcut)
                 if idx + 1 < count {
                     try? await Task.sleep(for: .milliseconds(180))
@@ -347,13 +379,8 @@ final class SpaceManager {
     }
 
     private static func currentModifierFlags() -> CGEventFlags {
-        let raw = NSEvent.modifierFlags.intersection([.control, .option, .shift, .command])
-        var flags: CGEventFlags = []
-        if raw.contains(.control) { flags.insert(.maskControl) }
-        if raw.contains(.option) { flags.insert(.maskAlternate) }
-        if raw.contains(.shift) { flags.insert(.maskShift) }
-        if raw.contains(.command) { flags.insert(.maskCommand) }
-        return flags
+        let hidFlags = CGEventSource.flagsState(.hidSystemState)
+        return hidFlags.intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand])
     }
 
     private static func postKeyboardShortcut(_ shortcut: MissionControlShortcut) {
@@ -431,6 +458,7 @@ final class SpaceManager {
                         cgSpaceID: id64,
                         displayID: displayID,
                         desktopIndex: type == 0 ? 1 : nil,
+                        globalDesktopIndex: nil,
                         isUserDesktop: type == 0,
                         isCurrent: true
                     )

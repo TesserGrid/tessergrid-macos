@@ -225,30 +225,41 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         workspaceAssignments.removeValue(forKey: key)
     }
 
-    /// Counts persisted workspace overrides whose `spaceID` is no longer present in `knownSpaceIDs`.
+    /// Counts persisted workspace overrides, custom names, and shortcuts whose `spaceID` is no longer in `knownSpaceIDs`.
     /// Returns `0` when `knownSpaceIDs` is empty to guard against transient Space query unavailability.
     public func unusedWorkspaceAssignmentCount(knownSpaceIDs: Set<String>) -> Int {
         guard !knownSpaceIDs.isEmpty else { return 0 }
-        return workspaceAssignments.keys.reduce(into: 0) { count, key in
+        let staleAssignments = workspaceAssignments.keys.reduce(into: 0) { count, key in
             if let spaceID = Self.extractSpaceID(fromWorkspaceKey: key), !knownSpaceIDs.contains(spaceID) {
                 count += 1
             }
         }
+        let staleNames = spaceNames.keys.reduce(into: 0) { count, spaceID in
+            if !knownSpaceIDs.contains(spaceID) { count += 1 }
+        }
+        let staleShortcuts = spaceShortcuts.keys.reduce(into: 0) { count, spaceID in
+            if !knownSpaceIDs.contains(spaceID) { count += 1 }
+        }
+        return staleAssignments + staleNames + staleShortcuts
     }
 
-    /// Removes persisted workspace overrides (and stale custom Space names) whose `spaceID`
+    /// Removes persisted workspace overrides, stale custom Space names, and stale Space shortcuts whose `spaceID`
     /// is no longer in `keepingSpaceIDs`. No-ops and returns `0` when `keepingSpaceIDs` is empty.
     @discardableResult
     public mutating func pruneWorkspaceAssignments(keepingSpaceIDs: Set<String>) -> Int {
         guard !keepingSpaceIDs.isEmpty else { return 0 }
-        let before = workspaceAssignments.count
+        let beforeAssignments = workspaceAssignments.count
+        let beforeNames = spaceNames.count
+        let beforeShortcuts = spaceShortcuts.count
         workspaceAssignments = workspaceAssignments.filter { key, _ in
             guard let spaceID = Self.extractSpaceID(fromWorkspaceKey: key) else { return false }
             return keepingSpaceIDs.contains(spaceID)
         }
         spaceNames = spaceNames.filter { keepingSpaceIDs.contains($0.key) }
         spaceShortcuts = spaceShortcuts.filter { keepingSpaceIDs.contains($0.key) }
-        return before - workspaceAssignments.count
+        return (beforeAssignments - workspaceAssignments.count)
+            + (beforeNames - spaceNames.count)
+            + (beforeShortcuts - spaceShortcuts.count)
     }
 
     /// Inserts a new layout or replaces an existing one with the same `id`.
@@ -282,13 +293,19 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     }
 
     /// Resets all grid layouts and display/workspace assignments back to the built-in starter presets,
-    /// preserving `settings`.
+    /// preserving `settings` and App Workspaces (clearing any layout references to deleted layouts).
     public mutating func resetLayoutsToDefaults() {
         let presets = GridLayout.starterPresets()
+        let validIDs = Set(presets.map(\.id))
         layouts = presets
         defaultLayoutID = presets[0].id
         displayAssignments = [:]
         workspaceAssignments = [:]
+        for idx in logicalWorkspaces.indices {
+            if let lid = logicalWorkspaces[idx].layoutID, !validIDs.contains(lid) {
+                logicalWorkspaces[idx].layoutID = nil
+            }
+        }
     }
 }
 

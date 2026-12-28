@@ -302,15 +302,9 @@ final class AppModel {
     /// Returns sorted global Desktop numbers among `spaces` that have a TesserGrid shortcut assigned
     /// while macOS's built-in "Switch to Desktop N" Mission Control shortcut is currently disabled.
     func desktopNumbersNeedingMissionControlShortcut(in spaces: [SpaceInfo]) -> [Int] {
-        spaces.compactMap { space -> Int? in
-            guard state.shortcut(forSpaceID: space.id) != nil,
-                  let globalIndex = space.globalDesktopIndex,
-                  !spaceManager.isDirectSwitchEnabled(for: space) else {
-                return nil
-            }
-            return globalIndex
+        spaceManager.desktopNumbersNeedingMissionControlShortcut(in: spaces) { space in
+            state.shortcut(forSpaceID: space.id) != nil
         }
-        .sorted()
     }
 
     func openMissionControlKeyboardShortcuts() {
@@ -410,7 +404,9 @@ final class AppModel {
                 labels.append(displayName(for: space))
             }
         }
-        return labels.isEmpty ? activeWorkspaceDisplayName : labels.joined(separator: " · ")
+        let joined = labels.isEmpty ? activeWorkspaceDisplayName : labels.joined(separator: " · ")
+        guard let joined, joined.count > 42 else { return joined }
+        return String(joined.prefix(41)) + "…"
     }
 
     func activeSpace(forDisplayID displayID: String) -> SpaceInfo? {
@@ -486,9 +482,13 @@ final class AppModel {
     @discardableResult
     func pruneUnusedWorkspaceAssignments() -> Int {
         spaceManager.refresh()
+        let beforeShortcuts = state.spaceShortcuts
         let removed = state.pruneWorkspaceAssignments(keepingSpaceIDs: spaceManager.allKnownSpaceIDs)
         if removed > 0 {
             persist()
+            if state.spaceShortcuts != beforeShortcuts {
+                registerAllHotkeys()
+            }
         }
         return removed
     }
@@ -716,7 +716,9 @@ final class AppModel {
     }
 
     func updateLogicalWorkspace(_ workspace: LogicalWorkspace) {
-        if let shortcut = workspace.shortcut {
+        let previousShortcut = state.logicalWorkspaces.first(where: { $0.id == workspace.id })?.shortcut
+        let shortcutChanged = previousShortcut != workspace.shortcut
+        if shortcutChanged, let shortcut = workspace.shortcut {
             removeDuplicateShortcut(
                 shortcut,
                 excludingAction: nil,
@@ -726,7 +728,9 @@ final class AppModel {
         }
         state.upsertLogicalWorkspace(workspace)
         persist()
-        registerAllHotkeys()
+        if shortcutChanged {
+            registerAllHotkeys()
+        }
     }
 
     func setShortcut(_ binding: ShortcutBinding?, forWorkspaceID workspaceID: UUID) {
@@ -803,17 +807,27 @@ final class AppModel {
             $0.activationPolicy == .regular && !$0.isTerminated
         }
 
+        let matchingApps = regularApps.filter { app in
+            guard let bundleID = app.bundleIdentifier, bundleID != ownBundle else { return false }
+            return assigned.contains(bundleID)
+        }
+        guard !matchingApps.isEmpty else { return }
+
         var firstActivated = false
-        for app in regularApps {
-            guard let bundleID = app.bundleIdentifier, bundleID != ownBundle else { continue }
-            if assigned.contains(bundleID) {
-                app.unhide()
-                if !firstActivated {
-                    app.activate()
-                    firstActivated = true
+        for app in matchingApps {
+            app.unhide()
+            if !firstActivated {
+                app.activate()
+                firstActivated = true
+            }
+        }
+
+        if hideOthers {
+            for app in regularApps {
+                guard let bundleID = app.bundleIdentifier, bundleID != ownBundle else { continue }
+                if !assigned.contains(bundleID) && !excluded.contains(bundleID) {
+                    app.hide()
                 }
-            } else if hideOthers && !excluded.contains(bundleID) {
-                app.hide()
             }
         }
     }
@@ -842,6 +856,12 @@ final class AppModel {
 
     func resetShortcutsToDefaults() {
         state.settings.shortcuts = ShortcutBinding.defaults
+        deduplicateDefaultShortcutsFromWorkspacesAndSpaces()
+        persist()
+        registerAllHotkeys()
+    }
+
+    private func deduplicateDefaultShortcutsFromWorkspacesAndSpaces() {
         for defaultBinding in ShortcutBinding.defaults.values {
             for idx in state.logicalWorkspaces.indices where state.logicalWorkspaces[idx].shortcut == defaultBinding {
                 state.logicalWorkspaces[idx].shortcut = nil
@@ -850,8 +870,6 @@ final class AppModel {
                 state.spaceShortcuts.removeValue(forKey: spaceID)
             }
         }
-        persist()
-        registerAllHotkeys()
     }
 
     private func removeDuplicateShortcut(
@@ -911,6 +929,7 @@ final class AppModel {
         }
 
         state.settings = defaults
+        deduplicateDefaultShortcutsFromWorkspacesAndSpaces()
         persist()
         registerAllHotkeys()
         syncDragMonitorState()

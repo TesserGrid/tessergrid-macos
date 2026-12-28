@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Bindable var model: AppModel
     var navigation: SettingsNavigationState
 
@@ -18,6 +19,9 @@ struct SettingsView: View {
     @State private var showResetOptionsConfirmation: Bool = false
     @State private var pendingAssignedGridSelection: PendingAssignedGridSelection?
     @State private var assignedGridPickerResetToken: Int = 0
+    @State private var cachedRunningApps: [(name: String, bundleID: String)] = []
+    @State private var cachedAppNamesByBundleID: [String: String] = [:]
+    @State private var cachedNeedingMissionControl: [Int] = []
 
     private struct PendingAssignedGridSelection {
         let layout: GridCore.GridLayout
@@ -46,17 +50,32 @@ struct SettingsView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: navigation.selectedTab)
         .onAppear {
             syncDisplayAndSpaceSelection()
+            refreshWorkspacesCaches()
         }
         .onChange(of: navigation.selectedTab) { _, newTab in
             if newTab == .grid || newTab == .workspaces {
                 syncDisplayAndSpaceSelection()
+                refreshWorkspacesCaches()
             }
         }
         .onChange(of: model.displays) { _, _ in
             syncDisplayAndSpaceSelection()
+            refreshWorkspacesCaches()
         }
         .onChange(of: model.spaceManager.snapshot) { _, _ in
             syncDisplayAndSpaceSelection(refreshSpaces: false)
+            refreshWorkspacesCaches()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
+            refreshRunningAppsCache()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
+            refreshRunningAppsCache()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            if navigation.selectedTab == .workspaces {
+                refreshWorkspacesCaches()
+            }
         }
         .onChange(of: navigation.recordingAction) { _, _ in
             model.setHotkeysPaused(navigation.isRecordingAnyShortcut)
@@ -73,7 +92,7 @@ struct SettingsView: View {
         }
         .alert("Reset All Options to Defaults?", isPresented: $showResetOptionsConfirmation) {
             Button("Reset Options", role: .destructive) {
-                navigation.recordingAction = nil
+                navigation.clearRecording()
                 model.resetAllSettingsToDefaults()
             }
             Button("Cancel", role: .cancel) {}
@@ -245,19 +264,25 @@ struct SettingsView: View {
                             Text("Check Now")
                         }
                     }
+                    .accessibilityLabel(model.updateChecker.isBusy ? "Checking for updates" : "Check Now")
                     .disabled(model.updateChecker.isBusy)
                 }
 
                 if case .downloading(_, let progress, _, _) = model.updateChecker.status {
                     if let progress {
                         ProgressView(value: progress)
+                            .accessibilityLabel("Update download progress")
+                            .accessibilityValue("\(Int((progress * 100).rounded())) percent")
                     } else {
                         ProgressView()
+                            .accessibilityLabel("Downloading update")
                     }
                 } else if case .installing = model.updateChecker.status {
                     ProgressView()
+                        .accessibilityLabel("Installing update")
                 } else if case .relaunching = model.updateChecker.status {
                     ProgressView()
+                        .accessibilityLabel("Relaunching TesserGrid")
                 } else if case .available(let release) = model.updateChecker.status {
                     HStack(spacing: 8) {
                         if release.canInstallDirectly && model.updateChecker.canInstallInPlace {
@@ -694,8 +719,8 @@ struct SettingsView: View {
         let targetDisplayID = targetDisplay?.id ?? model.activeDisplayID
         let spaces = model.userSpaces(forDisplayID: targetDisplayID)
         let activeSpaceID = model.activeSpaceID(forDisplayID: targetDisplayID)
-        let runningApps = runningExternalAppsAll()
-        let needingMissionControl = model.desktopNumbersNeedingMissionControlShortcut(in: spaces)
+        let runningApps = cachedRunningApps
+        let needingMissionControl = cachedNeedingMissionControl
 
         return Form {
             Section {
@@ -791,11 +816,13 @@ struct SettingsView: View {
                     HStack(spacing: 10) {
                         Text("Monitor")
                             .foregroundStyle(.primary)
+                            .accessibilityHidden(true)
                         Picker("Monitor", selection: Binding(
                             get: { targetDisplayID },
                             set: { newDisplayID in
                                 model.spaceManager.refresh()
                                 selectedDisplayID = newDisplayID
+                                refreshMissionControlCache(forDisplayID: newDisplayID)
                             }
                         )) {
                             ForEach(displays) { display in
@@ -847,23 +874,28 @@ struct SettingsView: View {
                                         .foregroundStyle(.tint)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 2)
-                                        .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                                        .background(
+                                            Capsule().fill(Color.accentColor.opacity(0.14))
+                                        )
+                                        .overlay(
+                                            Capsule().strokeBorder(
+                                                Color.accentColor.opacity(colorSchemeContrast == .increased ? 0.75 : 0.25),
+                                                lineWidth: 0.75
+                                            )
+                                        )
                                 }
                             }
                             .frame(width: 124, alignment: .leading)
 
                             HStack(spacing: 6) {
-                                TextField(
-                                    "",
-                                    text: Binding(
-                                        get: { model.customSpaceName(forSpaceID: space.id) },
-                                        set: { model.setCustomSpaceName($0, forSpaceID: space.id) }
-                                    ),
-                                    prompt: Text("e.g. Work")
+                                BufferedTextField(
+                                    persistedText: model.customSpaceName(forSpaceID: space.id),
+                                    prompt: "e.g. Work",
+                                    accessibilityLabel: "Custom name for \(space.displayName)",
+                                    onCommit: { newName in
+                                        model.setCustomSpaceName(newName, forSpaceID: space.id)
+                                    }
                                 )
-                                .labelsHidden()
-                                .textFieldStyle(.roundedBorder)
-                                .accessibilityLabel("Custom name for \(space.displayName)")
 
                                 if !model.customSpaceName(forSpaceID: space.id).isEmpty {
                                     Button {
@@ -884,7 +916,7 @@ struct SettingsView: View {
                                     Image(systemName: "exclamationmark.triangle.fill")
                                         .foregroundStyle(.orange)
                                         .help("This shortcut conflicts with macOS or another application and could not be registered.")
-                                        .accessibilityLabel("Shortcut conflict warning")
+                                        .accessibilityLabel("Shortcut conflict for \(model.displayName(for: space))")
                                 }
 
                                 ShortcutRecorderButton(
@@ -903,6 +935,7 @@ struct SettingsView: View {
                                     },
                                     onSelect: { newBinding in
                                         model.setShortcut(newBinding, forSpaceID: space.id)
+                                        refreshMissionControlCache(forDisplayID: targetDisplayID)
                                     }
                                 )
                             }
@@ -953,7 +986,7 @@ struct SettingsView: View {
                             updated.symbolName = symbol
                             model.updateLogicalWorkspace(updated)
                         } label: {
-                            Label(symbol, systemImage: symbol)
+                            Label(LogicalWorkspace.symbolDisplayName(for: symbol), systemImage: symbol)
                         }
                     }
                 } label: {
@@ -963,20 +996,18 @@ struct SettingsView: View {
                 .menuStyle(.borderlessButton)
                 .frame(width: 30)
                 .help("Change workspace icon")
-                .accessibilityLabel("Workspace icon for \(workspace.displayName)")
+                .accessibilityLabel("Workspace icon for \(workspace.displayName): \(LogicalWorkspace.symbolDisplayName(for: workspace.symbolName))")
 
-                TextField(
-                    "Workspace Name",
-                    text: Binding(
-                        get: { workspace.name },
-                        set: { newName in
-                            var updated = workspace
-                            updated.name = newName
-                            model.updateLogicalWorkspace(updated)
-                        }
-                    )
+                BufferedTextField(
+                    persistedText: workspace.name,
+                    prompt: "Workspace Name",
+                    accessibilityLabel: "Name for workspace \(workspace.displayName)",
+                    onCommit: { newName in
+                        var updated = workspace
+                        updated.name = newName
+                        model.updateLogicalWorkspace(updated)
+                    }
                 )
-                .textFieldStyle(.roundedBorder)
                 .frame(minWidth: 120)
 
                 Spacer()
@@ -985,11 +1016,13 @@ struct SettingsView: View {
                     Label("Active", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.green)
+                        .accessibilityLabel("\(workspace.displayName) is active")
                 } else {
                     Button("Switch") {
                         model.activateLogicalWorkspace(id: workspace.id, showFeedback: true)
                     }
                     .controlSize(.small)
+                    .accessibilityLabel("Switch to \(workspace.displayName)")
                 }
 
                 Button(role: .destructive) {
@@ -1020,6 +1053,7 @@ struct SettingsView: View {
                     }
                 }
                 .frame(maxWidth: 260)
+                .accessibilityLabel("Grid layout for \(workspace.displayName)")
 
                 Spacer()
 
@@ -1027,6 +1061,7 @@ struct SettingsView: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                         .help("Shortcut conflict with macOS or another app.")
+                        .accessibilityLabel("Shortcut conflict for \(workspace.displayName)")
                 }
 
                 ShortcutRecorderButton(
@@ -1067,6 +1102,7 @@ struct SettingsView: View {
                 }
                 .controlSize(.small)
                 .frame(width: 125)
+                .accessibilityLabel("Assign app to \(workspace.displayName)")
 
                 if !workspace.assignedBundleIdentifiers.isEmpty {
                     Toggle("Hide other apps on switch", isOn: Binding(
@@ -1079,6 +1115,7 @@ struct SettingsView: View {
                     ))
                     .controlSize(.small)
                     .font(.caption)
+                    .accessibilityLabel("Hide other apps when switching to \(workspace.displayName)")
                 } else {
                     Text("Layout-only workspace (no apps pinned)")
                         .font(.caption)
@@ -1090,8 +1127,8 @@ struct SettingsView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(workspace.assignedBundleIdentifiers, id: \.self) { bundleID in
-                            let appTitle = runningApps.first(where: { $0.bundleID == bundleID })?.name ?? bundleID
-                            HStack(spacing: 4) {
+                            let appTitle = resolvedAppName(forBundleID: bundleID)
+                            HStack(spacing: 2) {
                                 Text(appTitle)
                                     .font(.caption)
                                 Button {
@@ -1101,15 +1138,25 @@ struct SettingsView: View {
                                 } label: {
                                     Image(systemName: "xmark")
                                         .font(.system(size: 9, weight: .bold))
+                                        .padding(4)
+                                        .contentShape(Circle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Remove \(appTitle) from \(workspace.displayName)")
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
+                            .padding(.leading, 8)
+                            .padding(.trailing, 4)
+                            .padding(.vertical, 2)
                             .background(
                                 Capsule(style: .continuous)
                                     .fill(Color.primary.opacity(0.08))
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(
+                                        Color.primary.opacity(colorSchemeContrast == .increased ? 0.5 : 0.14),
+                                        lineWidth: 0.75
+                                    )
                             )
                         }
                     }
@@ -1119,15 +1166,42 @@ struct SettingsView: View {
         .padding(.vertical, 4)
     }
 
-    private func runningExternalAppsAll() -> [(name: String, bundleID: String)] {
+    private func refreshWorkspacesCaches() {
+        refreshRunningAppsCache()
+        let targetID = selectedDisplayID.isEmpty ? model.activeDisplayID : selectedDisplayID
+        refreshMissionControlCache(forDisplayID: targetID)
+    }
+
+    private func refreshRunningAppsCache() {
         let ownBundle = Bundle.main.bundleIdentifier
-        return NSWorkspace.shared.runningApplications
+        let list = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
-            .compactMap { app -> (String, String)? in
+            .compactMap { app -> (name: String, bundleID: String)? in
                 guard let bundleID = app.bundleIdentifier, bundleID != ownBundle else { return nil }
                 return (app.localizedName ?? bundleID, bundleID)
             }
-            .sorted { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        cachedRunningApps = list
+        var map: [String: String] = [:]
+        for item in list {
+            map[item.bundleID] = item.name
+        }
+        cachedAppNamesByBundleID = map
+    }
+
+    private func refreshMissionControlCache(forDisplayID displayID: String) {
+        let spaces = model.userSpaces(forDisplayID: displayID)
+        cachedNeedingMissionControl = model.desktopNumbersNeedingMissionControlShortcut(in: spaces)
+    }
+
+    private func resolvedAppName(forBundleID bundleID: String) -> String {
+        if let running = cachedAppNamesByBundleID[bundleID] {
+            return running
+        }
+        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return appURL.deletingPathExtension().lastPathComponent
+        }
+        return bundleID
     }
 
     // MARK: - Excluded Apps Tab
@@ -1348,6 +1422,47 @@ struct SettingsView: View {
             } label: {
                 Label(title, systemImage: systemImage)
             }
+        }
+    }
+}
+
+/// Buffers text edits locally so users can type spaces naturally and commits on submit or focus loss.
+private struct BufferedTextField: View {
+    let persistedText: String
+    let prompt: String
+    let accessibilityLabel: String
+    let onCommit: (String) -> Void
+
+    @State private var draft: String = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("", text: $draft, prompt: Text(prompt))
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .focused($isFocused)
+            .accessibilityLabel(accessibilityLabel)
+            .onAppear {
+                draft = persistedText
+            }
+            .onChange(of: persistedText) { _, newValue in
+                if !isFocused && draft != newValue {
+                    draft = newValue
+                }
+            }
+            .onSubmit {
+                commitIfNeeded()
+            }
+            .onChange(of: isFocused) { _, focused in
+                if !focused {
+                    commitIfNeeded()
+                }
+            }
+    }
+
+    private func commitIfNeeded() {
+        if draft != persistedText {
+            onCommit(draft)
         }
     }
 }
