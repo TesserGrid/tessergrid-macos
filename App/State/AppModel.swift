@@ -39,6 +39,7 @@ final class AppModel {
     private(set) var cachedActiveDisplayID: String?
     private(set) var failedShortcutActions: Set<ShortcutAction> = []
     private(set) var failedWorkspaceShortcutIDs: Set<UUID> = []
+    private(set) var failedSpaceShortcutIDs: Set<String> = []
     private var hasPresentedOnboarding: Bool = false
 
     var isDragToSnapEnabled: Bool {
@@ -150,6 +151,9 @@ final class AppModel {
         }
         self.hotkeyManager.onWorkspaceShortcut = { [weak self] workspaceID in
             self?.activateLogicalWorkspace(id: workspaceID, showFeedback: true)
+        }
+        self.hotkeyManager.onSpaceShortcut = { [weak self] spaceID in
+            self?.switchToDesktopSpace(id: spaceID, showFeedback: true)
         }
         self.registerAllHotkeys()
 
@@ -277,8 +281,103 @@ final class AppModel {
         persist()
     }
 
+    func shortcutBinding(forSpaceID spaceID: String) -> ShortcutBinding? {
+        state.shortcut(forSpaceID: spaceID)
+    }
+
+    func setShortcut(_ binding: ShortcutBinding?, forSpaceID spaceID: String) {
+        if let binding {
+            removeDuplicateShortcut(
+                binding,
+                excludingAction: nil,
+                excludingWorkspaceID: nil,
+                excludingSpaceID: spaceID
+            )
+        }
+        state.setShortcut(binding, forSpaceID: spaceID)
+        persist()
+        registerAllHotkeys()
+    }
+
+    /// Returns sorted global Desktop numbers among `spaces` that have a TesserGrid shortcut assigned
+    /// while macOS's built-in "Switch to Desktop N" Mission Control shortcut is currently disabled.
+    func desktopNumbersNeedingMissionControlShortcut(in spaces: [SpaceInfo]) -> [Int] {
+        spaces.compactMap { space -> Int? in
+            guard state.shortcut(forSpaceID: space.id) != nil,
+                  let globalIndex = space.globalDesktopIndex,
+                  !spaceManager.isDirectSwitchEnabled(for: space) else {
+                return nil
+            }
+            return globalIndex
+        }
+        .sorted()
+    }
+
+    func openMissionControlKeyboardShortcuts() {
+        let urls = [
+            "x-apple.systempreferences:com.apple.Keyboard-Settings.extension",
+            "x-apple.systempreferences:com.apple.preference.keyboard?Shortcuts"
+        ]
+        for raw in urls {
+            if let url = URL(string: raw), NSWorkspace.shared.open(url) {
+                return
+            }
+        }
+    }
+
+    /// Switches macOS to the Desktop Space identified by `spaceID` (clearing any active App Workspace
+    /// so the Menu Bar reflects the destination Desktop).
+    func switchToDesktopSpace(id spaceID: String, showFeedback: Bool = true) {
+        guard ensureAccessibility() else { return }
+
+        if state.activeLogicalWorkspaceID != nil {
+            state.activeLogicalWorkspaceID = nil
+            persist()
+        }
+
+        let currentFocusDisplay = liveActiveDisplay()
+        let outcome = spaceManager.switchToSpace(
+            withID: spaceID,
+            activeDisplayID: currentFocusDisplay?.id,
+            displayCount: displayManager.displays.count
+        )
+
+        guard showFeedback else { return }
+        let targetSpace = spaceManager.space(withID: spaceID)
+        let targetDisplay = targetSpace.flatMap { space in
+            displayManager.displays.first { $0.id.uppercased() == space.displayID.uppercased() }
+        } ?? currentFocusDisplay ?? displayManager.primaryDisplay
+
+        guard let targetDisplay else { return }
+        let desktopTitle = targetSpace.map { displayName(for: $0) } ?? "Desktop"
+
+        switch outcome {
+        case .switchedDirectly, .steppedSpaces:
+            let layout = state.layout(forDisplayID: targetDisplay.id, spaceID: spaceID)
+            overlayController.flashToast(
+                on: targetDisplay,
+                title: desktopTitle,
+                subtitle: layout.name
+            )
+        case .alreadyActive:
+            overlayController.flashToast(
+                on: targetDisplay,
+                title: desktopTitle,
+                subtitle: "Already active"
+            )
+        case .needsMissionControlShortcut(let globalIndex):
+            overlayController.flashToast(
+                on: targetDisplay,
+                title: "Enable “Switch to Desktop \(globalIndex)”",
+                subtitle: "System Settings → Keyboard → Keyboard Shortcuts → Mission Control"
+            )
+        case .spaceNotFound:
+            break
+        }
+    }
+
     /// Returns the preferred human-readable workspace label for `displayID`:
-    /// prefers an active Logical Workspace name when set, otherwise the display's active macOS Space name.
+    /// prefers an active App Workspace name when set, otherwise the display's active Desktop name.
     func activeWorkspaceDisplayName(forDisplayID displayID: String) -> String? {
         if let logical = activeLogicalWorkspace {
             return logical.displayName
@@ -289,6 +388,29 @@ final class AppModel {
 
     var activeWorkspaceDisplayName: String? {
         activeWorkspaceDisplayName(forDisplayID: activeDisplayID)
+    }
+
+    /// Menu Bar indicator label. Because macOS mirrors a single MenuBarExtra across all displays,
+    /// multi-monitor setups with separate Spaces show every monitor's active Desktop side by side
+    /// (e.g. `"Work · Docs"`), while single-monitor, shared-Space, or active App Workspace setups
+    /// display a single concise name.
+    var menuBarWorkspaceLabel: String? {
+        if let logical = activeLogicalWorkspace {
+            return logical.displayName
+        }
+        let ordered = displayManager.orderedDisplays
+        guard !ordered.isEmpty else {
+            return activeWorkspaceDisplayName
+        }
+        var seenSpaceIDs = Set<String>()
+        var labels: [String] = []
+        for display in ordered {
+            guard let space = activeSpace(forDisplayID: display.id) else { continue }
+            if seenSpaceIDs.insert(space.id).inserted {
+                labels.append(displayName(for: space))
+            }
+        }
+        return labels.isEmpty ? activeWorkspaceDisplayName : labels.joined(separator: " · ")
     }
 
     func activeSpace(forDisplayID displayID: String) -> SpaceInfo? {
@@ -580,7 +702,12 @@ final class AppModel {
             shortcut: shortcut
         )
         if let shortcut {
-            removeDuplicateShortcut(shortcut, excludingAction: nil, excludingWorkspaceID: workspace.id)
+            removeDuplicateShortcut(
+                shortcut,
+                excludingAction: nil,
+                excludingWorkspaceID: workspace.id,
+                excludingSpaceID: nil
+            )
         }
         state.upsertLogicalWorkspace(workspace)
         persist()
@@ -590,7 +717,12 @@ final class AppModel {
 
     func updateLogicalWorkspace(_ workspace: LogicalWorkspace) {
         if let shortcut = workspace.shortcut {
-            removeDuplicateShortcut(shortcut, excludingAction: nil, excludingWorkspaceID: workspace.id)
+            removeDuplicateShortcut(
+                shortcut,
+                excludingAction: nil,
+                excludingWorkspaceID: workspace.id,
+                excludingSpaceID: nil
+            )
         }
         state.upsertLogicalWorkspace(workspace)
         persist()
@@ -600,7 +732,12 @@ final class AppModel {
     func setShortcut(_ binding: ShortcutBinding?, forWorkspaceID workspaceID: UUID) {
         guard var workspace = state.logicalWorkspaces.first(where: { $0.id == workspaceID }) else { return }
         if let binding {
-            removeDuplicateShortcut(binding, excludingAction: nil, excludingWorkspaceID: workspaceID)
+            removeDuplicateShortcut(
+                binding,
+                excludingAction: nil,
+                excludingWorkspaceID: workspaceID,
+                excludingSpaceID: nil
+            )
         }
         workspace.shortcut = binding
         state.upsertLogicalWorkspace(workspace)
@@ -689,7 +826,12 @@ final class AppModel {
 
     func setShortcut(_ binding: ShortcutBinding?, for action: ShortcutAction) {
         if let binding {
-            removeDuplicateShortcut(binding, excludingAction: action, excludingWorkspaceID: nil)
+            removeDuplicateShortcut(
+                binding,
+                excludingAction: action,
+                excludingWorkspaceID: nil,
+                excludingSpaceID: nil
+            )
             state.settings.shortcuts[action] = binding
         } else {
             state.settings.shortcuts.removeValue(forKey: action)
@@ -704,6 +846,9 @@ final class AppModel {
             for idx in state.logicalWorkspaces.indices where state.logicalWorkspaces[idx].shortcut == defaultBinding {
                 state.logicalWorkspaces[idx].shortcut = nil
             }
+            for (spaceID, existing) in state.spaceShortcuts where existing == defaultBinding {
+                state.spaceShortcuts.removeValue(forKey: spaceID)
+            }
         }
         persist()
         registerAllHotkeys()
@@ -712,7 +857,8 @@ final class AppModel {
     private func removeDuplicateShortcut(
         _ binding: ShortcutBinding,
         excludingAction: ShortcutAction?,
-        excludingWorkspaceID: UUID?
+        excludingWorkspaceID: UUID?,
+        excludingSpaceID: String?
     ) {
         for (existingAction, existingBinding) in state.settings.shortcuts
         where existingAction != excludingAction && existingBinding == binding {
@@ -723,6 +869,10 @@ final class AppModel {
             && state.logicalWorkspaces[idx].shortcut == binding {
             state.logicalWorkspaces[idx].shortcut = nil
         }
+        for (existingSpaceID, existingBinding) in state.spaceShortcuts
+        where existingSpaceID != excludingSpaceID && existingBinding == binding {
+            state.spaceShortcuts.removeValue(forKey: existingSpaceID)
+        }
     }
 
     private func registerAllHotkeys() {
@@ -732,9 +882,14 @@ final class AppModel {
                 workspaceBindings[workspace.id] = shortcut
             }
         }
-        hotkeyManager.register(bindings: state.settings.shortcuts, workspaceBindings: workspaceBindings)
+        hotkeyManager.register(
+            bindings: state.settings.shortcuts,
+            workspaceBindings: workspaceBindings,
+            spaceBindings: state.spaceShortcuts
+        )
         failedShortcutActions = hotkeyManager.failedActions
         failedWorkspaceShortcutIDs = hotkeyManager.failedWorkspaceIDs
+        failedSpaceShortcutIDs = hotkeyManager.failedSpaceIDs
     }
 
     /// Resets all user preferences (General, Drag-to-Snap & Resizing, Startup, Shortcuts, Excluded Apps)
@@ -757,8 +912,7 @@ final class AppModel {
 
         state.settings = defaults
         persist()
-        hotkeyManager.register(bindings: state.settings.shortcuts)
-        failedShortcutActions = hotkeyManager.failedActions
+        registerAllHotkeys()
         syncDragMonitorState()
     }
 
@@ -775,6 +929,8 @@ final class AppModel {
         hotkeyManager.setPaused(paused)
         if !paused {
             failedShortcutActions = hotkeyManager.failedActions
+            failedWorkspaceShortcutIDs = hotkeyManager.failedWorkspaceIDs
+            failedSpaceShortcutIDs = hotkeyManager.failedSpaceIDs
         }
     }
 

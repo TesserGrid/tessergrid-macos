@@ -965,12 +965,43 @@ struct TesserGridAppTests {
         #expect(model.activeLogicalWorkspace == nil)
         #expect(model.activeWorkspaceDisplayName == "Engineering")
 
+        // Desktop shortcut assignment deduplicates against App Workspaces and persists
+        model.setShortcut(optionW, forSpaceID: "SPACE-1")
+        #expect(model.shortcutBinding(forSpaceID: "SPACE-1") == optionW)
+        #expect(model.logicalWorkspaces.first(where: { $0.id == comms.id })?.shortcut == nil)
+
         // Persistence round-trip
         model.showWorkspaceNameInMenuBar = true
         let reloaded = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
         #expect(reloaded.showWorkspaceNameInMenuBar == true)
         #expect(reloaded.customSpaceName(forSpaceID: "SPACE-1") == "Engineering")
+        #expect(reloaded.shortcutBinding(forSpaceID: "SPACE-1") == optionW)
         #expect(reloaded.logicalWorkspaces.count == 2)
+
+        // Global desktop numbering spans displays sequentially in SpaceManager.parseManagedDisplaySpaces
+        let multiRaw: [[String: Any]] = [
+            [
+                "Display Identifier": "DISP-A",
+                "Current Space": ["uuid": "A-1", "id64": 1, "type": 0],
+                "Spaces": [
+                    ["uuid": "A-1", "id64": 1, "type": 0],
+                    ["uuid": "A-2", "id64": 2, "type": 0]
+                ]
+            ],
+            [
+                "Display Identifier": "DISP-B",
+                "Current Space": ["uuid": "B-1", "id64": 3, "type": 0],
+                "Spaces": [
+                    ["uuid": "B-1", "id64": 3, "type": 0],
+                    ["uuid": "B-FS", "id64": 4, "type": 4],
+                    ["uuid": "B-2", "id64": 5, "type": 0]
+                ]
+            ]
+        ]
+        let parsed = SpaceManager.parseManagedDisplaySpaces(multiRaw)
+        #expect(parsed.spaces(forDisplayID: "DISP-A").map(\.globalDesktopIndex) == [1, 2])
+        #expect(parsed.spaces(forDisplayID: "DISP-B").map(\.globalDesktopIndex) == [3, nil, 4])
+        #expect(parsed.spaces(forDisplayID: "DISP-B").map(\.desktopIndex) == [1, nil, 2])
 
         // SettingsTab.workspaces round-trip
         #expect(SettingsTab.allCases.contains(.workspaces))

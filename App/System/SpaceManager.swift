@@ -14,10 +14,30 @@ struct SpaceInfo: Identifiable, Equatable, Hashable, Sendable {
     let displayID: String
     /// 1-based user Desktop number on this display (`Desktop 1`, `Desktop 2`, ...), or `nil` for full-screen Spaces.
     let desktopIndex: Int?
+    /// 1-based global Mission Control Desktop number across all displays (`Switch to Desktop N`), or `nil` for full-screen Spaces.
+    let globalDesktopIndex: Int?
     /// `true` for standard user Desktop spaces (`type == 0`); `false` for full-screen app Spaces.
     let isUserDesktop: Bool
     /// `true` if this Space is currently active on its display.
     let isCurrent: Bool
+
+    init(
+        id: String,
+        cgSpaceID: UInt64,
+        displayID: String,
+        desktopIndex: Int?,
+        globalDesktopIndex: Int? = nil,
+        isUserDesktop: Bool,
+        isCurrent: Bool
+    ) {
+        self.id = id
+        self.cgSpaceID = cgSpaceID
+        self.displayID = displayID
+        self.desktopIndex = desktopIndex
+        self.globalDesktopIndex = globalDesktopIndex ?? desktopIndex
+        self.isUserDesktop = isUserDesktop
+        self.isCurrent = isCurrent
+    }
 
     var displayName: String {
         if let desktopIndex {
@@ -25,6 +45,21 @@ struct SpaceInfo: Identifiable, Equatable, Hashable, Sendable {
         }
         return isUserDesktop ? "Desktop" : "Full-Screen Space"
     }
+}
+
+/// A macOS Mission Control symbolic keyboard shortcut read from `com.apple.symbolichotkeys`.
+struct MissionControlShortcut: Equatable, Sendable {
+    let keyCode: CGKeyCode
+    let flags: CGEventFlags
+}
+
+/// Outcome of attempting to switch to a specific macOS Desktop Space.
+enum SpaceSwitchOutcome: Equatable, Sendable {
+    case alreadyActive
+    case switchedDirectly
+    case steppedSpaces(steps: Int)
+    case needsMissionControlShortcut(globalDesktopIndex: Int)
+    case spaceNotFound
 }
 
 /// Immutable parsed snapshot of all macOS Spaces grouped by display identifier.
@@ -170,6 +205,169 @@ final class SpaceManager {
         snapshot.spaces(forDisplayID: displayID).first { $0.id == spaceID }
     }
 
+    /// Finds a Space across all displays (and shared Spaces) by its persistent `spaceID`.
+    func space(withID spaceID: String) -> SpaceInfo? {
+        for spaces in snapshot.spacesByDisplayID.values {
+            if let match = spaces.first(where: { $0.id == spaceID }) {
+                return match
+            }
+        }
+        if let match = snapshot.sharedSpaces.first(where: { $0.id == spaceID }) {
+            return match
+        }
+        for active in snapshot.activeSpaceByDisplayID.values where active.id == spaceID {
+            return active
+        }
+        if let shared = snapshot.sharedActiveSpace, shared.id == spaceID {
+            return shared
+        }
+        return nil
+    }
+
+    /// Returns whether macOS Mission Control's built-in "Switch to Desktop N" shortcut is enabled
+    /// for `space`, enabling 1-hop direct jumps across any monitor.
+    func isDirectSwitchEnabled(for space: SpaceInfo) -> Bool {
+        guard let globalIndex = space.globalDesktopIndex else { return false }
+        return Self.directSwitchHotkey(forGlobalDesktopIndex: globalIndex) != nil
+    }
+
+    /// Switches macOS to the target Desktop Space using either:
+    /// 1. macOS's enabled "Switch to Desktop N" Mission Control shortcut (1-hop direct jump), or
+    /// 2. Stepping via "Move left/right a space" when on the active display.
+    func switchToSpace(
+        withID spaceID: String,
+        activeDisplayID: String?,
+        displayCount: Int
+    ) -> SpaceSwitchOutcome {
+        refresh()
+        guard let target = space(withID: spaceID) else {
+            return .spaceNotFound
+        }
+        if target.isCurrent {
+            return .alreadyActive
+        }
+
+        if let globalIndex = target.globalDesktopIndex,
+           let directHotkey = Self.directSwitchHotkey(forGlobalDesktopIndex: globalIndex) {
+            Self.postMissionControlShortcutAfterModifierRelease(directHotkey)
+            return .switchedDirectly
+        }
+
+        // Fallback: step left/right using Mission Control's Move Left/Right shortcuts
+        // when the target Desktop is on the currently active display (or single-monitor setup).
+        let isSameDisplay = displayCount <= 1
+            || target.displayID == "Main"
+            || (activeDisplayID?.uppercased() == target.displayID.uppercased())
+
+        if isSameDisplay,
+           let targetIndex = target.desktopIndex,
+           let currentSpace = snapshot.activeSpace(forDisplayID: target.displayID),
+           let currentIndex = currentSpace.desktopIndex {
+            let delta = targetIndex - currentIndex
+            if delta == 0 {
+                return .alreadyActive
+            }
+            let stepKey = delta < 0 ? "79" : "81"
+            if let stepHotkey = Self.symbolicHotkey(forKey: stepKey) {
+                let steps = abs(delta)
+                Self.postMissionControlShortcutAfterModifierRelease(stepHotkey, repeatCount: steps)
+                return .steppedSpaces(steps: steps)
+            }
+        }
+
+        if let globalIndex = target.globalDesktopIndex {
+            return .needsMissionControlShortcut(globalDesktopIndex: globalIndex)
+        }
+        return .spaceNotFound
+    }
+
+    /// Reads macOS's `com.apple.symbolichotkeys` dictionary for Mission Control shortcut `key`
+    /// (`"118"`..`"133"` for Desktop 1..16, `"79"` for Move left, `"81"` for Move right).
+    static func symbolicHotkey(forKey key: String) -> MissionControlShortcut? {
+        guard let allHotKeys = CFPreferencesCopyAppValue(
+            "AppleSymbolicHotKeys" as CFString,
+            "com.apple.symbolichotkeys" as CFString
+        ) as? [String: Any],
+              let entry = allHotKeys[key] as? [String: Any],
+              let enabled = entry["enabled"] as? NSNumber,
+              enabled.boolValue,
+              let value = entry["value"] as? [String: Any],
+              let parameters = value["parameters"] as? [Any],
+              parameters.count >= 3,
+              let keyCodeNum = parameters[1] as? NSNumber,
+              let flagsNum = parameters[2] as? NSNumber else {
+            return nil
+        }
+
+        let rawKeyCode = keyCodeNum.intValue
+        guard rawKeyCode >= 0, rawKeyCode < 0xFFFF else { return nil }
+        let allowedMask: CGEventFlags = [
+            .maskControl,
+            .maskAlternate,
+            .maskShift,
+            .maskCommand,
+            .maskSecondaryFn,
+            .maskNumericPad
+        ]
+        let flags = CGEventFlags(rawValue: UInt64(bitPattern: flagsNum.int64Value)).intersection(allowedMask)
+        return MissionControlShortcut(keyCode: CGKeyCode(rawKeyCode), flags: flags)
+    }
+
+    static func directSwitchHotkey(forGlobalDesktopIndex index: Int) -> MissionControlShortcut? {
+        guard (1...16).contains(index) else { return nil }
+        return symbolicHotkey(forKey: String(117 + index))
+    }
+
+    /// Waits briefly for physically held trigger modifiers (e.g. Option from `⌥2`) to release
+    /// so Mission Control receives the clean symbolic shortcut without modifier bleed.
+    private static func postMissionControlShortcutAfterModifierRelease(
+        _ shortcut: MissionControlShortcut,
+        repeatCount: Int = 1
+    ) {
+        let targetModifierBits = shortcut.flags.intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand])
+        Task { @MainActor in
+            let maxAttempts = 12 // ~180 ms cap
+            for _ in 0..<maxAttempts {
+                let held = Self.currentModifierFlags()
+                let conflicting = held.subtracting(targetModifierBits)
+                if conflicting.isEmpty {
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(15))
+            }
+
+            let count = max(1, repeatCount)
+            for idx in 0..<count {
+                Self.postKeyboardShortcut(shortcut)
+                if idx + 1 < count {
+                    try? await Task.sleep(for: .milliseconds(180))
+                }
+            }
+        }
+    }
+
+    private static func currentModifierFlags() -> CGEventFlags {
+        let raw = NSEvent.modifierFlags.intersection([.control, .option, .shift, .command])
+        var flags: CGEventFlags = []
+        if raw.contains(.control) { flags.insert(.maskControl) }
+        if raw.contains(.option) { flags.insert(.maskAlternate) }
+        if raw.contains(.shift) { flags.insert(.maskShift) }
+        if raw.contains(.command) { flags.insert(.maskCommand) }
+        return flags
+    }
+
+    private static func postKeyboardShortcut(_ shortcut: MissionControlShortcut) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: shortcut.keyCode, keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: source, virtualKey: shortcut.keyCode, keyDown: false) else {
+            return
+        }
+        keyDown.flags = shortcut.flags
+        keyUp.flags = shortcut.flags
+        keyDown.post(tap: .cghidEventTap)
+        keyUp.post(tap: .cghidEventTap)
+    }
+
     var allKnownSpaceIDs: Set<String> {
         snapshot.allKnownSpaceIDs
     }
@@ -180,6 +378,7 @@ final class SpaceManager {
         var activeSpaceByDisplayID: [String: SpaceInfo] = [:]
         var sharedSpaces: [SpaceInfo] = []
         var sharedActiveSpace: SpaceInfo?
+        var globalDesktopCounter = 0
 
         for displayDict in rawDisplays {
             guard let displayID = displayDict["Display Identifier"] as? String, !displayID.isEmpty else {
@@ -198,11 +397,15 @@ final class SpaceManager {
                 let type = (spaceDict["type"] as? NSNumber)?.intValue ?? 0
                 let isUserDesktop = (type == 0)
                 let desktopIndex: Int?
+                let globalDesktopIndex: Int?
                 if isUserDesktop {
                     desktopCounter += 1
+                    globalDesktopCounter += 1
                     desktopIndex = desktopCounter
+                    globalDesktopIndex = globalDesktopCounter
                 } else {
                     desktopIndex = nil
+                    globalDesktopIndex = nil
                 }
                 let isCurrent = (id == currentID)
                 parsedSpaces.append(
@@ -211,6 +414,7 @@ final class SpaceManager {
                         cgSpaceID: id64,
                         displayID: displayID,
                         desktopIndex: desktopIndex,
+                        globalDesktopIndex: globalDesktopIndex,
                         isUserDesktop: isUserDesktop,
                         isCurrent: isCurrent
                     )

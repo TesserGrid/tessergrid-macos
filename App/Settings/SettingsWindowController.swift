@@ -53,16 +53,19 @@ final class SettingsNavigationState {
     var selectedTab: SettingsTab = .general
     /// Tracks the single shortcut row currently recording, ensuring only one local key monitor is active.
     var recordingAction: ShortcutAction?
-    /// Tracks a logical workspace row currently recording its global hotkey.
+    /// Tracks an App Workspace row currently recording its global hotkey.
     var recordingWorkspaceID: UUID?
+    /// Tracks a Desktop row currently recording its global hotkey.
+    var recordingSpaceID: String?
 
     var isRecordingAnyShortcut: Bool {
-        recordingAction != nil || recordingWorkspaceID != nil
+        recordingAction != nil || recordingWorkspaceID != nil || recordingSpaceID != nil
     }
 
     func clearRecording() {
         recordingAction = nil
         recordingWorkspaceID = nil
+        recordingSpaceID = nil
     }
 }
 
@@ -127,6 +130,7 @@ final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDeleg
         }
         if tab != .workspaces {
             navigation.recordingWorkspaceID = nil
+            navigation.recordingSpaceID = nil
         }
         navigation.selectedTab = tab
         window?.title = tab.title

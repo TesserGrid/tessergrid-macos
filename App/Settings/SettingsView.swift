@@ -64,6 +64,9 @@ struct SettingsView: View {
         .onChange(of: navigation.recordingWorkspaceID) { _, _ in
             model.setHotkeysPaused(navigation.isRecordingAnyShortcut)
         }
+        .onChange(of: navigation.recordingSpaceID) { _, _ in
+            model.setHotkeysPaused(navigation.isRecordingAnyShortcut)
+        }
         .onDisappear {
             navigation.clearRecording()
             model.setHotkeysPaused(false)
@@ -378,6 +381,7 @@ struct SettingsView: View {
                                     isRecording: navigation.recordingAction == action,
                                     onStartRecording: {
                                         navigation.recordingWorkspaceID = nil
+                                        navigation.recordingSpaceID = nil
                                         navigation.recordingAction = action
                                     },
                                     onStopRecording: {
@@ -680,7 +684,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Workspaces Tab (Hybrid Named Spaces + Logical Workspaces)
+    // MARK: - Workspaces Tab (App Workspaces + Desktops)
 
     private var workspacesTab: some View {
         let displays = model.displays
@@ -689,11 +693,12 @@ struct SettingsView: View {
         let spaces = model.userSpaces(forDisplayID: targetDisplayID)
         let activeSpaceID = model.activeSpaceID(forDisplayID: targetDisplayID)
         let runningApps = runningExternalAppsAll()
+        let needingMissionControl = model.desktopNumbersNeedingMissionControlShortcut(in: spaces)
 
         return Form {
             Section {
                 Toggle("Show Active Workspace Name in Menu Bar", isOn: $model.showWorkspaceNameInMenuBar)
-                    .help("Displays the active Logical Workspace or custom macOS Space name next to TesserGrid's menu bar icon.")
+                    .help("Displays the active App Workspace or Desktop names (e.g. “Work · Docs” across multiple monitors) next to TesserGrid's menu bar icon.")
             } header: {
                 Text("Menu Bar Indicator")
             }
@@ -712,7 +717,7 @@ struct SettingsView: View {
 
                 if model.logicalWorkspaces.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Create named logical workspaces (like Work, Comms, or Personal) with a grid layout, optional assigned apps, and a 1-keystroke shortcut like ⌥W.")
+                        Text("Create named app workspaces (like Work, Comms, or Personal) with a grid layout, optional assigned apps, and a 1-keystroke shortcut like ⌥W.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
 
@@ -760,7 +765,7 @@ struct SettingsView: View {
                                 layoutID: model.activeLayout.id
                             )
                         } label: {
-                            Label("New Logical Workspace", systemImage: "plus")
+                            Label("New App Workspace", systemImage: "plus")
                         }
 
                         Spacer()
@@ -774,74 +779,157 @@ struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("Logical Workspaces")
+                Text("App Workspaces")
             } footer: {
-                Text("Activating a logical workspace applies its grid layout and instantly raises its assigned apps (optionally hiding other apps) with zero macOS Space animation delay.")
+                Text("Activating an app workspace applies its grid layout and instantly raises its assigned apps (optionally hiding other apps) with zero macOS Space animation delay.")
             }
 
             Section {
                 if displays.count > 1 {
-                    Picker("Monitor", selection: Binding(
-                        get: { targetDisplayID },
-                        set: { newDisplayID in
-                            model.spaceManager.refresh()
-                            selectedDisplayID = newDisplayID
+                    HStack(spacing: 10) {
+                        Text("Monitor")
+                            .foregroundStyle(.primary)
+                        Picker("Monitor", selection: Binding(
+                            get: { targetDisplayID },
+                            set: { newDisplayID in
+                                model.spaceManager.refresh()
+                                selectedDisplayID = newDisplayID
+                            }
+                        )) {
+                            ForEach(displays) { display in
+                                Text(display.disambiguatedName(in: displays)).tag(display.id)
+                            }
                         }
-                    )) {
-                        ForEach(displays) { display in
-                            Text(display.disambiguatedName(in: displays)).tag(display.id)
-                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        Spacer()
+                    }
+                }
+
+                if !model.failedSpaceShortcutIDs.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text("One or more Desktop shortcuts conflicted with macOS or another app. Record a different key combination to resolve.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
                 if spaces.isEmpty {
-                    Text("No macOS Desktop Spaces detected.")
+                    Text("No macOS Desktops detected.")
                         .foregroundStyle(.secondary)
                 } else {
+                    HStack(spacing: 10) {
+                        Text("Desktop")
+                            .frame(width: 124, alignment: .leading)
+                        Text("Custom Name")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Shortcut")
+                            .frame(width: 164, alignment: .leading)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
                     ForEach(spaces) { space in
                         let isCurrent = space.id == activeSpaceID
+                        let hasConflict = model.failedSpaceShortcutIDs.contains(space.id)
                         HStack(spacing: 10) {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 5) {
                                 Text(space.displayName)
                                     .fontWeight(isCurrent ? .semibold : .regular)
                                 if isCurrent {
                                     Text("Active")
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(.tint)
-                                        .padding(.horizontal, 6)
+                                        .padding(.horizontal, 5)
                                         .padding(.vertical, 2)
                                         .background(Capsule().fill(Color.accentColor.opacity(0.14)))
                                 }
                             }
-                            .frame(width: 135, alignment: .leading)
+                            .frame(width: 124, alignment: .leading)
 
-                            TextField(
-                                "Custom name (e.g. Work)",
-                                text: Binding(
-                                    get: { model.customSpaceName(forSpaceID: space.id) },
-                                    set: { model.setCustomSpaceName($0, forSpaceID: space.id) }
+                            HStack(spacing: 6) {
+                                TextField(
+                                    "",
+                                    text: Binding(
+                                        get: { model.customSpaceName(forSpaceID: space.id) },
+                                        set: { model.setCustomSpaceName($0, forSpaceID: space.id) }
+                                    ),
+                                    prompt: Text("e.g. Work")
                                 )
-                            )
-                            .textFieldStyle(.roundedBorder)
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityLabel("Custom name for \(space.displayName)")
 
-                            if !model.customSpaceName(forSpaceID: space.id).isEmpty {
-                                Button {
-                                    model.setCustomSpaceName("", forSpaceID: space.id)
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(.secondary)
+                                if !model.customSpaceName(forSpaceID: space.id).isEmpty {
+                                    Button {
+                                        model.setCustomSpaceName("", forSpaceID: space.id)
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help("Reset to \(space.displayName)")
+                                    .accessibilityLabel("Reset custom name for \(space.displayName)")
                                 }
-                                .buttonStyle(.plain)
-                                .help("Reset to \(space.displayName)")
-                                .accessibilityLabel("Reset custom name for \(space.displayName)")
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            HStack(spacing: 6) {
+                                if hasConflict {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .foregroundStyle(.orange)
+                                        .help("This shortcut conflicts with macOS or another application and could not be registered.")
+                                        .accessibilityLabel("Shortcut conflict warning")
+                                }
+
+                                ShortcutRecorderButton(
+                                    actionTitle: model.displayName(for: space),
+                                    binding: model.shortcutBinding(forSpaceID: space.id),
+                                    isRecording: navigation.recordingSpaceID == space.id,
+                                    onStartRecording: {
+                                        navigation.recordingAction = nil
+                                        navigation.recordingWorkspaceID = nil
+                                        navigation.recordingSpaceID = space.id
+                                    },
+                                    onStopRecording: {
+                                        if navigation.recordingSpaceID == space.id {
+                                            navigation.recordingSpaceID = nil
+                                        }
+                                    },
+                                    onSelect: { newBinding in
+                                        model.setShortcut(newBinding, forSpaceID: space.id)
+                                    }
+                                )
+                            }
+                            .frame(width: 164, alignment: .leading)
                         }
+                    }
+
+                    if !needingMissionControl.isEmpty {
+                        let numbersLabel = needingMissionControl.map { "Desktop \($0)" }.joined(separator: ", ")
+                        HStack(alignment: .center, spacing: 10) {
+                            Image(systemName: "info.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Text("For direct 1-hop jumps across monitors, enable “Switch to \(numbersLabel)” in System Settings → Keyboard → Keyboard Shortcuts → Mission Control.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 4)
+                            Button("Keyboard Shortcuts…") {
+                                model.openMissionControlKeyboardShortcuts()
+                            }
+                            .controlSize(.small)
+                        }
+                        .padding(.top, 2)
                     }
                 }
             } header: {
-                Text("macOS Space Names")
+                Text("Desktops")
             } footer: {
-                Text("Custom names replace generic “Desktop 1 / Desktop 2” labels across the Menu Bar, Drag-to-Snap HUD, Grid Editor, and Settings.")
+                Text("Rename your macOS desktops and assign optional shortcuts to jump straight to them. Custom names replace “Desktop 1 / Desktop 2” across the Menu Bar, Drag-to-Snap HUD, Grid Editor, and Settings.")
             }
         }
         .formStyle(.grouped)
@@ -945,6 +1033,7 @@ struct SettingsView: View {
                     isRecording: navigation.recordingWorkspaceID == workspace.id,
                     onStartRecording: {
                         navigation.recordingAction = nil
+                        navigation.recordingSpaceID = nil
                         navigation.recordingWorkspaceID = workspace.id
                     },
                     onStopRecording: {

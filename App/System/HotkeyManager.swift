@@ -56,14 +56,18 @@ final class HotkeyManager {
     private nonisolated(unsafe) var registeredRefs: [EventHotKeyRef] = []
     private var idToAction: [UInt32: ShortcutAction] = [:]
     private var idToWorkspaceID: [UInt32: UUID] = [:]
+    private var idToSpaceID: [UInt32: String] = [:]
     private var activeBindings: [ShortcutAction: ShortcutBinding] = [:]
     private var activeWorkspaceBindings: [UUID: ShortcutBinding] = [:]
+    private var activeSpaceBindings: [String: ShortcutBinding] = [:]
     private var isPaused: Bool = false
     private(set) var failedActions: Set<ShortcutAction> = []
     private(set) var failedWorkspaceIDs: Set<UUID> = []
+    private(set) var failedSpaceIDs: Set<String> = []
 
     var onAction: (@MainActor (ShortcutAction) -> Void)?
     var onWorkspaceShortcut: (@MainActor (UUID) -> Void)?
+    var onSpaceShortcut: (@MainActor (String) -> Void)?
 
     init() {
         installHandlerIfNeeded()
@@ -81,12 +85,18 @@ final class HotkeyManager {
 
     func register(
         bindings: [ShortcutAction: ShortcutBinding],
-        workspaceBindings: [UUID: ShortcutBinding] = [:]
+        workspaceBindings: [UUID: ShortcutBinding] = [:],
+        spaceBindings: [String: ShortcutBinding] = [:]
     ) {
         activeBindings = bindings
         activeWorkspaceBindings = workspaceBindings
+        activeSpaceBindings = spaceBindings
         guard !isPaused else { return }
-        applyRegistrations(bindings, workspaceBindings: workspaceBindings)
+        applyRegistrations(
+            bindings,
+            workspaceBindings: workspaceBindings,
+            spaceBindings: spaceBindings
+        )
     }
 
     /// Temporarily suspends all global hotkeys (e.g., while recording a new shortcut in Settings).
@@ -96,7 +106,11 @@ final class HotkeyManager {
         if paused {
             unregisterAll()
         } else {
-            applyRegistrations(activeBindings, workspaceBindings: activeWorkspaceBindings)
+            applyRegistrations(
+                activeBindings,
+                workspaceBindings: activeWorkspaceBindings,
+                spaceBindings: activeSpaceBindings
+            )
         }
     }
 
@@ -106,6 +120,8 @@ final class HotkeyManager {
             onAction?(action)
         } else if let workspaceID = idToWorkspaceID[id] {
             onWorkspaceShortcut?(workspaceID)
+        } else if let spaceID = idToSpaceID[id] {
+            onSpaceShortcut?(spaceID)
         }
     }
 
@@ -143,11 +159,13 @@ final class HotkeyManager {
 
     private func applyRegistrations(
         _ bindings: [ShortcutAction: ShortcutBinding],
-        workspaceBindings: [UUID: ShortcutBinding]
+        workspaceBindings: [UUID: ShortcutBinding],
+        spaceBindings: [String: ShortcutBinding]
     ) {
         unregisterAll()
         var failed: Set<ShortcutAction> = []
         var failedWorkspaces: Set<UUID> = []
+        var failedSpaces: Set<String> = []
 
         var nextID: UInt32 = 1
         for action in ShortcutAction.allCases {
@@ -198,8 +216,33 @@ final class HotkeyManager {
             }
         }
 
+        for spaceID in spaceBindings.keys.sorted() {
+            guard let binding = spaceBindings[spaceID], !binding.modifiers.isEmpty else { continue }
+            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: nextID)
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(
+                binding.keyCode,
+                carbonModifiers(for: binding.modifiers),
+                hotKeyID,
+                GetApplicationEventTarget(),
+                0,
+                &ref
+            )
+            if status == noErr, let ref {
+                registeredRefs.append(ref)
+                idToSpaceID[nextID] = spaceID
+                nextID += 1
+            } else {
+                failedSpaces.insert(spaceID)
+                Self.logger.warning(
+                    "Could not register Desktop shortcut \(binding.displayString, privacy: .public) for \(spaceID, privacy: .public): \(status)"
+                )
+            }
+        }
+
         failedActions = failed
         failedWorkspaceIDs = failedWorkspaces
+        failedSpaceIDs = failedSpaces
     }
 
     private func unregisterAll() {
@@ -209,6 +252,7 @@ final class HotkeyManager {
         registeredRefs.removeAll()
         idToAction.removeAll()
         idToWorkspaceID.removeAll()
+        idToSpaceID.removeAll()
     }
 
     private func carbonModifiers(for modifiers: ShortcutModifiers) -> UInt32 {

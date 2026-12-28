@@ -12,13 +12,13 @@ struct TesserGridApp: App {
         } label: {
             HStack(spacing: 4) {
                 Image(model.hasAccessibilityAccess ? "MenuBarIcon" : "MenuBarIconBadge")
-                if model.showWorkspaceNameInMenuBar, let workspaceLabel = model.activeWorkspaceDisplayName {
+                if model.showWorkspaceNameInMenuBar, let workspaceLabel = model.menuBarWorkspaceLabel {
                     Text(workspaceLabel)
                 }
             }
             .accessibilityLabel(
                 model.hasAccessibilityAccess
-                    ? (model.activeWorkspaceDisplayName.map { "TesserGrid — \($0)" } ?? "TesserGrid")
+                    ? (model.menuBarWorkspaceLabel.map { "TesserGrid — \($0)" } ?? "TesserGrid")
                     : "TesserGrid — Accessibility Permission Required"
             )
         }
@@ -65,7 +65,7 @@ private struct MenuBarContentView: View {
 
                 if model.activeLogicalWorkspace != nil {
                     Divider()
-                    Button("Clear Active Logical Workspace") {
+                    Button("Clear Active App Workspace") {
                         model.clearActiveLogicalWorkspace()
                     }
                 }

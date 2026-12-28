@@ -636,10 +636,14 @@ struct PresetStoreTests {
         let workShortcut = ShortcutBinding(keyCode: 13, modifiers: ShortcutModifiers(option: true))
 
         var state = WorkspaceState(layouts: [base, focus], defaultLayoutID: base.id)
+        let desktopShortcut = ShortcutBinding(keyCode: 18, modifiers: ShortcutModifiers(option: true))
         state.setCustomName("  Work Desk  ", forSpaceID: "SPACE-1")
         state.setCustomName("   ", forSpaceID: "SPACE-EMPTY")
+        state.setShortcut(desktopShortcut, forSpaceID: "SPACE-1")
+        state.setShortcut(desktopShortcut, forSpaceID: "SPACE-STALE")
         #expect(state.customName(forSpaceID: "SPACE-1") == "Work Desk")
         #expect(state.customName(forSpaceID: "SPACE-EMPTY") == nil)
+        #expect(state.shortcut(forSpaceID: "SPACE-1") == desktopShortcut)
 
         let work = LogicalWorkspace(
             name: "Work",
@@ -657,11 +661,17 @@ struct PresetStoreTests {
         var reloaded = try store.load()
         #expect(reloaded.schemaVersion == WorkspaceState.currentSchemaVersion)
         #expect(reloaded.customName(forSpaceID: "SPACE-1") == "Work Desk")
+        #expect(reloaded.shortcut(forSpaceID: "SPACE-1") == desktopShortcut)
         #expect(reloaded.logicalWorkspaces.count == 1)
         #expect(reloaded.logicalWorkspaces[0].assignedBundleIdentifiers == ["com.apple.Terminal", "com.apple.dt.Xcode"])
         #expect(reloaded.logicalWorkspaces[0].shortcut == workShortcut)
         #expect(reloaded.activeLogicalWorkspaceID == work.id)
         #expect(reloaded.settings.showWorkspaceNameInMenuBar == true)
+
+        // Pruning removes stale spaceShortcuts alongside stale spaceNames
+        _ = reloaded.pruneWorkspaceAssignments(keepingSpaceIDs: ["SPACE-1"])
+        #expect(reloaded.shortcut(forSpaceID: "SPACE-1") == desktopShortcut)
+        #expect(reloaded.shortcut(forSpaceID: "SPACE-STALE") == nil)
 
         // Deleting a layout clears layoutID on referencing logical workspaces without deleting the workspace
         let deletedFocus = reloaded.deleteLayout(id: focus.id)

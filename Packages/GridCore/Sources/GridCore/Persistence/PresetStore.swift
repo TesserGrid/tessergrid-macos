@@ -12,7 +12,9 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     public var workspaceAssignments: [String: UUID]
     /// Custom user-defined names for macOS Spaces keyed by `spaceID` (e.g. `"SPACE-UUID": "Work"`).
     public var spaceNames: [String: String]
-    /// User-defined named logical workspaces with optional grid layouts, assigned apps, and global hotkeys.
+    /// Custom global keyboard shortcuts for switching to specific macOS Spaces keyed by `spaceID`.
+    public var spaceShortcuts: [String: ShortcutBinding]
+    /// User-defined named app workspaces with optional grid layouts, assigned apps, and global hotkeys.
     public var logicalWorkspaces: [LogicalWorkspace]
     /// Currently active logical workspace ID, or `nil` when operating purely per macOS Space.
     public var activeLogicalWorkspaceID: UUID?
@@ -36,6 +38,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         displayAssignments: [String: UUID] = [:],
         workspaceAssignments: [String: UUID] = [:],
         spaceNames: [String: String] = [:],
+        spaceShortcuts: [String: ShortcutBinding] = [:],
         logicalWorkspaces: [LogicalWorkspace] = [],
         activeLogicalWorkspaceID: UUID? = nil,
         defaultLayoutID: UUID? = nil,
@@ -60,6 +63,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
                 result[pair.key] = trimmed
             }
         }
+        self.spaceShortcuts = spaceShortcuts.filter { !$0.key.isEmpty && !$0.value.modifiers.isEmpty }
         self.logicalWorkspaces = logicalWorkspaces.map { workspace in
             var copy = workspace
             if let lid = copy.layoutID, !validIDs.contains(lid) {
@@ -83,6 +87,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         let displayAssignments = try container.decodeIfPresent([String: UUID].self, forKey: .displayAssignments) ?? [:]
         let workspaceAssignments = try container.decodeIfPresent([String: UUID].self, forKey: .workspaceAssignments) ?? [:]
         let spaceNames = try container.decodeIfPresent([String: String].self, forKey: .spaceNames) ?? [:]
+        let spaceShortcuts = try container.decodeIfPresent([String: ShortcutBinding].self, forKey: .spaceShortcuts) ?? [:]
         let logicalWorkspaces = try container.decodeIfPresent([LogicalWorkspace].self, forKey: .logicalWorkspaces) ?? []
         let activeLogicalWorkspaceID = try container.decodeIfPresent(UUID.self, forKey: .activeLogicalWorkspaceID)
         let defaultLayoutID = try container.decodeIfPresent(UUID.self, forKey: .defaultLayoutID)
@@ -93,6 +98,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             displayAssignments: displayAssignments,
             workspaceAssignments: workspaceAssignments,
             spaceNames: spaceNames,
+            spaceShortcuts: spaceShortcuts,
             logicalWorkspaces: logicalWorkspaces,
             activeLogicalWorkspaceID: activeLogicalWorkspaceID,
             defaultLayoutID: defaultLayoutID,
@@ -107,6 +113,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             displayAssignments: [:],
             workspaceAssignments: [:],
             spaceNames: [:],
+            spaceShortcuts: [:],
             logicalWorkspaces: [],
             activeLogicalWorkspaceID: nil,
             defaultLayoutID: presets[0].id,
@@ -129,6 +136,21 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             spaceNames.removeValue(forKey: spaceID)
         } else {
             spaceNames[spaceID] = trimmed
+        }
+    }
+
+    /// Returns a custom keyboard shortcut assigned to `spaceID`, if any.
+    public func shortcut(forSpaceID spaceID: String) -> ShortcutBinding? {
+        spaceShortcuts[spaceID]
+    }
+
+    /// Sets or clears a custom keyboard shortcut for `spaceID`.
+    public mutating func setShortcut(_ binding: ShortcutBinding?, forSpaceID spaceID: String) {
+        guard !spaceID.isEmpty else { return }
+        if let binding, !binding.modifiers.isEmpty {
+            spaceShortcuts[spaceID] = binding
+        } else {
+            spaceShortcuts.removeValue(forKey: spaceID)
         }
     }
 
@@ -225,6 +247,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             return keepingSpaceIDs.contains(spaceID)
         }
         spaceNames = spaceNames.filter { keepingSpaceIDs.contains($0.key) }
+        spaceShortcuts = spaceShortcuts.filter { keepingSpaceIDs.contains($0.key) }
         return before - workspaceAssignments.count
     }
 
@@ -382,6 +405,7 @@ public struct PresetStore: Sendable {
             displayAssignments: decoded.displayAssignments,
             workspaceAssignments: decoded.workspaceAssignments,
             spaceNames: decoded.spaceNames,
+            spaceShortcuts: decoded.spaceShortcuts,
             logicalWorkspaces: decoded.logicalWorkspaces,
             activeLogicalWorkspaceID: decoded.activeLogicalWorkspaceID,
             defaultLayoutID: decoded.defaultLayoutID,
