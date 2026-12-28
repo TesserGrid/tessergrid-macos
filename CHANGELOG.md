@@ -2,6 +2,15 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.2.0] - 2026-12-28
+
+### Added
+- **Hybrid Named Workspaces & Desktops** ([#5](https://github.com/TesserGrid/tessergrid-macos/issues/5)): Added a new **Workspaces** tab in Settings combining two complementary workflows:
+  - **App Workspaces**: Create named contexts (with starter templates like *Work* `⌥W` and *Comms* `⌥C`) that pair a grid layout, optional pinned apps (with optional *Hide other apps on switch* focus mode), and a 1-keystroke global shortcut with zero macOS Space animation delay.
+  - **Desktops (Custom Names & Shortcuts)**: Rename your native macOS Mission Control Desktops (replacing generic `Desktop 1 / Desktop 2` labels across the Menu Bar, Drag-to-Snap HUD, Grid Editor, and Settings) and assign optional custom keyboard shortcuts to jump straight to them (with direct 1-hop switching via macOS Mission Control shortcuts and automatic Move Left/Right fallback).
+- **Multi-Monitor Menu Bar Workspace Indicator**: Added a **Show Active Workspace Name in Menu Bar** option that displays your active App Workspace or every monitor's active Desktop side by side (e.g., `Work · Docs`) in left-to-right display order, plus a **Workspaces** switcher menu in the Menu Bar.
+- **Schema v3 Persistence & Test Coverage**: Persisted custom Desktop names, Desktop shortcuts, App Workspaces, and Menu Bar indicator preferences with backwards-compatible v1/v2 JSON migration, safe layout deletion, stale Space pruning, cross-shortcut conflict deduplication, and expanded `GridCoreTests` (64 tests) and `TesserGridTests` (20 tests).
+
 ## [0.1.7] - 2026-12-26
 
 ### Fixed
