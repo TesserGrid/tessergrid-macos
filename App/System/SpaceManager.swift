@@ -62,6 +62,16 @@ enum SpaceSwitchOutcome: Equatable, Sendable {
     case spaceNotFound
 }
 
+/// Outcome of attempting to move a window to a target macOS Desktop Space.
+enum MoveWindowToSpaceOutcome: Equatable, Sendable {
+    case alreadyOnTargetSpace
+    case movedDirectly(followed: Bool)
+    case movedViaDragAndSwitch(followed: Bool)
+    case needsMissionControlShortcut(globalDesktopIndex: Int)
+    case spaceNotFound
+    case failed
+}
+
 /// Immutable parsed snapshot of all macOS Spaces grouped by display identifier.
 struct SpaceSnapshot: Equatable, Sendable {
     let spacesByDisplayID: [String: [SpaceInfo]]
@@ -116,16 +126,29 @@ struct SpaceSnapshot: Equatable, Sendable {
 private enum CGSSpaceBridge {
     private typealias MainConnectionFn = @convention(c) () -> UInt32
     private typealias CopyManagedDisplaySpacesFn = @convention(c) (UInt32) -> Unmanaged<CFArray>?
+    private typealias MoveWindowsToManagedSpaceFn = @convention(c) (UInt32, CFArray, UInt64) -> Void
+    private typealias CopySpacesForWindowsFn = @convention(c) (UInt32, UInt32, CFArray) -> Unmanaged<CFArray>?
 
-    private static let symbols: (mainConnection: MainConnectionFn, copyDisplaySpaces: CopyManagedDisplaySpacesFn)? = {
+    private struct Symbols {
+        let mainConnection: MainConnectionFn
+        let copyDisplaySpaces: CopyManagedDisplaySpacesFn
+        let moveWindowsToManagedSpace: MoveWindowsToManagedSpaceFn?
+        let copySpacesForWindows: CopySpacesForWindowsFn?
+    }
+
+    private static let symbols: Symbols? = {
         guard let handle = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY),
               let connSym = dlsym(handle, "CGSMainConnectionID"),
               let spacesSym = dlsym(handle, "CGSCopyManagedDisplaySpaces") else {
             return nil
         }
-        return (
-            unsafeBitCast(connSym, to: MainConnectionFn.self),
-            unsafeBitCast(spacesSym, to: CopyManagedDisplaySpacesFn.self)
+        let moveSym = dlsym(handle, "CGSMoveWindowsToManagedSpace")
+        let windowSpacesSym = dlsym(handle, "CGSCopySpacesForWindows")
+        return Symbols(
+            mainConnection: unsafeBitCast(connSym, to: MainConnectionFn.self),
+            copyDisplaySpaces: unsafeBitCast(spacesSym, to: CopyManagedDisplaySpacesFn.self),
+            moveWindowsToManagedSpace: moveSym.map { unsafeBitCast($0, to: MoveWindowsToManagedSpaceFn.self) },
+            copySpacesForWindows: windowSpacesSym.map { unsafeBitCast($0, to: CopySpacesForWindowsFn.self) }
         )
     }()
 
@@ -135,6 +158,34 @@ private enum CGSSpaceBridge {
         guard let unmanaged = symbols.copyDisplaySpaces(connection) else { return nil }
         let array = unmanaged.takeRetainedValue()
         return array as? [[String: Any]]
+    }
+
+    /// Returns the numeric Space IDs currently containing `windowID`, or `nil` if unavailable.
+    static func spaceIDs(forWindowID windowID: CGWindowID) -> Set<UInt64>? {
+        guard let symbols, let copyFn = symbols.copySpacesForWindows else { return nil }
+        let connection = symbols.mainConnection()
+        let windowArray = [NSNumber(value: windowID)] as CFArray
+        guard let unmanaged = copyFn(connection, 0x7, windowArray) else { return nil }
+        let raw = unmanaged.takeRetainedValue() as? [NSNumber] ?? []
+        return Set(raw.map(\.uint64Value))
+    }
+
+    /// Attempts to move `windowID` directly to `targetSpaceID` via `CGSMoveWindowsToManagedSpace`
+    /// and verifies the move via `CGSCopySpacesForWindows`. Returns `true` only if verified.
+    static func moveWindow(_ windowID: CGWindowID, toSpaceID targetSpaceID: UInt64) -> Bool {
+        guard let symbols,
+              let moveFn = symbols.moveWindowsToManagedSpace,
+              windowID != 0,
+              targetSpaceID != 0 else {
+            return false
+        }
+        let connection = symbols.mainConnection()
+        let windowArray = [NSNumber(value: windowID)] as CFArray
+        moveFn(connection, windowArray, targetSpaceID)
+        guard let afterSpaces = spaceIDs(forWindowID: windowID) else {
+            return false
+        }
+        return afterSpaces.contains(targetSpaceID)
     }
 }
 
@@ -203,6 +254,18 @@ final class SpaceManager {
 
     func space(withID spaceID: String, onDisplayID displayID: String) -> SpaceInfo? {
         snapshot.spaces(forDisplayID: displayID).first { $0.id == spaceID }
+    }
+
+    /// Returns the next (`step = +1`) or previous (`step = -1`) user Desktop Space on `displayID` (clamped at ends).
+    func adjacentUserSpace(fromSpaceID currentSpaceID: String?, onDisplayID displayID: String, step: Int) -> SpaceInfo? {
+        let desktops = userSpaces(forDisplayID: displayID)
+        guard desktops.count > 1 else { return nil }
+        let currentIndex = currentSpaceID.flatMap { id in
+            desktops.firstIndex(where: { $0.id == id })
+        } ?? desktops.firstIndex(where: \.isCurrent) ?? 0
+        let targetIndex = currentIndex + step
+        guard desktops.indices.contains(targetIndex) else { return nil }
+        return desktops[targetIndex]
     }
 
     /// Finds a Space across all displays (and shared Spaces) by its persistent `spaceID`.
@@ -300,6 +363,185 @@ final class SpaceManager {
             return .needsMissionControlShortcut(globalDesktopIndex: globalIndex)
         }
         return .spaceNotFound
+    }
+
+    /// Computes a safe titlebar grab point (in AX/Quartz top-left coordinates) away from window traffic lights.
+    static func titlebarGrabPoint(for windowFrame: CGRect) -> CGPoint {
+        let rect = windowFrame.standardized
+        let xOffset = min(max(92, rect.width * 0.35), max(16, rect.width - 24))
+        let yOffset = min(12, max(4, rect.height * 0.15))
+        return CGPoint(x: (rect.minX + xOffset).rounded(), y: (rect.minY + yOffset).rounded())
+    }
+
+    /// Moves a window to `targetSpaceID` using:
+    /// 1. Verified `CGSMoveWindowsToManagedSpace` when supported by the running macOS build (zero mouse hijack), or
+    /// 2. Public Accessibility / `CGEvent` titlebar drag-and-switch (works under SIP with only Accessibility permission).
+    func moveWindow(
+        windowID: CGWindowID?,
+        windowFrame: CGRect,
+        toSpaceID targetSpaceID: String,
+        activeDisplayID: String?,
+        displayCount: Int,
+        followWindow: Bool,
+        onSyntheticDragStateChanged: @escaping @MainActor (Bool) -> Void,
+        onCompleted: @escaping @MainActor (MoveWindowToSpaceOutcome) -> Void
+    ) {
+        refresh()
+        guard let target = space(withID: targetSpaceID) else {
+            onCompleted(.spaceNotFound)
+            return
+        }
+        if target.isCurrent {
+            onCompleted(.alreadyOnTargetSpace)
+            return
+        }
+
+        // Strategy 1: Try verified CGS Space move (instant, preserves focus cleanly if followWindow == false)
+        if let wid = windowID, target.cgSpaceID > 0, CGSSpaceBridge.moveWindow(wid, toSpaceID: target.cgSpaceID) {
+            if followWindow {
+                _ = switchToSpace(withID: targetSpaceID, activeDisplayID: activeDisplayID, displayCount: displayCount)
+            }
+            onCompleted(.movedDirectly(followed: followWindow))
+            return
+        }
+
+        // Strategy 2: Accessibility / CGEvent titlebar drag + Mission Control Space switch
+        guard let switchPlan = resolveSwitchPlan(
+            to: target,
+            activeDisplayID: activeDisplayID,
+            displayCount: displayCount
+        ) else {
+            if let globalIndex = target.globalDesktopIndex {
+                onCompleted(.needsMissionControlShortcut(globalDesktopIndex: globalIndex))
+            } else {
+                onCompleted(.failed)
+            }
+            return
+        }
+
+        let originSpace = snapshot.activeSpace(forDisplayID: target.displayID)
+        let returnPlan: (shortcut: MissionControlShortcut, repeatCount: Int)? = {
+            guard !followWindow, let originSpace else { return nil }
+            return resolveSwitchPlan(
+                to: originSpace,
+                activeDisplayID: activeDisplayID,
+                displayCount: displayCount
+            )
+        }()
+
+        let grabPoint = Self.titlebarGrabPoint(for: windowFrame)
+        let savedCursor = CGEvent(source: nil)?.location
+
+        pendingSwitchTask?.cancel()
+        onSyntheticDragStateChanged(true)
+
+        pendingSwitchTask = Task { @MainActor in
+            defer {
+                onSyntheticDragStateChanged(false)
+            }
+
+            // Wait briefly for physically held hotkey modifiers (e.g. ⇧⌥2) to release before grabbing titlebar
+            let maxAttempts = 20
+            for _ in 0..<maxAttempts {
+                guard !Task.isCancelled else {
+                    onCompleted(.failed)
+                    return
+                }
+                if Self.currentModifierFlags().isEmpty {
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(15))
+            }
+
+            guard !Task.isCancelled else {
+                onCompleted(.failed)
+                return
+            }
+
+            Self.postMouseEvent(type: .mouseMoved, at: grabPoint)
+            try? await Task.sleep(for: .milliseconds(15))
+            Self.postMouseEvent(type: .leftMouseDown, at: grabPoint)
+            try? await Task.sleep(for: .milliseconds(25))
+            Self.postMouseEvent(
+                type: .leftMouseDragged,
+                at: CGPoint(x: grabPoint.x + 2, y: grabPoint.y)
+            )
+            try? await Task.sleep(for: .milliseconds(35))
+
+            let count = max(1, switchPlan.repeatCount)
+            for idx in 0..<count {
+                guard !Task.isCancelled else { break }
+                Self.postKeyboardShortcut(switchPlan.shortcut)
+                if idx + 1 < count {
+                    try? await Task.sleep(for: .milliseconds(220))
+                }
+            }
+
+            // Let Mission Control complete its Space transition before releasing the window
+            try? await Task.sleep(for: .milliseconds(280))
+            Self.postMouseEvent(type: .leftMouseUp, at: grabPoint)
+            if let savedCursor {
+                try? await Task.sleep(for: .milliseconds(20))
+                Self.postMouseEvent(type: .mouseMoved, at: savedCursor)
+            }
+
+            if !followWindow, let returnPlan {
+                try? await Task.sleep(for: .milliseconds(140))
+                let retCount = max(1, returnPlan.repeatCount)
+                for idx in 0..<retCount {
+                    guard !Task.isCancelled else { break }
+                    Self.postKeyboardShortcut(returnPlan.shortcut)
+                    if idx + 1 < retCount {
+                        try? await Task.sleep(for: .milliseconds(180))
+                    }
+                }
+            }
+
+            self.refresh()
+            onCompleted(.movedViaDragAndSwitch(followed: followWindow || returnPlan == nil))
+        }
+    }
+
+    private func resolveSwitchPlan(
+        to target: SpaceInfo,
+        activeDisplayID: String?,
+        displayCount: Int
+    ) -> (shortcut: MissionControlShortcut, repeatCount: Int)? {
+        if let globalIndex = target.globalDesktopIndex,
+           let directHotkey = Self.directSwitchHotkey(forGlobalDesktopIndex: globalIndex) {
+            return (directHotkey, 1)
+        }
+
+        let isSameDisplay = displayCount <= 1
+            || target.displayID == "Main"
+            || (activeDisplayID?.uppercased() == target.displayID.uppercased())
+
+        if isSameDisplay,
+           let targetIndex = target.desktopIndex,
+           let currentSpace = snapshot.activeSpace(forDisplayID: target.displayID),
+           let currentIndex = currentSpace.desktopIndex {
+            let delta = targetIndex - currentIndex
+            guard delta != 0 else { return nil }
+            let stepKey = delta < 0 ? "79" : "81"
+            if let stepHotkey = Self.symbolicHotkey(forKey: stepKey) {
+                return (stepHotkey, abs(delta))
+            }
+        }
+        return nil
+    }
+
+    private static func postMouseEvent(type: CGEventType, at point: CGPoint) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let event = CGEvent(
+            mouseEventSource: source,
+            mouseType: type,
+            mouseCursorPosition: point,
+            mouseButton: .left
+        ) else {
+            return
+        }
+        event.flags = []
+        event.post(tap: .cghidEventTap)
     }
 
     private static func readSymbolicHotKeysDictionary() -> [String: Any] {

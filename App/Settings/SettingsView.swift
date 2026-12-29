@@ -10,6 +10,7 @@ struct SettingsView: View {
     var navigation: SettingsNavigationState
 
     @State private var manualBundleID: String = ""
+    @State private var manualRuleBundleID: String = ""
     @State private var selectedDisplayID: String = ""
     @State private var selectedSpaceID: String = ""
     @State private var hasInitializedSpaceSelection: Bool = false
@@ -40,20 +41,22 @@ struct SettingsView: View {
                 gridTab
             case .workspaces:
                 workspacesTab
+            case .appRules:
+                appRulesTab
             case .excludedApps:
                 excludedAppsTab
             case .about:
                 aboutTab
             }
         }
-        .frame(minWidth: 580, maxWidth: .infinity, minHeight: 460, maxHeight: .infinity)
+        .frame(minWidth: 660, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: navigation.selectedTab)
         .onAppear {
             syncDisplayAndSpaceSelection()
             refreshWorkspacesCaches()
         }
         .onChange(of: navigation.selectedTab) { _, newTab in
-            if newTab == .grid || newTab == .workspaces {
+            if newTab == .grid || newTab == .workspaces || newTab == .appRules {
                 syncDisplayAndSpaceSelection()
                 refreshWorkspacesCaches()
             }
@@ -83,7 +86,13 @@ struct SettingsView: View {
         .onChange(of: navigation.recordingWorkspaceID) { _, _ in
             model.setHotkeysPaused(navigation.isRecordingAnyShortcut)
         }
+        .onChange(of: navigation.recordingWorkspaceMoveID) { _, _ in
+            model.setHotkeysPaused(navigation.isRecordingAnyShortcut)
+        }
         .onChange(of: navigation.recordingSpaceID) { _, _ in
+            model.setHotkeysPaused(navigation.isRecordingAnyShortcut)
+        }
+        .onChange(of: navigation.recordingSpaceMoveID) { _, _ in
             model.setHotkeysPaused(navigation.isRecordingAnyShortcut)
         }
         .onDisappear {
@@ -184,13 +193,47 @@ struct SettingsView: View {
             }
 
             Section("Drag-to-Snap & Resizing") {
+                Toggle("Pause TesserGrid", isOn: $model.isPaused)
+                    .help("Temporarily suspends drag-to-snap, linked resizing, and global shortcuts (except Pause / Resume).")
+
                 Toggle("Enable Drag-to-Snap Overlay", isOn: $model.isDragToSnapEnabled)
+                    .disabled(model.isPaused)
 
                 Picker("Activation Key", selection: $model.dragTrigger) {
                     ForEach(DragTriggerModifier.allCases, id: \.self) { trigger in
                         Text(trigger.displayName).tag(trigger)
                     }
                 }
+
+                if model.dragTrigger == .none {
+                    HStack {
+                        Text("Overlay Activation Delay")
+                            .accessibilityHidden(true)
+                        Spacer()
+                        Slider(
+                            value: Binding(
+                                get: { Double(model.dragActivationDelayMs) },
+                                set: { model.dragActivationDelayMs = Int($0.rounded()) }
+                            ),
+                            in: 0...500,
+                            step: 25
+                        ) {
+                            Text("Overlay Activation Delay")
+                        }
+                        .labelsHidden()
+                        .accessibilityValue("\(model.dragActivationDelayMs) milliseconds")
+                        .frame(width: 180)
+                        Text("\(model.dragActivationDelayMs) ms")
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 52, alignment: .trailing)
+                            .accessibilityHidden(true)
+                    }
+                    .help("Wait before showing the grid overlay on unmodified drags so quick drags aren't interrupted.")
+                }
+
+                Toggle("Drag-to-Edge Snapping", isOn: $model.enableEdgeSnapping)
+                    .help("Drag a window to the top screen edge to reveal the grid overlay, or to the left/right edges to snap to halves without holding a modifier key.")
 
                 Picker("Sweep-Span Key", selection: $model.sweepModifier) {
                     ForEach(SweepModifier.allCases, id: \.self) { modifier in
@@ -220,8 +263,14 @@ struct SettingsView: View {
                     }
                 }
 
+                Toggle("Restore Original Window Size on Drag (Unsnap)", isOn: $model.restoreSizeOnUnsnap)
+                    .help("Automatically restores a snapped window's pre-snap size when you drag it away normally.")
+
+                Toggle("Auto-Realign Windows on Display / Dock Change", isOn: $model.autoRealignOnDisplayChange)
+                    .help("Realigns tracked snapped windows automatically when screen resolution, monitor arrangement, or Dock visibility changes.")
+
                 Toggle("Linked Window Resizing", isOn: $model.enableLinkedWindowResizing)
-                    .disabled(model.lockGridLayout)
+                    .disabled(model.lockGridLayout || model.isPaused)
                     .help("Resizing an interior edge of a snapped window automatically realigns neighboring snapped windows.")
 
                 Toggle("Lock Grid Layout", isOn: $model.lockGridLayout)
@@ -231,6 +280,28 @@ struct SettingsView: View {
                     Text("Grid dividers are locked. Drag-to-snap and sweeping continue to work, while linked window resizing is paused.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Appearance & Feedback") {
+                Toggle("Show Snap Flash & Toast HUDs", isOn: $model.showVisualFeedback)
+                    .help("Displays brief snap zone flashes and Liquid Glass confirmation pills for keyboard actions.")
+
+                HStack {
+                    Text("Overlay Opacity")
+                        .accessibilityHidden(true)
+                    Spacer()
+                    Slider(value: $model.overlayOpacity, in: 0.4...1.0, step: 0.05) {
+                        Text("Overlay Opacity")
+                    }
+                    .labelsHidden()
+                    .accessibilityValue("\(Int((model.overlayOpacity * 100).rounded())) percent")
+                    .frame(width: 180)
+                    Text("\(Int((model.overlayOpacity * 100).rounded()))%")
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                        .accessibilityHidden(true)
                 }
             }
 
@@ -245,6 +316,9 @@ struct SettingsView: View {
             }
 
             Section("Updates") {
+                Toggle("Check for Updates Automatically (Daily)", isOn: $model.checkForUpdatesAutomatically)
+                    .help("Silently checks GitHub Releases at most once per day on launch without interrupting your work.")
+
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")")
@@ -407,8 +481,7 @@ struct SettingsView: View {
                                     binding: model.shortcutBinding(for: action),
                                     isRecording: navigation.recordingAction == action,
                                     onStartRecording: {
-                                        navigation.recordingWorkspaceID = nil
-                                        navigation.recordingSpaceID = nil
+                                        navigation.clearRecording()
                                         navigation.recordingAction = action
                                     },
                                     onStopRecording: {
@@ -731,7 +804,17 @@ struct SettingsView: View {
             }
 
             Section {
-                if !model.failedWorkspaceShortcutIDs.isEmpty {
+                Toggle("Follow window when moving to another Desktop", isOn: $model.followWindowToDesktop)
+                    .help("Automatically switches focus to the destination Desktop after moving a window there.")
+
+                Toggle("Re-snap window to destination Desktop's grid", isOn: $model.realignWindowOnDesktopMove)
+                    .help("Automatically aligns the moved window onto the destination Desktop's active grid layout.")
+            } header: {
+                Text("Moving Windows Between Desktops")
+            }
+
+            Section {
+                if !model.failedWorkspaceShortcutIDs.isEmpty || !model.failedWorkspaceMoveShortcutIDs.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
@@ -835,7 +918,7 @@ struct SettingsView: View {
                     }
                 }
 
-                if !model.failedSpaceShortcutIDs.isEmpty {
+                if !model.failedSpaceShortcutIDs.isEmpty || !model.failedSpaceMoveShortcutIDs.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
@@ -852,18 +935,21 @@ struct SettingsView: View {
                 } else {
                     HStack(spacing: 10) {
                         Text("Desktop")
-                            .frame(width: 124, alignment: .leading)
+                            .frame(width: 112, alignment: .leading)
                         Text("Custom Name")
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("Shortcut")
-                            .frame(width: 164, alignment: .leading)
+                        Text("Switch")
+                            .frame(width: 146, alignment: .leading)
+                        Text("Move Window")
+                            .frame(width: 146, alignment: .leading)
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
                     ForEach(spaces) { space in
                         let isCurrent = space.id == activeSpaceID
-                        let hasConflict = model.failedSpaceShortcutIDs.contains(space.id)
+                        let hasSwitchConflict = model.failedSpaceShortcutIDs.contains(space.id)
+                        let hasMoveConflict = model.failedSpaceMoveShortcutIDs.contains(space.id)
                         HStack(spacing: 10) {
                             HStack(spacing: 5) {
                                 Text(space.displayName)
@@ -885,7 +971,7 @@ struct SettingsView: View {
                                         )
                                 }
                             }
-                            .frame(width: 124, alignment: .leading)
+                            .frame(width: 112, alignment: .leading)
 
                             HStack(spacing: 6) {
                                 BufferedTextField(
@@ -911,21 +997,20 @@ struct SettingsView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                            HStack(spacing: 6) {
-                                if hasConflict {
+                            HStack(spacing: 4) {
+                                if hasSwitchConflict {
                                     Image(systemName: "exclamationmark.triangle.fill")
                                         .foregroundStyle(.orange)
-                                        .help("This shortcut conflicts with macOS or another application and could not be registered.")
-                                        .accessibilityLabel("Shortcut conflict for \(model.displayName(for: space))")
+                                        .help("This switch shortcut conflicts with macOS or another application and could not be registered.")
+                                        .accessibilityLabel("Switch shortcut conflict for \(model.displayName(for: space))")
                                 }
 
                                 ShortcutRecorderButton(
-                                    actionTitle: model.displayName(for: space),
+                                    actionTitle: "Switch to \(model.displayName(for: space))",
                                     binding: model.shortcutBinding(forSpaceID: space.id),
                                     isRecording: navigation.recordingSpaceID == space.id,
                                     onStartRecording: {
-                                        navigation.recordingAction = nil
-                                        navigation.recordingWorkspaceID = nil
+                                        navigation.clearRecording()
                                         navigation.recordingSpaceID = space.id
                                     },
                                     onStopRecording: {
@@ -939,7 +1024,36 @@ struct SettingsView: View {
                                     }
                                 )
                             }
-                            .frame(width: 164, alignment: .leading)
+                            .frame(width: 146, alignment: .leading)
+
+                            HStack(spacing: 4) {
+                                if hasMoveConflict {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .foregroundStyle(.orange)
+                                        .help("This move-window shortcut conflicts with macOS or another application and could not be registered.")
+                                        .accessibilityLabel("Move window shortcut conflict for \(model.displayName(for: space))")
+                                }
+
+                                ShortcutRecorderButton(
+                                    actionTitle: "Move Window to \(model.displayName(for: space))",
+                                    binding: model.moveShortcutBinding(forSpaceID: space.id),
+                                    isRecording: navigation.recordingSpaceMoveID == space.id,
+                                    onStartRecording: {
+                                        navigation.clearRecording()
+                                        navigation.recordingSpaceMoveID = space.id
+                                    },
+                                    onStopRecording: {
+                                        if navigation.recordingSpaceMoveID == space.id {
+                                            navigation.recordingSpaceMoveID = nil
+                                        }
+                                    },
+                                    onSelect: { newBinding in
+                                        model.setMoveShortcut(newBinding, forSpaceID: space.id)
+                                        refreshMissionControlCache(forDisplayID: targetDisplayID)
+                                    }
+                                )
+                            }
+                            .frame(width: 146, alignment: .leading)
                         }
                     }
 
@@ -976,6 +1090,7 @@ struct SettingsView: View {
     ) -> some View {
         let isActive = model.activeLogicalWorkspace?.id == workspace.id
         let hasShortcutConflict = model.failedWorkspaceShortcutIDs.contains(workspace.id)
+        let hasMoveShortcutConflict = model.failedWorkspaceMoveShortcutIDs.contains(workspace.id)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -1029,6 +1144,9 @@ struct SettingsView: View {
                     if navigation.recordingWorkspaceID == workspace.id {
                         navigation.recordingWorkspaceID = nil
                     }
+                    if navigation.recordingWorkspaceMoveID == workspace.id {
+                        navigation.recordingWorkspaceMoveID = nil
+                    }
                     model.deleteLogicalWorkspace(id: workspace.id)
                 } label: {
                     Image(systemName: "trash")
@@ -1052,36 +1170,39 @@ struct SettingsView: View {
                         Text("\(preset.name) (\(preset.summaryLabel))").tag(preset.id.uuidString)
                     }
                 }
-                .frame(maxWidth: 260)
+                .frame(maxWidth: 240)
                 .accessibilityLabel("Grid layout for \(workspace.displayName)")
 
                 Spacer()
 
-                if hasShortcutConflict {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                        .help("Shortcut conflict with macOS or another app.")
-                        .accessibilityLabel("Shortcut conflict for \(workspace.displayName)")
-                }
-
-                ShortcutRecorderButton(
-                    actionTitle: workspace.displayName,
-                    binding: workspace.shortcut,
-                    isRecording: navigation.recordingWorkspaceID == workspace.id,
-                    onStartRecording: {
-                        navigation.recordingAction = nil
-                        navigation.recordingSpaceID = nil
-                        navigation.recordingWorkspaceID = workspace.id
-                    },
-                    onStopRecording: {
-                        if navigation.recordingWorkspaceID == workspace.id {
-                            navigation.recordingWorkspaceID = nil
-                        }
-                    },
-                    onSelect: { newBinding in
-                        model.setShortcut(newBinding, forWorkspaceID: workspace.id)
+                HStack(spacing: 6) {
+                    Text("Switch:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if hasShortcutConflict {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .help("Switch shortcut conflict with macOS or another app.")
+                            .accessibilityLabel("Switch shortcut conflict for \(workspace.displayName)")
                     }
-                )
+                    ShortcutRecorderButton(
+                        actionTitle: "Switch to \(workspace.displayName)",
+                        binding: workspace.shortcut,
+                        isRecording: navigation.recordingWorkspaceID == workspace.id,
+                        onStartRecording: {
+                            navigation.clearRecording()
+                            navigation.recordingWorkspaceID = workspace.id
+                        },
+                        onStopRecording: {
+                            if navigation.recordingWorkspaceID == workspace.id {
+                                navigation.recordingWorkspaceID = nil
+                            }
+                        },
+                        onSelect: { newBinding in
+                            model.setShortcut(newBinding, forWorkspaceID: workspace.id)
+                        }
+                    )
+                }
             }
 
             HStack(spacing: 10) {
@@ -1099,13 +1220,23 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    Divider()
+                    Button("Choose Application…") {
+                        if let bundleID = pickApplicationBundleIdentifier(),
+                           !workspace.assignedBundleIdentifiers.contains(bundleID) {
+                            var updated = workspace
+                            updated.assignedBundleIdentifiers.append(bundleID)
+                            updated.assignedBundleIdentifiers.sort()
+                            model.updateLogicalWorkspace(updated)
+                        }
+                    }
                 }
                 .controlSize(.small)
                 .frame(width: 125)
                 .accessibilityLabel("Assign app to \(workspace.displayName)")
 
                 if !workspace.assignedBundleIdentifiers.isEmpty {
-                    Toggle("Hide other apps on switch", isOn: Binding(
+                    Toggle("Hide others", isOn: Binding(
                         get: { workspace.hideOtherApps },
                         set: { newValue in
                             var updated = workspace
@@ -1115,11 +1246,43 @@ struct SettingsView: View {
                     ))
                     .controlSize(.small)
                     .font(.caption)
+                    .help("Hide other regular applications when switching to this workspace.")
                     .accessibilityLabel("Hide other apps when switching to \(workspace.displayName)")
                 } else {
-                    Text("Layout-only workspace (no apps pinned)")
+                    Text("Layout-only")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                HStack(spacing: 6) {
+                    Text("Send App:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if hasMoveShortcutConflict {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .help("Send-app shortcut conflict with macOS or another app.")
+                            .accessibilityLabel("Send app shortcut conflict for \(workspace.displayName)")
+                    }
+                    ShortcutRecorderButton(
+                        actionTitle: "Send App to \(workspace.displayName)",
+                        binding: workspace.moveWindowShortcut,
+                        isRecording: navigation.recordingWorkspaceMoveID == workspace.id,
+                        onStartRecording: {
+                            navigation.clearRecording()
+                            navigation.recordingWorkspaceMoveID = workspace.id
+                        },
+                        onStopRecording: {
+                            if navigation.recordingWorkspaceMoveID == workspace.id {
+                                navigation.recordingWorkspaceMoveID = nil
+                            }
+                        },
+                        onSelect: { newBinding in
+                            model.setMoveWindowShortcut(newBinding, forWorkspaceID: workspace.id)
+                        }
+                    )
                 }
             }
 
@@ -1204,6 +1367,194 @@ struct SettingsView: View {
         return bundleID
     }
 
+    // MARK: - App Rules Tab (Per-App Auto-Snap Rules)
+
+    private var appRulesTab: some View {
+        let displays = model.displays
+        let runningApps = cachedRunningApps
+        let maxTileCount = max(12, model.layouts.map(\.tileCount).max() ?? 12)
+
+        return Form {
+            Section {
+                HStack(spacing: 10) {
+                    Menu("Add Running App…") {
+                        if runningApps.isEmpty {
+                            Text("No other running apps found")
+                        } else {
+                            ForEach(runningApps, id: \.bundleID) { item in
+                                Button(item.name) {
+                                    _ = model.createWindowRule(bundleIdentifier: item.bundleID)
+                                }
+                            }
+                        }
+                    }
+                    .frame(width: 165)
+
+                    Button("Choose App…") {
+                        if let bundleID = pickApplicationBundleIdentifier() {
+                            _ = model.createWindowRule(bundleIdentifier: bundleID)
+                        }
+                    }
+
+                    TextField("or enter bundle ID", text: $manualRuleBundleID)
+                        .textFieldStyle(.roundedBorder)
+
+                    Button("Add Rule") {
+                        if model.createWindowRule(bundleIdentifier: manualRuleBundleID) != nil {
+                            manualRuleBundleID = ""
+                        }
+                    }
+                    .disabled(manualRuleBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            } header: {
+                Text("Auto-Snap on Launch or New Window")
+            } footer: {
+                Text("Automatically snaps newly opened windows of matching apps into a preferred tile without fighting manual repositions afterward.")
+            }
+
+            Section("Configured App Rules") {
+                if model.windowRules.isEmpty {
+                    Text("No auto-snap rules yet. Add an application above to snap its windows automatically.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(model.windowRules) { rule in
+                        windowRuleRow(rule, displays: displays, maxTileCount: maxTileCount)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func windowRuleRow(
+        _ rule: WindowRule,
+        displays: [DisplayInfo],
+        maxTileCount: Int
+    ) -> some View {
+        let appName = resolvedAppName(forBundleID: rule.bundleIdentifier)
+        let appIcon = resolvedAppIcon(forBundleID: rule.bundleIdentifier)
+        let isExcluded = model.excludedBundleIDs.contains(rule.bundleIdentifier)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Toggle("", isOn: Binding(
+                    get: { rule.isEnabled },
+                    set: { newValue in
+                        var updated = rule
+                        updated.isEnabled = newValue
+                        model.updateWindowRule(updated)
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .accessibilityLabel("Enable auto-snap rule for \(appName)")
+
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(appName)
+                        .fontWeight(.medium)
+                    if appName != rule.bundleIdentifier {
+                        Text(rule.bundleIdentifier)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer()
+
+                if isExcluded {
+                    Label("Excluded", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.orange)
+                        .help("This app is currently in Excluded Apps, which takes precedence over auto-snap rules.")
+                }
+
+                Button(role: .destructive) {
+                    model.deleteWindowRule(id: rule.id)
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .help("Delete rule for \(appName)")
+                .accessibilityLabel("Delete rule for \(appName)")
+            }
+
+            HStack(spacing: 10) {
+                Picker("Tile", selection: Binding(
+                    get: { rule.tileIndex },
+                    set: { newIndex in
+                        var updated = rule
+                        updated.tileIndex = newIndex
+                        model.updateWindowRule(updated)
+                    }
+                )) {
+                    ForEach(1...min(maxTileCount, WindowRule.maxTileIndex), id: \.self) { idx in
+                        Text("Tile \(idx)").tag(idx)
+                    }
+                }
+                .frame(width: 130)
+
+                Picker("Grid", selection: Binding(
+                    get: { rule.layoutID?.uuidString ?? "" },
+                    set: { newID in
+                        var updated = rule
+                        updated.layoutID = UUID(uuidString: newID)
+                        model.updateWindowRule(updated)
+                    }
+                )) {
+                    Text("Active Grid").tag("")
+                    ForEach(model.layouts) { preset in
+                        Text("\(preset.name)").tag(preset.id.uuidString)
+                    }
+                }
+                .frame(width: 175)
+
+                if displays.count > 1 {
+                    Picker("Monitor", selection: Binding(
+                        get: { rule.displayID ?? "" },
+                        set: { newDisplayID in
+                            var updated = rule
+                            updated.displayID = newDisplayID.isEmpty ? nil : newDisplayID
+                            model.updateWindowRule(updated)
+                        }
+                    )) {
+                        Text("Active Monitor").tag("")
+                        ForEach(displays) { display in
+                            Text(display.disambiguatedName(in: displays)).tag(display.id)
+                        }
+                    }
+                    .frame(width: 165)
+                }
+            }
+            .controlSize(.small)
+
+            HStack(spacing: 8) {
+                Text("Title Filter:")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                BufferedTextField(
+                    persistedText: rule.windowTitleContains ?? "",
+                    prompt: "Optional (matches any window if empty)",
+                    accessibilityLabel: "Window title filter for \(appName)",
+                    onCommit: { newFilter in
+                        var updated = rule
+                        let trimmed = newFilter.trimmingCharacters(in: .whitespacesAndNewlines)
+                        updated.windowTitleContains = trimmed.isEmpty ? nil : trimmed
+                        model.updateWindowRule(updated)
+                    }
+                )
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
     // MARK: - Excluded Apps Tab
 
     private var excludedAppsTab: some View {
@@ -1222,9 +1573,15 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    .frame(width: 170)
+                    .frame(width: 165)
 
-                    TextField("or enter bundle ID (e.g. com.apple.Chess)", text: $manualBundleID)
+                    Button("Choose App…") {
+                        if let bundleID = pickApplicationBundleIdentifier() {
+                            model.addExcludedBundleID(bundleID)
+                        }
+                    }
+
+                    TextField("or enter bundle ID", text: $manualBundleID)
                         .textFieldStyle(.roundedBorder)
 
                     Button("Add") {
@@ -1239,30 +1596,76 @@ struct SettingsView: View {
                 Text("Excluded apps are skipped by drag-to-snap, linked resizing, and global keyboard shortcuts.")
             }
 
-            Section("Excluded Bundle Identifiers") {
+            Section("Excluded Applications") {
                 if model.excludedBundleIdentifierList.isEmpty {
                     Text("No excluded apps.")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(model.excludedBundleIdentifierList, id: \.self) { bundleID in
-                        HStack {
-                            Text(bundleID)
-                                .font(.system(.body, design: .monospaced))
+                        let appName = resolvedAppName(forBundleID: bundleID)
+                        let appIcon = resolvedAppIcon(forBundleID: bundleID)
+                        HStack(spacing: 10) {
+                            Image(nsImage: appIcon)
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFit()
+                                .frame(width: 24, height: 24)
+                                .accessibilityHidden(true)
+
+                            VStack(alignment: .leading, spacing: 1) {
+                                if appName != bundleID {
+                                    Text(appName)
+                                        .fontWeight(.medium)
+                                    Text(bundleID)
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Text(bundleID)
+                                        .font(.system(.body, design: .monospaced))
+                                }
+                            }
+
                             Spacer()
+
                             Button(role: .destructive) {
                                 model.removeExcludedBundleID(bundleID)
                             } label: {
                                 Image(systemName: "trash")
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel("Remove \(bundleID)")
-                            .help("Remove \(bundleID)")
+                            .accessibilityLabel("Remove \(appName)")
+                            .help("Remove \(appName)")
                         }
                     }
                 }
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func pickApplicationBundleIdentifier() -> String? {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Application"
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+
+        guard panel.runModal() == .OK,
+              let appURL = panel.url,
+              let bundleID = Bundle(url: appURL)?.bundleIdentifier,
+              bundleID != Bundle.main.bundleIdentifier else {
+            return nil
+        }
+        return bundleID
+    }
+
+    private func resolvedAppIcon(forBundleID bundleID: String) -> NSImage {
+        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return NSWorkspace.shared.icon(forFile: appURL.path)
+        }
+        return NSWorkspace.shared.icon(for: .applicationBundle)
     }
 
     private func runningExternalApps() -> [(name: String, bundleID: String)] {

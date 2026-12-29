@@ -69,6 +69,14 @@ open TesserGrid.xcodeproj
 
 > **Tip (Preserving Accessibility Permission Across Updates):** Ad-hoc signed builds (`CODE_SIGN_IDENTITY = "-"`) change their binary hash on every build, causing macOS TCC to re-prompt for Accessibility permission after updates. To keep Accessibility permissions intact across releases without a paid Developer ID, run `./scripts/setup-signing-cert.sh` once to generate a persistent 10-year self-signed Code Signing certificate and upload its secrets (`CODESIGN_CERT_P12_BASE64`, `CODESIGN_CERT_PASSWORD`, `CODESIGN_IDENTITY`) for `.github/workflows/release.yml`. For local builds, sign with `./scripts/sign-app.sh /Applications/TesserGrid.app` (or select your Apple Development team in Xcode).
 
+### Contributing Translations (Localization)
+
+TesserGrid uses an Xcode String Catalog at `App/Resources/Localizable.xcstrings` (English source with Brazilian Portuguese `pt-BR` included). To add or update a language:
+
+1. Open `TesserGrid.xcodeproj` in Xcode and select `App/Resources/Localizable.xcstrings`.
+2. Click **+** at the bottom of the String Catalog editor to add a locale and fill in translations.
+3. Verify layout spacing with pseudo-localization by passing `-NSDoubleLocalizedStrings YES` in the TesserGrid Run Scheme arguments.
+
 ## Links & Social
 
 - **Website:** [tessergrid.app](https://tessergrid.app/)

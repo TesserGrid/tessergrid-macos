@@ -73,7 +73,7 @@ struct TesserGridAppTests {
         #expect(reloaded.shortcutBinding(for: .moveLeft) == ShortcutBinding.defaults[.moveLeft])
     }
 
-    @Test("AppModel exports and imports layouts as JSON cleanly")
+    @Test("AppModel exports and imports layouts as JSON without duplicating built-in defaults")
     func appModelExportAndImport() throws {
         let (storeA, dirA) = makeTempStore()
         let (storeB, dirB) = makeTempStore()
@@ -83,8 +83,13 @@ struct TesserGridAppTests {
         }
 
         let modelA = AppModel(store: storeA, enableOnboardingPrompt: false)
+        let starterCount = modelA.defaultLayouts.count
+        // Editing gap/margin on a Default preset forks a Custom preset so factory defaults stay intact
         modelA.setWindowGap(16)
         modelA.setOuterMargin(20)
+        #expect(modelA.defaultLayouts.count == starterCount)
+        #expect(modelA.customLayouts.count == 1)
+        #expect(modelA.defaultLayouts.allSatisfy { $0.cellGap == 8 && $0.outerMargin == 8 })
 
         let exportURL = dirA.appendingPathComponent("exported-layouts.json")
         try modelA.exportLayouts(to: exportURL)
@@ -92,7 +97,10 @@ struct TesserGridAppTests {
         let modelB = AppModel(store: storeB, enableOnboardingPrompt: false)
         let importedCount = try modelB.importLayouts(from: exportURL)
         #expect(importedCount == modelA.layouts.count)
-        #expect(modelB.layouts.contains(where: { $0.cellGap == 16 && $0.outerMargin == 20 }))
+        // Built-in defaults were matched & deduplicated rather than doubled
+        #expect(modelB.defaultLayouts.count == starterCount)
+        #expect(modelB.customLayouts.count == 1)
+        #expect(modelB.layouts.contains(where: { !$0.isDefault && $0.cellGap == 16 && $0.outerMargin == 20 }))
     }
 
     @Test("GridEditorViewModel manages presets, nudges dividers, and sanitizes blank names")
@@ -1030,5 +1038,181 @@ struct TesserGridAppTests {
         // SettingsTab.workspaces round-trip
         #expect(SettingsTab.allCases.contains(.workspaces))
         #expect(SettingsTab(toolbarIdentifier: SettingsTab.workspaces.toolbarIdentifier) == .workspaces)
+    }
+
+    @Test("AppModel supports Issue #6 move-to-Desktop/Workspace shortcuts, cross-category deduplication, and sending apps")
+    func appModelMoveToDesktopAndWorkspaceShortcuts() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let displayID = DisplayManager().primaryDisplay?.id ?? "primary"
+        let spaceManager = SpaceManager(observeSystemNotifications: false) {
+            let s1 = SpaceInfo(id: "SPACE-1", cgSpaceID: 1, displayID: displayID, desktopIndex: 1, isUserDesktop: true, isCurrent: true)
+            let s2 = SpaceInfo(id: "SPACE-2", cgSpaceID: 2, displayID: displayID, desktopIndex: 2, isUserDesktop: true, isCurrent: false)
+            let s3 = SpaceInfo(id: "SPACE-3", cgSpaceID: 3, displayID: displayID, desktopIndex: 3, isUserDesktop: true, isCurrent: false)
+            return SpaceSnapshot(
+                spacesByDisplayID: [displayID: [s1, s2, s3]],
+                activeSpaceByDisplayID: [displayID: s1],
+                sharedSpaces: [],
+                sharedActiveSpace: nil
+            )
+        }
+
+        let model = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
+        let shiftOpt2 = ShortcutBinding(keyCode: 19, modifiers: ShortcutModifiers(option: true, shift: true))
+        let shiftOptW = ShortcutBinding(keyCode: 13, modifiers: ShortcutModifiers(option: true, shift: true))
+
+        // Assign move shortcut to Desktop 2
+        model.setMoveShortcut(shiftOpt2, forSpaceID: "SPACE-2")
+        #expect(model.moveShortcutBinding(forSpaceID: "SPACE-2") == shiftOpt2)
+
+        // Assigning the same shortcut to a Workspace's moveWindowShortcut steals it from Desktop 2
+        let work = model.createLogicalWorkspace(name: "Work", moveWindowShortcut: shiftOpt2)
+        #expect(model.moveShortcutBinding(forSpaceID: "SPACE-2") == nil)
+        #expect(model.logicalWorkspaces.first(where: { $0.id == work.id })?.moveWindowShortcut == shiftOpt2)
+
+        // Reassigning Desktop 2 move shortcut steals it back from Work's moveWindowShortcut
+        model.setMoveShortcut(shiftOpt2, forSpaceID: "SPACE-2")
+        #expect(model.moveShortcutBinding(forSpaceID: "SPACE-2") == shiftOpt2)
+        #expect(model.logicalWorkspaces.first(where: { $0.id == work.id })?.moveWindowShortcut == nil)
+
+        // Setting moveWindowShortcut on Work to shiftOptW, then setting switch shortcut on Work to same binding clears moveWindowShortcut
+        model.setMoveWindowShortcut(shiftOptW, forWorkspaceID: work.id)
+        #expect(model.logicalWorkspaces.first(where: { $0.id == work.id })?.moveWindowShortcut == shiftOptW)
+        model.setShortcut(shiftOptW, forWorkspaceID: work.id)
+        #expect(model.logicalWorkspaces.first(where: { $0.id == work.id })?.shortcut == shiftOptW)
+        #expect(model.logicalWorkspaces.first(where: { $0.id == work.id })?.moveWindowShortcut == nil)
+
+        // Sending an app to another App Workspace pins it there and removes it from the currently active workspace
+        let comms = model.createLogicalWorkspace(
+            name: "Comms",
+            assignedBundleIdentifiers: ["com.example.Chat"]
+        )
+        model.activateLogicalWorkspace(id: comms.id, showFeedback: false)
+        let sent = model.sendFrontWindowAppToLogicalWorkspace(
+            id: work.id,
+            bundleIDOverride: "com.example.Chat",
+            appNameOverride: "Chat",
+            showFeedback: false
+        )
+        #expect(sent)
+        #expect(model.logicalWorkspaces.first(where: { $0.id == work.id })?.assignedBundleIdentifiers.contains("com.example.Chat") == true)
+        #expect(model.logicalWorkspaces.first(where: { $0.id == comms.id })?.assignedBundleIdentifiers.contains("com.example.Chat") == false)
+
+        // Adjacent user Desktop lookup respects boundaries
+        #expect(spaceManager.adjacentUserSpace(fromSpaceID: "SPACE-1", onDisplayID: displayID, step: -1) == nil)
+        #expect(spaceManager.adjacentUserSpace(fromSpaceID: "SPACE-1", onDisplayID: displayID, step: 1)?.id == "SPACE-2")
+        #expect(spaceManager.adjacentUserSpace(fromSpaceID: "SPACE-2", onDisplayID: displayID, step: 1)?.id == "SPACE-3")
+        #expect(spaceManager.adjacentUserSpace(fromSpaceID: "SPACE-3", onDisplayID: displayID, step: 1) == nil)
+
+        // Titlebar grab point stays clear of window traffic lights and inside window frame
+        let grab = SpaceManager.titlebarGrabPoint(for: CGRect(x: 200, y: 100, width: 900, height: 600))
+        #expect(grab.x >= 290 && grab.x <= 1080)
+        #expect(grab.y >= 104 && grab.y <= 120)
+
+        // Persist & reload preserves spaceMoveShortcuts, workspace moveWindowShortcut, and Desktop-move settings
+        model.setMoveWindowShortcut(shiftOptW, forWorkspaceID: comms.id)
+        model.followWindowToDesktop = false
+        model.realignWindowOnDesktopMove = false
+
+        let reloaded = AppModel(store: store, spaceManager: spaceManager, enableOnboardingPrompt: false)
+        #expect(reloaded.moveShortcutBinding(forSpaceID: "SPACE-2") == shiftOpt2)
+        #expect(reloaded.logicalWorkspaces.first(where: { $0.id == comms.id })?.moveWindowShortcut == shiftOptW)
+        #expect(reloaded.followWindowToDesktop == false)
+        #expect(reloaded.realignWindowOnDesktopMove == false)
+
+        // SettingsNavigationState tracks all 5 recording states cleanly
+        let nav = SettingsNavigationState()
+        #expect(!nav.isRecordingAnyShortcut)
+        nav.recordingSpaceMoveID = "SPACE-2"
+        #expect(nav.isRecordingAnyShortcut)
+        nav.clearRecording()
+        #expect(!nav.isRecordingAnyShortcut)
+        nav.recordingWorkspaceMoveID = work.id
+        #expect(nav.isRecordingAnyShortcut)
+        nav.clearRecording()
+        #expect(!nav.isRecordingAnyShortcut)
+    }
+
+    @Test("AppModel forks Default presets on quick edits, supports Pause mode, and cycles previous layout")
+    func appModelPauseCyclePreviousAndDefaultFork() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let model = AppModel(store: store, enableOnboardingPrompt: false)
+        let originalDefault = model.activeLayout
+        #expect(originalDefault.isDefault)
+        let originalDefaultCount = model.defaultLayouts.count
+
+        // Quick track edit on a Default preset forks into a new Custom preset without mutating the factory Default
+        model.addTrack(axis: .column)
+        #expect(!model.activeLayout.isDefault)
+        #expect(model.activeLayout.id != originalDefault.id)
+        #expect(model.activeLayout.columnCount == originalDefault.columnCount + 1)
+        #expect(model.defaultLayouts.count == originalDefaultCount)
+        #expect(model.defaultLayouts.first(where: { $0.id == originalDefault.id })?.columnCount == originalDefault.columnCount)
+
+        // Cycle Next and Cycle Previous are exact inverses
+        let beforeCycle = model.activeLayout.id
+        model.cycleNextLayout(showFeedback: false)
+        #expect(model.activeLayout.id != beforeCycle)
+        model.cyclePreviousLayout(showFeedback: false)
+        #expect(model.activeLayout.id == beforeCycle)
+
+        // Pause toggle persists and updates state cleanly
+        #expect(!model.isPaused)
+        model.togglePause(showFeedback: false)
+        #expect(model.isPaused)
+        let reloaded = AppModel(store: store, enableOnboardingPrompt: false)
+        #expect(reloaded.isPaused)
+
+        // Quick Snap key resolution handles shifted number keys (`⇧2` -> "@") and Numpad keys
+        #expect(OverlayWindowController.resolveQuickSnapTileIndex(keyCode: 19, fallbackCharacters: "@") == 2)
+        #expect(OverlayWindowController.resolveQuickSnapTileIndex(keyCode: 29, fallbackCharacters: ")") == 10)
+        #expect(OverlayWindowController.resolveQuickSnapTileIndex(keyCode: 83, fallbackCharacters: nil) == 1)
+        #expect(OverlayWindowController.resolveQuickSnapTileIndex(keyCode: 87, fallbackCharacters: nil) == 5)
+        #expect(OverlayWindowController.resolveQuickSnapTileIndex(keyCode: 82, fallbackCharacters: nil) == 10)
+        #expect(OverlayWindowController.resolveQuickSnapTileIndex(keyCode: 0, fallbackCharacters: nil) == 11)
+    }
+
+    @Test("AppModel manages Per-App Auto-Snap Rules, SettingsTab.appRules, and Swap/Auto-Tile shortcuts")
+    func appModelWindowRulesAndNewActions() throws {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let model = AppModel(store: store, enableOnboardingPrompt: false)
+        #expect(model.windowRules.isEmpty)
+
+        // Create, update, persist, and delete a WindowRule
+        let created = try #require(model.createWindowRule(
+            bundleIdentifier: "com.apple.Terminal",
+            windowTitleContains: "Build",
+            tileIndex: 3,
+            layoutID: model.layouts[0].id
+        ))
+        #expect(model.windowRules.count == 1)
+        #expect(created.tileIndex == 3)
+
+        var updated = created
+        updated.tileIndex = 4
+        updated.isEnabled = false
+        model.updateWindowRule(updated)
+
+        let reloaded = AppModel(store: store, enableOnboardingPrompt: false)
+        #expect(reloaded.windowRules.count == 1)
+        #expect(reloaded.windowRules[0].tileIndex == 4)
+        #expect(reloaded.windowRules[0].isEnabled == false)
+
+        reloaded.deleteWindowRule(id: created.id)
+        #expect(reloaded.windowRules.isEmpty)
+
+        // SettingsTab.appRules round-trip and Swap/Auto-Tile shortcut categories
+        #expect(SettingsTab.allCases.contains(.appRules))
+        #expect(SettingsTab(toolbarIdentifier: SettingsTab.appRules.toolbarIdentifier) == .appRules)
+        #expect(ShortcutAction.swapLeft.category == .move)
+        #expect(ShortcutAction.swapRight.category == .move)
+        #expect(ShortcutAction.swapUp.category == .move)
+        #expect(ShortcutAction.swapDown.category == .move)
+        #expect(ShortcutAction.tileAllWindows.category == .quickSnap)
     }
 }

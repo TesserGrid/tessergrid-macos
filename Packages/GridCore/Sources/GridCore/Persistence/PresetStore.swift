@@ -2,7 +2,7 @@ import Foundation
 
 /// Full persisted application state: layouts, per-display/per-Space assignments, named workspaces, and preferences.
 public struct WorkspaceState: Codable, Equatable, Sendable {
-    public static let currentSchemaVersion = 3
+    public static let currentSchemaVersion = 4
 
     public var schemaVersion: Int
     public var layouts: [GridLayout]
@@ -14,10 +14,14 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
     public var spaceNames: [String: String]
     /// Custom global keyboard shortcuts for switching to specific macOS Spaces keyed by `spaceID`.
     public var spaceShortcuts: [String: ShortcutBinding]
+    /// Custom global keyboard shortcuts for moving the focused window to specific macOS Spaces keyed by `spaceID`.
+    public var spaceMoveShortcuts: [String: ShortcutBinding]
     /// User-defined named app workspaces with optional grid layouts, assigned apps, and global hotkeys.
     public var logicalWorkspaces: [LogicalWorkspace]
     /// Currently active logical workspace ID, or `nil` when operating purely per macOS Space.
     public var activeLogicalWorkspaceID: UUID?
+    /// Per-application auto-snap rules applied when apps launch or open new windows.
+    public var windowRules: [WindowRule]
     /// Fallback layout used for displays without an explicit assignment.
     public var defaultLayoutID: UUID
     public var settings: AppSettings
@@ -39,8 +43,10 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         workspaceAssignments: [String: UUID] = [:],
         spaceNames: [String: String] = [:],
         spaceShortcuts: [String: ShortcutBinding] = [:],
+        spaceMoveShortcuts: [String: ShortcutBinding] = [:],
         logicalWorkspaces: [LogicalWorkspace] = [],
         activeLogicalWorkspaceID: UUID? = nil,
+        windowRules: [WindowRule] = [],
         defaultLayoutID: UUID? = nil,
         settings: AppSettings = AppSettings()
     ) {
@@ -64,6 +70,7 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             }
         }
         self.spaceShortcuts = spaceShortcuts.filter { !$0.key.isEmpty && !$0.value.modifiers.isEmpty }
+        self.spaceMoveShortcuts = spaceMoveShortcuts.filter { !$0.key.isEmpty && !$0.value.modifiers.isEmpty }
         self.logicalWorkspaces = logicalWorkspaces.map { workspace in
             var copy = workspace
             if let lid = copy.layoutID, !validIDs.contains(lid) {
@@ -77,6 +84,14 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         } else {
             self.activeLogicalWorkspaceID = nil
         }
+        self.windowRules = windowRules.compactMap { rule in
+            guard !rule.bundleIdentifier.isEmpty else { return nil }
+            var copy = rule
+            if let lid = copy.layoutID, !validIDs.contains(lid) {
+                copy.layoutID = nil
+            }
+            return copy
+        }
         self.settings = settings
     }
 
@@ -88,8 +103,10 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         let workspaceAssignments = try container.decodeIfPresent([String: UUID].self, forKey: .workspaceAssignments) ?? [:]
         let spaceNames = try container.decodeIfPresent([String: String].self, forKey: .spaceNames) ?? [:]
         let spaceShortcuts = try container.decodeIfPresent([String: ShortcutBinding].self, forKey: .spaceShortcuts) ?? [:]
+        let spaceMoveShortcuts = try container.decodeIfPresent([String: ShortcutBinding].self, forKey: .spaceMoveShortcuts) ?? [:]
         let logicalWorkspaces = try container.decodeIfPresent([LogicalWorkspace].self, forKey: .logicalWorkspaces) ?? []
         let activeLogicalWorkspaceID = try container.decodeIfPresent(UUID.self, forKey: .activeLogicalWorkspaceID)
+        let windowRules = try container.decodeIfPresent([WindowRule].self, forKey: .windowRules) ?? []
         let defaultLayoutID = try container.decodeIfPresent(UUID.self, forKey: .defaultLayoutID)
         let settings = try container.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
         self.init(
@@ -99,11 +116,41 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             workspaceAssignments: workspaceAssignments,
             spaceNames: spaceNames,
             spaceShortcuts: spaceShortcuts,
+            spaceMoveShortcuts: spaceMoveShortcuts,
             logicalWorkspaces: logicalWorkspaces,
             activeLogicalWorkspaceID: activeLogicalWorkspaceID,
+            windowRules: windowRules,
             defaultLayoutID: defaultLayoutID,
             settings: settings
         )
+        // Automatically seed newly introduced default shortcuts (e.g. Quick Snap Overlay, Center Window,
+        // Cycle Previous Layout) when migrating from older schema versions without clobbering user bindings.
+        if schemaVersion < Self.currentSchemaVersion {
+            self.seedMissingDefaultShortcuts()
+        }
+    }
+
+    /// Seeds default bindings for actions that are absent from `settings.shortcuts`, were not explicitly
+    /// cleared by the user, and do not collide with any existing shortcut across actions, workspaces, or Desktops.
+    public mutating func seedMissingDefaultShortcuts() {
+        var claimedBindings = Set(settings.shortcuts.values)
+        for workspace in logicalWorkspaces {
+            if let s = workspace.shortcut { claimedBindings.insert(s) }
+            if let m = workspace.moveWindowShortcut { claimedBindings.insert(m) }
+        }
+        claimedBindings.formUnion(spaceShortcuts.values)
+        claimedBindings.formUnion(spaceMoveShortcuts.values)
+
+        for action in ShortcutAction.allCases {
+            guard settings.shortcuts[action] == nil,
+                  !settings.clearedShortcutActions.contains(action),
+                  let defaultBinding = ShortcutBinding.defaults[action],
+                  !claimedBindings.contains(defaultBinding) else {
+                continue
+            }
+            settings.shortcuts[action] = defaultBinding
+            claimedBindings.insert(defaultBinding)
+        }
     }
 
     public static func initialDefault() -> WorkspaceState {
@@ -114,8 +161,10 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             workspaceAssignments: [:],
             spaceNames: [:],
             spaceShortcuts: [:],
+            spaceMoveShortcuts: [:],
             logicalWorkspaces: [],
             activeLogicalWorkspaceID: nil,
+            windowRules: [],
             defaultLayoutID: presets[0].id,
             settings: AppSettings()
         )
@@ -154,6 +203,21 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         }
     }
 
+    /// Returns a custom keyboard shortcut for moving the focused window to `spaceID`, if any.
+    public func moveShortcut(forSpaceID spaceID: String) -> ShortcutBinding? {
+        spaceMoveShortcuts[spaceID]
+    }
+
+    /// Sets or clears a custom move-window keyboard shortcut for `spaceID`.
+    public mutating func setMoveShortcut(_ binding: ShortcutBinding?, forSpaceID spaceID: String) {
+        guard !spaceID.isEmpty else { return }
+        if let binding, !binding.modifiers.isEmpty {
+            spaceMoveShortcuts[spaceID] = binding
+        } else {
+            spaceMoveShortcuts.removeValue(forKey: spaceID)
+        }
+    }
+
     /// Inserts or updates a logical workspace by ID.
     public mutating func upsertLogicalWorkspace(_ workspace: LogicalWorkspace) {
         var sanitized = workspace
@@ -178,6 +242,37 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
             activeLogicalWorkspaceID = nil
         }
         return true
+    }
+
+    /// Inserts or updates a per-app auto-snap rule by ID.
+    public mutating func upsertWindowRule(_ rule: WindowRule) {
+        guard !rule.bundleIdentifier.isEmpty else { return }
+        var sanitized = rule
+        if let lid = sanitized.layoutID, !layouts.contains(where: { $0.id == lid }) {
+            sanitized.layoutID = nil
+        }
+        if let idx = windowRules.firstIndex(where: { $0.id == sanitized.id }) {
+            windowRules[idx] = sanitized
+        } else {
+            windowRules.append(sanitized)
+        }
+    }
+
+    /// Deletes a per-app auto-snap rule by ID.
+    @discardableResult
+    public mutating func deleteWindowRule(id: UUID) -> Bool {
+        guard let idx = windowRules.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        windowRules.remove(at: idx)
+        return true
+    }
+
+    /// Returns the first enabled auto-snap rule matching `bundleIdentifier` and optional `windowTitle`
+    /// (preferring more specific title-filtered rules before catch-all app rules).
+    public func matchingWindowRule(bundleIdentifier: String, windowTitle: String?) -> WindowRule? {
+        let matches = windowRules.filter { $0.matches(bundleIdentifier: bundleIdentifier, windowTitle: windowTitle) }
+        return matches.first(where: { $0.windowTitleContains != nil }) ?? matches.first
     }
 
     /// Returns whether `(displayID, spaceID)` has an explicit workspace-level grid assignment.
@@ -240,7 +335,10 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         let staleShortcuts = spaceShortcuts.keys.reduce(into: 0) { count, spaceID in
             if !knownSpaceIDs.contains(spaceID) { count += 1 }
         }
-        return staleAssignments + staleNames + staleShortcuts
+        let staleMoveShortcuts = spaceMoveShortcuts.keys.reduce(into: 0) { count, spaceID in
+            if !knownSpaceIDs.contains(spaceID) { count += 1 }
+        }
+        return staleAssignments + staleNames + staleShortcuts + staleMoveShortcuts
     }
 
     /// Removes persisted workspace overrides, stale custom Space names, and stale Space shortcuts whose `spaceID`
@@ -251,15 +349,18 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         let beforeAssignments = workspaceAssignments.count
         let beforeNames = spaceNames.count
         let beforeShortcuts = spaceShortcuts.count
+        let beforeMoveShortcuts = spaceMoveShortcuts.count
         workspaceAssignments = workspaceAssignments.filter { key, _ in
             guard let spaceID = Self.extractSpaceID(fromWorkspaceKey: key) else { return false }
             return keepingSpaceIDs.contains(spaceID)
         }
         spaceNames = spaceNames.filter { keepingSpaceIDs.contains($0.key) }
         spaceShortcuts = spaceShortcuts.filter { keepingSpaceIDs.contains($0.key) }
+        spaceMoveShortcuts = spaceMoveShortcuts.filter { keepingSpaceIDs.contains($0.key) }
         return (beforeAssignments - workspaceAssignments.count)
             + (beforeNames - spaceNames.count)
             + (beforeShortcuts - spaceShortcuts.count)
+            + (beforeMoveShortcuts - spaceMoveShortcuts.count)
     }
 
     /// Inserts a new layout or replaces an existing one with the same `id`.
@@ -269,6 +370,52 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         } else {
             layouts.append(layout)
         }
+    }
+
+    /// Merges imported layouts while deduplicating built-in Default presets across installations
+    /// (since each installation generates distinct UUIDs for starter presets).
+    /// Returns the number of layouts imported or updated.
+    @discardableResult
+    public mutating func mergeImportedLayouts(_ imported: [GridLayout]) -> Int {
+        var processedCount = 0
+        for layout in imported {
+            if let exactIndex = layouts.firstIndex(where: { $0.id == layout.id }) {
+                layouts[exactIndex] = layout
+                processedCount += 1
+            } else if layout.isDefault,
+                      let matchingDefaultIndex = layouts.firstIndex(where: { $0.isDefault && $0.name == layout.name }) {
+                // Keep existing local UUID so existing monitor/workspace assignments remain intact,
+                // while refreshing spacing/dividers if the imported default carried custom values.
+                let existing = layouts[matchingDefaultIndex]
+                layouts[matchingDefaultIndex] = GridLayout(
+                    id: existing.id,
+                    name: existing.name,
+                    columnDividers: layout.columnDividers,
+                    rowDividers: layout.rowDividers,
+                    outerMargin: layout.outerMargin,
+                    cellGap: layout.cellGap,
+                    minTrackFraction: layout.minTrackFraction,
+                    mosaicRoot: layout.mosaicRoot,
+                    isDefault: true
+                )
+                processedCount += 1
+            } else {
+                layouts.append(layout)
+                processedCount += 1
+            }
+        }
+        return processedCount
+    }
+
+    /// Generates a unique layout name starting with `base` against all current layouts.
+    public func uniqueLayoutName(startingWith base: String) -> String {
+        let existing = Set(layouts.map(\.name))
+        if !existing.contains(base) { return base }
+        var suffix = 2
+        while existing.contains("\(base) \(suffix)") {
+            suffix += 1
+        }
+        return "\(base) \(suffix)"
     }
 
     /// Deletes a layout by ID. Refuses to delete the last remaining layout.
@@ -289,11 +436,14 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         for idx in logicalWorkspaces.indices where logicalWorkspaces[idx].layoutID == id {
             logicalWorkspaces[idx].layoutID = nil
         }
+        for idx in windowRules.indices where windowRules[idx].layoutID == id {
+            windowRules[idx].layoutID = nil
+        }
         return true
     }
 
     /// Resets all grid layouts and display/workspace assignments back to the built-in starter presets,
-    /// preserving `settings` and App Workspaces (clearing any layout references to deleted layouts).
+    /// preserving `settings`, App Workspaces, and App Rules (clearing any layout references to deleted layouts).
     public mutating func resetLayoutsToDefaults() {
         let presets = GridLayout.starterPresets()
         let validIDs = Set(presets.map(\.id))
@@ -304,6 +454,11 @@ public struct WorkspaceState: Codable, Equatable, Sendable {
         for idx in logicalWorkspaces.indices {
             if let lid = logicalWorkspaces[idx].layoutID, !validIDs.contains(lid) {
                 logicalWorkspaces[idx].layoutID = nil
+            }
+        }
+        for idx in windowRules.indices {
+            if let lid = windowRules[idx].layoutID, !validIDs.contains(lid) {
+                windowRules[idx].layoutID = nil
             }
         }
     }
@@ -423,8 +578,10 @@ public struct PresetStore: Sendable {
             workspaceAssignments: decoded.workspaceAssignments,
             spaceNames: decoded.spaceNames,
             spaceShortcuts: decoded.spaceShortcuts,
+            spaceMoveShortcuts: decoded.spaceMoveShortcuts,
             logicalWorkspaces: decoded.logicalWorkspaces,
             activeLogicalWorkspaceID: decoded.activeLogicalWorkspaceID,
+            windowRules: decoded.windowRules,
             defaultLayoutID: decoded.defaultLayoutID,
             settings: decoded.settings
         )

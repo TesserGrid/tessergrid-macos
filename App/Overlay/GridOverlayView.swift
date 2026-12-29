@@ -4,11 +4,12 @@ import SwiftUI
 
 enum OverlayPresentationMode: Equatable {
     case interactiveDrag
+    case quickSnapPicker(windowAppName: String?)
     case snapFlash
     case toast(title: String, subtitle: String)
 }
 
-/// Observable model driving the translucent drag-to-snap overlay and keyboard feedback HUD.
+/// Observable model driving the translucent drag-to-snap overlay, Quick Snap Overlay, and keyboard feedback HUD.
 @MainActor
 @Observable
 final class OverlayViewModel {
@@ -22,6 +23,10 @@ final class OverlayViewModel {
     var displayName: String = ""
     var workspaceName: String?
     var isGridLocked: Bool = false
+    var overlayOpacity: Double = 1.0
+    var onQuickSnapTileHovered: (@MainActor (SnapTarget) -> Void)?
+    var onQuickSnapTileSelected: (@MainActor (SnapTarget) -> Void)?
+    var onQuickSnapCancel: (@MainActor () -> Void)?
 }
 
 /// Renders the active monitor's grid tiles (both regular and dynamic mosaic), animated target drop zone,
@@ -78,16 +83,25 @@ struct GridOverlayView: View {
             switch viewModel.mode {
             case .interactiveDrag:
                 interactiveGridLayer
+            case .quickSnapPicker(let windowAppName):
+                quickSnapPickerLayer(windowAppName: windowAppName)
             case .snapFlash:
                 snapFlashLayer
             case .toast(let title, let subtitle):
                 toastLayer(title: title, subtitle: subtitle)
             }
         }
-        .opacity(viewModel.isPresented ? 1 : 0)
+        .opacity(viewModel.isPresented ? (usesOverlayOpacity ? viewModel.overlayOpacity : 1) : 0)
         .scaleEffect(reduceMotion || viewModel.isPresented ? 1 : 0.985)
         .animation(appearAnimation, value: viewModel.isPresented)
         .ignoresSafeArea()
+    }
+
+    private var usesOverlayOpacity: Bool {
+        switch viewModel.mode {
+        case .interactiveDrag, .quickSnapPicker: true
+        case .snapFlash, .toast: false
+        }
     }
 
     // MARK: - Interactive Drag-to-Snap Layer
@@ -199,6 +213,150 @@ struct GridOverlayView: View {
                     .padding(.bottom, 18)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    // MARK: - Interactive Quick Snap Picker Layer
+
+    private func quickSnapPickerLayer(windowAppName: String?) -> some View {
+        GeometryReader { geometry in
+            let container = CGRect(origin: .zero, size: geometry.size)
+            let layout = viewModel.layout
+            let tiles = FrameCalculator.tiles(for: layout, in: container)
+            let lastKey = FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: min(tiles.count, 36)) ?? "\(tiles.count)"
+
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(reduceTransparency ? 0.45 : (colorScheme == .dark ? 0.30 : 0.14))
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        viewModel.onQuickSnapCancel?()
+                    }
+
+                ForEach(tiles) { tile in
+                    let isCovered = viewModel.highlightedTarget?.contains(tile: tile) ?? false
+                    let keyLabel = FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: tile.displayIndex)
+                        ?? "\(tile.displayIndex)"
+                    let tileTarget: SnapTarget? = tile.leafID.map { .mosaic([$0]) }
+                        ?? tile.cellSpan.map { .regular($0) }
+
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(reduceTransparency ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.ultraThinMaterial))
+                        .opacity(isCovered ? 0.25 : (reduceTransparency ? 0.94 : (colorScheme == .dark ? 0.74 : 0.70)))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .fill(accentColor.opacity(isCovered ? 0.24 : inactiveTintOpacity))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .strokeBorder(
+                                    isCovered ? accentColor : inactiveBorderColor,
+                                    lineWidth: isCovered ? (isHighContrast ? 3.0 : 2.2) : (isHighContrast ? 2.0 : 1.15)
+                                )
+                        )
+                        .overlay {
+                            VStack(spacing: 4) {
+                                Text(keyLabel)
+                                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                                    .foregroundStyle(isCovered ? Color.white : .primary)
+                                    .frame(minWidth: 36, minHeight: 34)
+                                    .padding(.horizontal, 8)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .fill(
+                                                isCovered
+                                                    ? AnyShapeStyle(accentColor)
+                                                    : AnyShapeStyle(Color(nsColor: .controlBackgroundColor).opacity(0.90))
+                                            )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                    .strokeBorder(
+                                                        isCovered ? Color.white.opacity(0.35) : accentColor.opacity(0.45),
+                                                        lineWidth: 1.2
+                                                    )
+                                            )
+                                            .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
+                                    )
+
+                                if tile.rect.height >= 96 && tile.rect.width >= 110 {
+                                    Text("\(Int(tile.rect.width)) × \(Int(tile.rect.height))")
+                                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .frame(width: tile.rect.width, height: tile.rect.height)
+                        .position(x: tile.rect.midX, y: tile.rect.midY)
+                        .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        .onHover { hovering in
+                            if hovering, let tileTarget {
+                                viewModel.onQuickSnapTileHovered?(tileTarget)
+                            }
+                        }
+                        .onTapGesture {
+                            if let tileTarget {
+                                viewModel.onQuickSnapTileSelected?(tileTarget)
+                            }
+                        }
+                        .animation(appearAnimation, value: isCovered)
+                }
+
+                // Highlighted multi-tile span border when Shift+Arrow or Shift+Key spans multiple tiles
+                if let target = viewModel.highlightedTarget {
+                    let coveredCount = tiles.filter { target.contains(tile: $0) }.count
+                    if coveredCount > 1 {
+                        let highlightRect = FrameCalculator.rect(
+                            for: target,
+                            in: layout,
+                            containerRect: container
+                        )
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(accentColor, lineWidth: isHighContrast ? 3.5 : 2.5)
+                            .fill(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.12))
+                            .frame(width: highlightRect.width, height: highlightRect.height)
+                            .position(x: highlightRect.midX, y: highlightRect.midY)
+                            .allowsHitTesting(false)
+                            .animation(highlightAnimation, value: target)
+                    }
+                }
+
+                // Bottom Liquid Glass guidance pill
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(accentColor)
+                        if let windowAppName, !windowAppName.isEmpty {
+                            Text(windowAppName)
+                                .fontWeight(.semibold)
+                            Text("•")
+                                .opacity(0.4)
+                        }
+                        Text(layout.name)
+                            .fontWeight(.medium)
+                            .foregroundStyle(.secondary)
+                        Text("•")
+                            .opacity(0.4)
+                        Text("Press 1–\(lastKey) or click a tile · ⇧+Key/Arrows to span · ↩ snap · Esc cancel")
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
+                    .tesserGlassSurface(
+                        in: Capsule(style: .continuous),
+                        strokeColor: accentColor.opacity(isHighContrast ? 0.9 : 0.55),
+                        strokeWidth: isHighContrast ? 1.75 : 1.1,
+                        shadowOpacity: 0.22,
+                        shadowRadius: 14,
+                        shadowY: 4
+                    )
+                    .padding(.bottom, 18)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(false)
             }
         }
     }
@@ -362,15 +520,15 @@ struct GridOverlayView: View {
         }
         switch viewModel.triggerModifier {
         case .none:
-            return "Release to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Right-click to cancel"
+            return "Release to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or Right-click to cancel"
         case .shift:
-            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Release ⇧ to cancel"
+            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or release ⇧ to cancel"
         case .option:
-            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Release ⌥ to cancel"
+            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or release ⌥ to cancel"
         case .control:
-            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Release ⌃ to cancel"
+            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or release ⌃ to cancel"
         case .command:
-            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Release ⌘ to cancel"
+            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or release ⌘ to cancel"
         }
     }
 }

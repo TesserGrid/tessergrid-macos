@@ -1674,6 +1674,12 @@ struct GridEditorView: View {
                 TextField("Layout Name", text: $viewModel.draftLayout.name)
                     .textFieldStyle(.roundedBorder)
                     .focused($isEditingLayoutName)
+                    .onExitCommand {
+                        isEditingLayoutName = false
+                    }
+                    .onSubmit {
+                        isEditingLayoutName = false
+                    }
                     .onChange(of: isEditingLayoutName) { _, isFocused in
                         if isFocused {
                             viewModel.beginContinuousEdit()
@@ -1764,7 +1770,7 @@ struct GridEditorView: View {
                     Image(systemName: "arrow.uturn.backward")
                 }
                 .disabled(!viewModel.canUndo)
-                .keyboardShortcut("z", modifiers: .command)
+                .keyboardShortcut(isEditingLayoutName ? nil : KeyboardShortcut("z", modifiers: .command))
                 .accessibilityLabel("Undo")
                 .modifier(EditorTooltipModifier(
                     text: viewModel.canUndo ? "Undo last edit (⌘Z)" : "Nothing to undo",
@@ -1777,7 +1783,7 @@ struct GridEditorView: View {
                     Image(systemName: "arrow.uturn.forward")
                 }
                 .disabled(!viewModel.canRedo)
-                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .keyboardShortcut(isEditingLayoutName ? nil : KeyboardShortcut("z", modifiers: [.command, .shift]))
                 .accessibilityLabel("Redo")
                 .modifier(EditorTooltipModifier(
                     text: viewModel.canRedo ? "Redo last undone edit (⇧⌘Z)" : "Nothing to redo",
@@ -1970,7 +1976,7 @@ struct GridEditorView: View {
                     clearTooltip()
                     viewModel.requestCancel()
                 }
-                .keyboardShortcut(.escape, modifiers: [])
+                .keyboardShortcut(isEditingLayoutName ? nil : KeyboardShortcut(.escape, modifiers: []))
                 .modifier(EditorTooltipModifier(
                     text: viewModel.hasUnsavedChanges
                         ? "Close editor (prompts to save or discard changes, Esc)"

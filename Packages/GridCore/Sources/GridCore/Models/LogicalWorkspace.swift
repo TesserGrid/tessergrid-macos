@@ -44,6 +44,8 @@ public struct LogicalWorkspace: Identifiable, Codable, Equatable, Hashable, Send
     public var hideOtherApps: Bool
     /// Optional global keyboard shortcut (e.g., `⌥W`) to switch straight to this workspace.
     public var shortcut: ShortcutBinding?
+    /// Optional global keyboard shortcut (e.g., `⇧⌥W`) to send the focused window's app into this workspace.
+    public var moveWindowShortcut: ShortcutBinding?
 
     public init(
         id: UUID = UUID(),
@@ -52,7 +54,8 @@ public struct LogicalWorkspace: Identifiable, Codable, Equatable, Hashable, Send
         layoutID: UUID? = nil,
         assignedBundleIdentifiers: [String] = [],
         hideOtherApps: Bool = true,
-        shortcut: ShortcutBinding? = nil
+        shortcut: ShortcutBinding? = nil,
+        moveWindowShortcut: ShortcutBinding? = nil
     ) {
         self.id = id
         self.name = name
@@ -63,6 +66,7 @@ public struct LogicalWorkspace: Identifiable, Codable, Equatable, Hashable, Send
         }.filter { !$0.isEmpty })).sorted()
         self.hideOtherApps = hideOtherApps
         self.shortcut = shortcut
+        self.moveWindowShortcut = moveWindowShortcut
     }
 
     public init(from decoder: Decoder) throws {
@@ -74,6 +78,7 @@ public struct LogicalWorkspace: Identifiable, Codable, Equatable, Hashable, Send
         let assignedBundleIdentifiers = try container.decodeIfPresent([String].self, forKey: .assignedBundleIdentifiers) ?? []
         let hideOtherApps = try container.decodeIfPresent(Bool.self, forKey: .hideOtherApps) ?? true
         let shortcut = try container.decodeIfPresent(ShortcutBinding.self, forKey: .shortcut)
+        let moveWindowShortcut = try container.decodeIfPresent(ShortcutBinding.self, forKey: .moveWindowShortcut)
         self.init(
             id: id,
             name: name,
@@ -81,7 +86,8 @@ public struct LogicalWorkspace: Identifiable, Codable, Equatable, Hashable, Send
             layoutID: layoutID,
             assignedBundleIdentifiers: assignedBundleIdentifiers,
             hideOtherApps: hideOtherApps,
-            shortcut: shortcut
+            shortcut: shortcut,
+            moveWindowShortcut: moveWindowShortcut
         )
     }
 

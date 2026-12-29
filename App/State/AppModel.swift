@@ -39,8 +39,24 @@ final class AppModel {
     private(set) var cachedActiveDisplayID: String?
     private(set) var failedShortcutActions: Set<ShortcutAction> = []
     private(set) var failedWorkspaceShortcutIDs: Set<UUID> = []
+    private(set) var failedWorkspaceMoveShortcutIDs: Set<UUID> = []
     private(set) var failedSpaceShortcutIDs: Set<String> = []
+    private(set) var failedSpaceMoveShortcutIDs: Set<String> = []
     private var hasPresentedOnboarding: Bool = false
+    /// Maps a factory Default layout ID to its forked Custom layout ID during an active linked-resize drag.
+    private var activeLinkedResizeForkMap: [UUID: UUID] = [:]
+
+    var isPaused: Bool {
+        get { state.settings.isPaused }
+        set {
+            guard state.settings.isPaused != newValue else { return }
+            state.settings.isPaused = newValue
+            persist()
+            hotkeyManager.setAppPaused(newValue)
+            syncDragMonitorState()
+            syncObservedWindowRules()
+        }
+    }
 
     var isDragToSnapEnabled: Bool {
         get { state.settings.enableDragToSnap }
@@ -48,6 +64,85 @@ final class AppModel {
             state.settings.enableDragToSnap = newValue
             persist()
             syncDragMonitorState()
+        }
+    }
+
+    var restoreSizeOnUnsnap: Bool {
+        get { state.settings.restoreSizeOnUnsnap }
+        set {
+            state.settings.restoreSizeOnUnsnap = newValue
+            persist()
+            syncDragMonitorState()
+        }
+    }
+
+    var enableEdgeSnapping: Bool {
+        get { state.settings.enableEdgeSnapping }
+        set {
+            state.settings.enableEdgeSnapping = newValue
+            persist()
+        }
+    }
+
+    var dragActivationDelayMs: Int {
+        get { state.settings.dragActivationDelayMs }
+        set {
+            state.settings.dragActivationDelayMs = min(max(newValue, 0), 500)
+            persist()
+        }
+    }
+
+    var showVisualFeedback: Bool {
+        get { state.settings.showVisualFeedback }
+        set {
+            state.settings.showVisualFeedback = newValue
+            persist()
+        }
+    }
+
+    var overlayOpacity: Double {
+        get { state.settings.overlayOpacity }
+        set {
+            state.settings.overlayOpacity = newValue.isFinite ? min(max(newValue, 0.4), 1.0) : 1.0
+            persist()
+        }
+    }
+
+    var autoRealignOnDisplayChange: Bool {
+        get { state.settings.autoRealignOnDisplayChange }
+        set {
+            state.settings.autoRealignOnDisplayChange = newValue
+            persist()
+        }
+    }
+
+    var checkForUpdatesAutomatically: Bool {
+        get { state.settings.checkForUpdatesAutomatically }
+        set {
+            state.settings.checkForUpdatesAutomatically = newValue
+            persist()
+            if newValue {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    await self.updateChecker.checkAutomaticallyIfDue(enabled: true)
+                }
+            }
+        }
+    }
+
+    var followWindowToDesktop: Bool {
+        get { state.settings.followWindowToDesktop }
+        set {
+            state.settings.followWindowToDesktop = newValue
+            persist()
+        }
+    }
+
+    var realignWindowOnDesktopMove: Bool {
+        get { state.settings.realignWindowOnDesktopMove }
+        set {
+            state.settings.realignWindowOnDesktopMove = newValue
+            persist()
         }
     }
 
@@ -97,6 +192,20 @@ final class AppModel {
             self.spaceManager.refresh()
             self.refreshCachedActiveDisplay()
             self.editorController.updateDisplays(self.displayManager.displays)
+            if self.state.settings.autoRealignOnDisplayChange
+                && !self.state.settings.isPaused
+                && self.hasAccessibilityAccess {
+                for display in self.displayManager.displays {
+                    let spaceID = self.activeSpaceID(forDisplayID: display.id)
+                    let layout = self.activeLayout(forDisplayID: display.id)
+                    self.windowManager.realignAllTrackedWindows(
+                        on: display,
+                        spaceID: spaceID,
+                        layout: layout,
+                        excludingBundleIDs: self.excludedBundleIDs
+                    )
+                }
+            }
         }
 
         self.spaceManager.onActiveSpaceChanged = { [weak self] in
@@ -106,6 +215,10 @@ final class AppModel {
 
         self.windowManager.onExternalAppActivated = { [weak self] in
             self?.refreshCachedActiveDisplay()
+        }
+
+        self.windowManager.onWindowCandidateForRule = { [weak self] window in
+            _ = self?.applyMatchingRule(to: window)
         }
 
         self.dragMonitor = DragMonitor(
@@ -124,7 +237,7 @@ final class AppModel {
                 )
             }
             return DragMonitorConfiguration(
-                isEnabled: self.isDragToSnapEnabled && !self.isGridEditorOpen,
+                isEnabled: self.isDragToSnapEnabled && !self.isGridEditorOpen && !self.state.settings.isPaused,
                 settings: self.state.settings,
                 layoutForDisplay: { [weak self] displayID in
                     self?.activeLayout(forDisplayID: displayID) ?? .defaultTwoByFour()
@@ -136,10 +249,32 @@ final class AppModel {
                     self?.activeWorkspaceDisplayName(forDisplayID: displayID)
                 },
                 onLiveLayoutUpdated: { [weak self] updatedLayout, display, spaceID, shouldPersist in
-                    guard let self, !self.state.settings.lockGridLayout else { return }
-                    self.state.upsertLayout(updatedLayout)
-                    self.state.assign(layoutID: updatedLayout.id, toDisplayID: display.id, spaceID: spaceID)
+                    guard let self, !self.state.settings.lockGridLayout, !self.state.settings.isPaused else { return }
+                    let targetLayout: GridLayout
+                    if updatedLayout.isDefault {
+                        let forkID = self.activeLinkedResizeForkMap[updatedLayout.id] ?? UUID()
+                        self.activeLinkedResizeForkMap[updatedLayout.id] = forkID
+                        let existingFork = self.state.layouts.first(where: { $0.id == forkID })
+                        let forkName = existingFork?.name
+                            ?? self.state.uniqueLayoutName(startingWith: "\(updatedLayout.name) Custom")
+                        targetLayout = GridLayout(
+                            id: forkID,
+                            name: forkName,
+                            columnDividers: updatedLayout.columnDividers,
+                            rowDividers: updatedLayout.rowDividers,
+                            outerMargin: updatedLayout.outerMargin,
+                            cellGap: updatedLayout.cellGap,
+                            minTrackFraction: updatedLayout.minTrackFraction,
+                            mosaicRoot: updatedLayout.mosaicRoot,
+                            isDefault: false
+                        )
+                    } else {
+                        targetLayout = updatedLayout
+                    }
+                    self.state.upsertLayout(targetLayout)
+                    self.state.assign(layoutID: targetLayout.id, toDisplayID: display.id, spaceID: spaceID)
                     if shouldPersist {
+                        self.activeLinkedResizeForkMap.removeValue(forKey: updatedLayout.id)
                         self.persist()
                     }
                 }
@@ -152,13 +287,21 @@ final class AppModel {
         self.hotkeyManager.onWorkspaceShortcut = { [weak self] workspaceID in
             self?.activateLogicalWorkspace(id: workspaceID, showFeedback: true)
         }
+        self.hotkeyManager.onWorkspaceMoveShortcut = { [weak self] workspaceID in
+            self?.sendFrontWindowAppToLogicalWorkspace(id: workspaceID, showFeedback: true)
+        }
         self.hotkeyManager.onSpaceShortcut = { [weak self] spaceID in
             self?.switchToDesktopSpace(id: spaceID, showFeedback: true)
         }
+        self.hotkeyManager.onSpaceMoveShortcut = { [weak self] spaceID in
+            self?.moveFrontWindowToDesktopSpace(id: spaceID, showFeedback: true)
+        }
+        self.hotkeyManager.setAppPaused(self.state.settings.isPaused)
         self.registerAllHotkeys()
 
         if hasAccessibilityAccess {
             syncDragMonitorState()
+            syncObservedWindowRules()
         } else {
             startPermissionPolling()
             if enableOnboardingPrompt {
@@ -166,6 +309,14 @@ final class AppModel {
                     try? await Task.sleep(for: .milliseconds(350))
                     self?.presentOnboardingIfNeeded()
                 }
+            }
+        }
+
+        if self.state.settings.checkForUpdatesAutomatically {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, self.state.settings.checkForUpdatesAutomatically else { return }
+                await self.updateChecker.checkAutomaticallyIfDue(enabled: true)
             }
         }
     }
@@ -254,6 +405,10 @@ final class AppModel {
         state.logicalWorkspaces
     }
 
+    var windowRules: [WindowRule] {
+        state.windowRules
+    }
+
     var activeLogicalWorkspace: LogicalWorkspace? {
         guard let activeID = state.activeLogicalWorkspaceID else { return nil }
         return state.logicalWorkspaces.first(where: { $0.id == activeID })
@@ -291,7 +446,9 @@ final class AppModel {
                 binding,
                 excludingAction: nil,
                 excludingWorkspaceID: nil,
-                excludingSpaceID: spaceID
+                excludingWorkspaceMoveID: nil,
+                excludingSpaceID: spaceID,
+                excludingSpaceMoveID: nil
             )
         }
         state.setShortcut(binding, forSpaceID: spaceID)
@@ -299,11 +456,31 @@ final class AppModel {
         registerAllHotkeys()
     }
 
-    /// Returns sorted global Desktop numbers among `spaces` that have a TesserGrid shortcut assigned
+    func moveShortcutBinding(forSpaceID spaceID: String) -> ShortcutBinding? {
+        state.moveShortcut(forSpaceID: spaceID)
+    }
+
+    func setMoveShortcut(_ binding: ShortcutBinding?, forSpaceID spaceID: String) {
+        if let binding {
+            removeDuplicateShortcut(
+                binding,
+                excludingAction: nil,
+                excludingWorkspaceID: nil,
+                excludingWorkspaceMoveID: nil,
+                excludingSpaceID: nil,
+                excludingSpaceMoveID: spaceID
+            )
+        }
+        state.setMoveShortcut(binding, forSpaceID: spaceID)
+        persist()
+        registerAllHotkeys()
+    }
+
+    /// Returns sorted global Desktop numbers among `spaces` that have a TesserGrid switch or move shortcut assigned
     /// while macOS's built-in "Switch to Desktop N" Mission Control shortcut is currently disabled.
     func desktopNumbersNeedingMissionControlShortcut(in spaces: [SpaceInfo]) -> [Int] {
         spaceManager.desktopNumbersNeedingMissionControlShortcut(in: spaces) { space in
-            state.shortcut(forSpaceID: space.id) != nil
+            state.shortcut(forSpaceID: space.id) != nil || state.moveShortcut(forSpaceID: space.id) != nil
         }
     }
 
@@ -347,18 +524,22 @@ final class AppModel {
 
         switch outcome {
         case .switchedDirectly, .steppedSpaces:
-            let layout = state.layout(forDisplayID: targetDisplay.id, spaceID: spaceID)
-            overlayController.flashToast(
-                on: targetDisplay,
-                title: desktopTitle,
-                subtitle: layout.name
-            )
+            if state.settings.showVisualFeedback {
+                let layout = state.layout(forDisplayID: targetDisplay.id, spaceID: spaceID)
+                overlayController.flashToast(
+                    on: targetDisplay,
+                    title: desktopTitle,
+                    subtitle: layout.name
+                )
+            }
         case .alreadyActive:
-            overlayController.flashToast(
-                on: targetDisplay,
-                title: desktopTitle,
-                subtitle: "Already active"
-            )
+            if state.settings.showVisualFeedback {
+                overlayController.flashToast(
+                    on: targetDisplay,
+                    title: desktopTitle,
+                    subtitle: "Already active"
+                )
+            }
         case .needsMissionControlShortcut(let globalIndex):
             overlayController.flashToast(
                 on: targetDisplay,
@@ -368,6 +549,204 @@ final class AppModel {
         case .spaceNotFound:
             break
         }
+    }
+
+    /// Moves the currently focused external window to the macOS Desktop Space identified by `spaceID`.
+    /// Respects `followWindowToDesktop` and `realignWindowOnDesktopMove`, showing a Liquid Glass toast HUD.
+    func moveFrontWindowToDesktopSpace(id spaceID: String, showFeedback: Bool = true) {
+        guard ensureAccessibility() else { return }
+        dragMonitor?.cancelPendingSettle()
+
+        guard let window = frontmostWindow(),
+              let currentFrame = windowManager.frame(of: window),
+              let sourceDisplay = displayManager.display(forAXWindowFrame: currentFrame) ?? displayManager.primaryDisplay else {
+            return
+        }
+
+        spaceManager.refresh()
+        guard let targetSpace = spaceManager.space(withID: spaceID) else { return }
+
+        let targetDisplay = displayManager.displays.first {
+            $0.id.uppercased() == targetSpace.displayID.uppercased()
+        } ?? sourceDisplay
+
+        let sourceSpaceID = activeSpaceID(forDisplayID: sourceDisplay.id)
+        let sourceLayout = state.layout(forDisplayID: sourceDisplay.id, spaceID: sourceSpaceID)
+        let sourceTarget = FrameCalculator.nearestTarget(
+            for: currentFrame,
+            in: sourceLayout,
+            containerRect: sourceDisplay.visibleFrameAX
+        )
+        let windowID = windowManager.cgWindowID(for: window)
+        let desktopTitle = displayName(for: targetSpace)
+        let followWindow = state.settings.followWindowToDesktop
+        let realignOnDestination = state.settings.realignWindowOnDesktopMove
+
+        spaceManager.moveWindow(
+            windowID: windowID,
+            windowFrame: currentFrame,
+            toSpaceID: spaceID,
+            activeDisplayID: sourceDisplay.id,
+            displayCount: displayManager.displays.count,
+            followWindow: followWindow,
+            onSyntheticDragStateChanged: { [weak self] active in
+                self?.dragMonitor?.isSyntheticDragInProgress = active
+            },
+            onCompleted: { [weak self] outcome in
+                guard let self else { return }
+                switch outcome {
+                case .alreadyOnTargetSpace:
+                    if showFeedback && self.state.settings.showVisualFeedback {
+                        self.overlayController.flashToast(
+                            on: targetDisplay,
+                            title: desktopTitle,
+                            subtitle: "Window is already on \(desktopTitle)"
+                        )
+                    }
+                case .movedDirectly(let followed), .movedViaDragAndSwitch(let followed):
+                    let destLayout = self.state.layout(forDisplayID: targetDisplay.id, spaceID: spaceID)
+                    if realignOnDestination {
+                        let destinationTarget: SnapTarget = sourceLayout.kind == destLayout.kind
+                            ? destLayout.clamped(sourceTarget)
+                            : FrameCalculator.nearestTarget(
+                                for: currentFrame,
+                                in: destLayout,
+                                containerRect: targetDisplay.visibleFrameAX
+                            )
+                        _ = self.windowManager.snap(
+                            window,
+                            to: destinationTarget,
+                            in: destLayout,
+                            on: targetDisplay,
+                            spaceID: spaceID,
+                            overrideUndoFrame: currentFrame
+                        )
+                    } else {
+                        self.windowManager.updateTrackedSpace(
+                            for: window,
+                            displayID: targetDisplay.id,
+                            spaceID: spaceID
+                        )
+                    }
+
+                    if followed {
+                        self.cachedActiveDisplayID = targetDisplay.id
+                    }
+
+                    if showFeedback && self.state.settings.showVisualFeedback {
+                        let toastDisplay = followed ? targetDisplay : sourceDisplay
+                        let subtitle = realignOnDestination ? destLayout.name : (window.appName ?? "")
+                        self.overlayController.flashToast(
+                            on: toastDisplay,
+                            title: "Moved to \(desktopTitle)",
+                            subtitle: subtitle
+                        )
+                    }
+                case .needsMissionControlShortcut(let globalIndex):
+                    if showFeedback {
+                        self.overlayController.flashToast(
+                            on: sourceDisplay,
+                            title: "Enable “Switch to Desktop \(globalIndex)”",
+                            subtitle: "System Settings → Keyboard → Keyboard Shortcuts → Mission Control"
+                        )
+                    }
+                case .spaceNotFound, .failed:
+                    break
+                }
+            }
+        )
+    }
+
+    /// Moves the frontmost window to the next (`step = +1`) or previous (`step = -1`) Desktop on its display.
+    func moveFrontWindowToAdjacentDesktop(step: Int, showFeedback: Bool = true) {
+        guard ensureAccessibility() else { return }
+        guard let window = frontmostWindow(),
+              let frame = windowManager.frame(of: window),
+              let display = displayManager.display(forAXWindowFrame: frame) ?? displayManager.primaryDisplay else {
+            return
+        }
+        spaceManager.refresh()
+        let currentSpaceID = activeSpaceID(forDisplayID: display.id)
+        guard let nextSpace = spaceManager.adjacentUserSpace(
+            fromSpaceID: currentSpaceID,
+            onDisplayID: display.id,
+            step: step
+        ) else {
+            return
+        }
+        moveFrontWindowToDesktopSpace(id: nextSpace.id, showFeedback: showFeedback)
+    }
+
+    /// Pins/moves the focused window's application into the chosen App Workspace (removing it from the
+    /// currently active App Workspace if different, and hiding it immediately when active focus mode hides others).
+    @discardableResult
+    func sendFrontWindowAppToLogicalWorkspace(
+        id workspaceID: UUID,
+        bundleIDOverride: String? = nil,
+        appNameOverride: String? = nil,
+        showFeedback: Bool = true
+    ) -> Bool {
+        guard var targetWorkspace = state.logicalWorkspaces.first(where: { $0.id == workspaceID }) else {
+            return false
+        }
+
+        let resolvedBundleID: String?
+        let resolvedAppName: String?
+        if let bundleIDOverride {
+            resolvedBundleID = bundleIDOverride
+            resolvedAppName = appNameOverride ?? bundleIDOverride
+        } else if let window = frontmostWindow() {
+            resolvedBundleID = window.bundleIdentifier
+            resolvedAppName = window.appName
+        } else if let lastApp = windowManager.lastExternalApplication, !lastApp.isTerminated {
+            resolvedBundleID = lastApp.bundleIdentifier
+            resolvedAppName = lastApp.localizedName
+        } else {
+            resolvedBundleID = nil
+            resolvedAppName = nil
+        }
+
+        guard let bundleID = resolvedBundleID?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !bundleID.isEmpty,
+              bundleID != Bundle.main.bundleIdentifier,
+              !excludedBundleIDs.contains(bundleID) else {
+            return false
+        }
+
+        if !targetWorkspace.assignedBundleIdentifiers.contains(bundleID) {
+            targetWorkspace.assignedBundleIdentifiers.append(bundleID)
+            targetWorkspace.assignedBundleIdentifiers.sort()
+            state.upsertLogicalWorkspace(targetWorkspace)
+        }
+
+        // If another App Workspace is currently active, move the app out of it
+        if let activeID = state.activeLogicalWorkspaceID,
+           activeID != workspaceID,
+           var currentWorkspace = state.logicalWorkspaces.first(where: { $0.id == activeID }) {
+            if currentWorkspace.assignedBundleIdentifiers.contains(bundleID) {
+                currentWorkspace.assignedBundleIdentifiers.removeAll { $0 == bundleID }
+                state.upsertLogicalWorkspace(currentWorkspace)
+            }
+            if currentWorkspace.hideOtherApps {
+                for running in NSWorkspace.shared.runningApplications
+                where running.bundleIdentifier == bundleID && !running.isTerminated {
+                    running.hide()
+                }
+            }
+        }
+
+        persist()
+
+        if showFeedback && state.settings.showVisualFeedback,
+           let display = liveActiveDisplay() ?? displayManager.primaryDisplay {
+            let appLabel = resolvedAppName ?? bundleID
+            overlayController.flashToast(
+                on: display,
+                title: "Sent to \(targetWorkspace.displayName)",
+                subtitle: appLabel
+            )
+        }
+        return true
     }
 
     /// Returns the preferred human-readable workspace label for `displayID`:
@@ -483,10 +862,11 @@ final class AppModel {
     func pruneUnusedWorkspaceAssignments() -> Int {
         spaceManager.refresh()
         let beforeShortcuts = state.spaceShortcuts
+        let beforeMoveShortcuts = state.spaceMoveShortcuts
         let removed = state.pruneWorkspaceAssignments(keepingSpaceIDs: spaceManager.allKnownSpaceIDs)
         if removed > 0 {
             persist()
-            if state.spaceShortcuts != beforeShortcuts {
+            if state.spaceShortcuts != beforeShortcuts || state.spaceMoveShortcuts != beforeMoveShortcuts {
                 registerAllHotkeys()
             }
         }
@@ -561,7 +941,7 @@ final class AppModel {
         let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         let clamped = layout.clamped(target)
         let success = windowManager.snap(window, to: clamped, in: layout, on: display, spaceID: spaceID)
-        if success && showFeedback {
+        if success && showFeedback && state.settings.showVisualFeedback {
             overlayController.flashSnapFeedback(on: display, layout: layout, target: clamped)
         }
     }
@@ -570,6 +950,116 @@ final class AppModel {
         guard let display = liveActiveDisplay() else { return }
         let layout = activeLayout(forDisplayID: display.id)
         snapFrontWindow(to: layout.fullGridTarget, showFeedback: showFeedback)
+    }
+
+    func snapFrontWindowHalf(_ edge: GridDirection, showFeedback: Bool = false) {
+        guard ensureAccessibility() else { return }
+        guard let window = frontmostWindow(),
+              let display = displayForWindow(window) else {
+            return
+        }
+        let layout = activeLayout(forDisplayID: display.id)
+        let target = FrameCalculator.halfTarget(edge, in: layout, containerRect: display.visibleFrameAX)
+        snapFrontWindow(to: target, showFeedback: showFeedback)
+    }
+
+    func snapFrontWindowQuarter(horizontal: GridDirection, vertical: GridDirection, showFeedback: Bool = false) {
+        guard ensureAccessibility() else { return }
+        guard let window = frontmostWindow(),
+              let display = displayForWindow(window) else {
+            return
+        }
+        let layout = activeLayout(forDisplayID: display.id)
+        let target = FrameCalculator.quarterTarget(
+            horizontal: horizontal,
+            vertical: vertical,
+            in: layout,
+            containerRect: display.visibleFrameAX
+        )
+        snapFrontWindow(to: target, showFeedback: showFeedback)
+    }
+
+    func snapFrontWindowToTile(index oneBasedIndex: Int, showFeedback: Bool = false) {
+        guard ensureAccessibility() else { return }
+        guard let window = frontmostWindow(),
+              let display = displayForWindow(window) else {
+            return
+        }
+        let layout = activeLayout(forDisplayID: display.id)
+        guard let target = FrameCalculator.tileTarget(
+            atOneBasedIndex: oneBasedIndex,
+            in: layout,
+            containerRect: display.visibleFrameAX
+        ) else {
+            return
+        }
+        snapFrontWindow(to: target, showFeedback: showFeedback)
+    }
+
+    func toggleQuickSnapOverlay() {
+        if overlayController.isQuickSnapPickerOpen {
+            overlayController.dismissQuickSnapPicker(invokeCancel: true)
+            return
+        }
+        guard ensureAccessibility(), !isGridEditorOpen, !state.settings.isPaused else { return }
+        dragMonitor?.cancelPendingSettle()
+        guard let targetWindow = frontmostWindow(),
+              let currentFrame = windowManager.frame(of: targetWindow),
+              let display = displayManager.display(forAXWindowFrame: currentFrame) ?? displayManager.primaryDisplay else {
+            return
+        }
+
+        cachedActiveDisplayID = display.id
+        let spaceID = activeSpaceID(forDisplayID: display.id)
+        let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
+        let initialTarget = FrameCalculator.nearestTarget(
+            for: currentFrame,
+            in: layout,
+            containerRect: display.visibleFrameAX
+        )
+        let targetPID = targetWindow.pid
+
+        overlayController.showQuickSnapPicker(
+            on: display,
+            layout: layout,
+            initialTarget: initialTarget,
+            workspaceName: activeWorkspaceDisplayName(forDisplayID: display.id),
+            windowAppName: targetWindow.appName,
+            overlayOpacity: state.settings.overlayOpacity,
+            onSelectTarget: { [weak self] chosenTarget in
+                guard let self else { return }
+                let clamped = layout.clamped(chosenTarget)
+                let success = self.windowManager.snap(
+                    targetWindow,
+                    to: clamped,
+                    in: layout,
+                    on: display,
+                    spaceID: spaceID
+                )
+                NSRunningApplication(processIdentifier: targetPID)?.activate()
+                if success && self.state.settings.showVisualFeedback {
+                    self.overlayController.flashSnapFeedback(on: display, layout: layout, target: clamped)
+                }
+            },
+            onCancel: {
+                NSRunningApplication(processIdentifier: targetPID)?.activate()
+            }
+        )
+    }
+
+    func centerFrontWindow(showFeedback: Bool = false) {
+        guard ensureAccessibility() else { return }
+        dragMonitor?.cancelPendingSettle()
+        guard let window = frontmostWindow(),
+              let display = displayForWindow(window) else {
+            return
+        }
+        cachedActiveDisplayID = display.id
+        let layout = activeLayout(forDisplayID: display.id)
+        let success = windowManager.center(window, on: display, outerMargin: layout.outerMargin)
+        if success && showFeedback && state.settings.showVisualFeedback {
+            overlayController.flashToast(on: display, title: "Centered Window", subtitle: window.appName ?? "")
+        }
     }
 
     func moveFrontWindow(_ direction: GridDirection, showFeedback: Bool = false) {
@@ -588,6 +1078,151 @@ final class AppModel {
         transformFrontWindowTarget(showFeedback: showFeedback) { target, layout, bounds in
             FrameCalculator.shrunkTarget(target, direction: direction, in: layout, containerRect: bounds)
         }
+    }
+
+    /// Swaps the focused window's grid position with the adjacent snapped/visible window in `direction`.
+    @discardableResult
+    func swapFrontWindow(_ direction: GridDirection, showFeedback: Bool = false) -> Bool {
+        guard ensureAccessibility(), !state.settings.isPaused else { return false }
+        dragMonitor?.cancelPendingSettle()
+        guard let window = frontmostWindow(),
+              let display = displayForWindow(window) else {
+            return false
+        }
+
+        cachedActiveDisplayID = display.id
+        let spaceID = activeSpaceID(forDisplayID: display.id)
+        let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
+        guard let destinationTarget = windowManager.swap(
+            window,
+            direction: direction,
+            in: layout,
+            on: display,
+            spaceID: spaceID,
+            excludingBundleIDs: excludedBundleIDs
+        ) else {
+            return false
+        }
+        if showFeedback && state.settings.showVisualFeedback {
+            overlayController.flashSnapFeedback(on: display, layout: layout, target: destinationTarget)
+        }
+        return true
+    }
+
+    /// Arranges all visible, resizable standard windows on the active display into the active grid's tiles.
+    @discardableResult
+    func tileAllOpenWindows(showFeedback: Bool = false) -> Int {
+        guard ensureAccessibility(), !state.settings.isPaused else { return 0 }
+        dragMonitor?.cancelPendingSettle()
+        guard let display = liveActiveDisplay() ?? displayManager.primaryDisplay else {
+            return 0
+        }
+
+        cachedActiveDisplayID = display.id
+        let spaceID = activeSpaceID(forDisplayID: display.id)
+        let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
+        let windows = windowManager.visibleStandardWindows(on: display, excludingBundleIDs: excludedBundleIDs)
+        let count = windowManager.tileWindows(windows, in: layout, on: display, spaceID: spaceID)
+        if showFeedback && state.settings.showVisualFeedback {
+            let title = count == 0
+                ? String(localized: "No Windows to Tile")
+                : (count == 1
+                    ? String(localized: "Tiled 1 Window")
+                    : String(localized: "Tiled \(count) Windows"))
+            overlayController.flashToast(on: display, title: title, subtitle: layout.name)
+        }
+        return count
+    }
+
+    // MARK: - Per-App Auto-Snap Rules
+
+    @discardableResult
+    func createWindowRule(
+        bundleIdentifier: String,
+        windowTitleContains: String? = nil,
+        tileIndex: Int = 1,
+        layoutID: UUID? = nil,
+        displayID: String? = nil,
+        isEnabled: Bool = true
+    ) -> WindowRule? {
+        let trimmed = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != Bundle.main.bundleIdentifier else { return nil }
+        let rule = WindowRule(
+            bundleIdentifier: trimmed,
+            windowTitleContains: windowTitleContains,
+            tileIndex: tileIndex,
+            layoutID: layoutID,
+            displayID: displayID,
+            isEnabled: isEnabled
+        )
+        state.upsertWindowRule(rule)
+        persist()
+        syncObservedWindowRules()
+        return rule
+    }
+
+    func updateWindowRule(_ rule: WindowRule) {
+        state.upsertWindowRule(rule)
+        persist()
+        syncObservedWindowRules()
+    }
+
+    func deleteWindowRule(id: UUID) {
+        guard state.deleteWindowRule(id: id) else { return }
+        persist()
+        syncObservedWindowRules()
+    }
+
+    /// Evaluates enabled `WindowRule`s against `window` and snaps it if a rule matches.
+    @discardableResult
+    func applyMatchingRule(to window: ManagedWindow) -> Bool {
+        guard hasAccessibilityAccess, !state.settings.isPaused else { return false }
+        guard let bundleID = window.bundleIdentifier,
+              !bundleID.isEmpty,
+              bundleID != Bundle.main.bundleIdentifier,
+              !excludedBundleIDs.contains(bundleID) else {
+            return false
+        }
+
+        let windowTitle = windowManager.title(of: window)
+        guard let rule = state.matchingWindowRule(bundleIdentifier: bundleID, windowTitle: windowTitle) else {
+            return false
+        }
+
+        let targetDisplay: DisplayInfo? = rule.displayID.flatMap { wantedID in
+            displayManager.displays.first(where: { $0.id.uppercased() == wantedID.uppercased() })
+        } ?? displayForWindow(window) ?? displayManager.primaryDisplay
+
+        guard let display = targetDisplay else { return false }
+        let spaceID = activeSpaceID(forDisplayID: display.id)
+        let layout: GridLayout = rule.layoutID.flatMap { lid in
+            state.layouts.first(where: { $0.id == lid })
+        } ?? state.layout(forDisplayID: display.id, spaceID: spaceID)
+
+        let clampedIndex = min(max(rule.tileIndex, 1), max(1, layout.tileCount))
+        guard let target = FrameCalculator.tileTarget(
+            atOneBasedIndex: clampedIndex,
+            in: layout,
+            containerRect: display.visibleFrameAX
+        ) else {
+            return false
+        }
+
+        return windowManager.snap(window, to: target, in: layout, on: display, spaceID: spaceID)
+    }
+
+    private func syncObservedWindowRules() {
+        guard hasAccessibilityAccess, !state.settings.isPaused else {
+            windowManager.updateObservedRuleBundleIDs([])
+            return
+        }
+        let excluded = excludedBundleIDs
+        let activeRuleBundles = Set(
+            state.windowRules
+                .filter { $0.isEnabled && !excluded.contains($0.bundleIdentifier) }
+                .map(\.bundleIdentifier)
+        )
+        windowManager.updateObservedRuleBundleIDs(activeRuleBundles)
     }
 
     /// Moves the frontmost window to the next (`step = +1`) or previous (`step = -1`) connected display,
@@ -644,7 +1279,7 @@ final class AppModel {
             on: destinationDisplay,
             spaceID: destSpaceID
         )
-        if success && showFeedback {
+        if success && showFeedback && state.settings.showVisualFeedback {
             overlayController.flashSnapFeedback(on: destinationDisplay, layout: destLayout, target: destinationTarget)
         }
     }
@@ -656,20 +1291,30 @@ final class AppModel {
             return
         }
         let restored = windowManager.undoLastSnap(for: window)
-        if restored && showFeedback, let display = displayForWindow(window) {
+        if restored && showFeedback && state.settings.showVisualFeedback, let display = displayForWindow(window) {
             cachedActiveDisplayID = display.id
             overlayController.flashToast(on: display, title: "Restored Window", subtitle: window.appName ?? "")
         }
     }
 
     func cycleNextLayout(showFeedback: Bool = false) {
+        cycleLayout(step: 1, showFeedback: showFeedback)
+    }
+
+    func cyclePreviousLayout(showFeedback: Bool = false) {
+        cycleLayout(step: -1, showFeedback: showFeedback)
+    }
+
+    func cycleLayout(step: Int, showFeedback: Bool = false) {
         guard !isGridEditorOpen, !state.layouts.isEmpty else { return }
         let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay
         let current = targetDisplay.map { activeLayout(forDisplayID: $0.id) } ?? activeLayout
         let currentIndex = state.layouts.firstIndex(where: { $0.id == current.id }) ?? 0
-        let nextLayout = state.layouts[(currentIndex + 1) % state.layouts.count]
+        let count = state.layouts.count
+        let nextIndex = (currentIndex + step % count + count) % count
+        let nextLayout = state.layouts[nextIndex]
         selectLayout(nextLayout, for: targetDisplay, scope: .activeWorkspace)
-        if showFeedback, let targetDisplay {
+        if showFeedback && state.settings.showVisualFeedback, let targetDisplay {
             let spacePrefix = activeWorkspaceDisplayName(forDisplayID: targetDisplay.id).map { "\($0) • " } ?? ""
             let layoutSummary = nextLayout.isMosaic
                 ? "Dynamic Mosaic • \(nextLayout.summaryLabel)"
@@ -678,6 +1323,20 @@ final class AppModel {
                 on: targetDisplay,
                 title: nextLayout.name,
                 subtitle: "\(spacePrefix)\(layoutSummary)"
+            )
+        }
+    }
+
+    func togglePause(showFeedback: Bool = false) {
+        isPaused.toggle()
+        if showFeedback && state.settings.showVisualFeedback,
+           let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay {
+            overlayController.flashToast(
+                on: targetDisplay,
+                title: isPaused ? "TesserGrid Paused" : "TesserGrid Resumed",
+                subtitle: isPaused
+                    ? "Drag-to-snap and shortcuts paused"
+                    : "Window snapping active"
             )
         }
     }
@@ -691,7 +1350,8 @@ final class AppModel {
         layoutID: UUID? = nil,
         assignedBundleIdentifiers: [String] = [],
         hideOtherApps: Bool = true,
-        shortcut: ShortcutBinding? = nil
+        shortcut: ShortcutBinding? = nil,
+        moveWindowShortcut: ShortcutBinding? = nil
     ) -> LogicalWorkspace {
         let workspace = LogicalWorkspace(
             name: name,
@@ -699,14 +1359,27 @@ final class AppModel {
             layoutID: layoutID,
             assignedBundleIdentifiers: assignedBundleIdentifiers,
             hideOtherApps: hideOtherApps,
-            shortcut: shortcut
+            shortcut: shortcut,
+            moveWindowShortcut: moveWindowShortcut
         )
         if let shortcut {
             removeDuplicateShortcut(
                 shortcut,
                 excludingAction: nil,
                 excludingWorkspaceID: workspace.id,
-                excludingSpaceID: nil
+                excludingWorkspaceMoveID: nil,
+                excludingSpaceID: nil,
+                excludingSpaceMoveID: nil
+            )
+        }
+        if let moveWindowShortcut {
+            removeDuplicateShortcut(
+                moveWindowShortcut,
+                excludingAction: nil,
+                excludingWorkspaceID: nil,
+                excludingWorkspaceMoveID: workspace.id,
+                excludingSpaceID: nil,
+                excludingSpaceMoveID: nil
             )
         }
         state.upsertLogicalWorkspace(workspace)
@@ -716,19 +1389,32 @@ final class AppModel {
     }
 
     func updateLogicalWorkspace(_ workspace: LogicalWorkspace) {
-        let previousShortcut = state.logicalWorkspaces.first(where: { $0.id == workspace.id })?.shortcut
-        let shortcutChanged = previousShortcut != workspace.shortcut
+        let existing = state.logicalWorkspaces.first(where: { $0.id == workspace.id })
+        let shortcutChanged = existing?.shortcut != workspace.shortcut
+        let moveShortcutChanged = existing?.moveWindowShortcut != workspace.moveWindowShortcut
         if shortcutChanged, let shortcut = workspace.shortcut {
             removeDuplicateShortcut(
                 shortcut,
                 excludingAction: nil,
                 excludingWorkspaceID: workspace.id,
-                excludingSpaceID: nil
+                excludingWorkspaceMoveID: nil,
+                excludingSpaceID: nil,
+                excludingSpaceMoveID: nil
+            )
+        }
+        if moveShortcutChanged, let moveShortcut = workspace.moveWindowShortcut {
+            removeDuplicateShortcut(
+                moveShortcut,
+                excludingAction: nil,
+                excludingWorkspaceID: nil,
+                excludingWorkspaceMoveID: workspace.id,
+                excludingSpaceID: nil,
+                excludingSpaceMoveID: nil
             )
         }
         state.upsertLogicalWorkspace(workspace)
         persist()
-        if shortcutChanged {
+        if shortcutChanged || moveShortcutChanged {
             registerAllHotkeys()
         }
     }
@@ -740,10 +1426,38 @@ final class AppModel {
                 binding,
                 excludingAction: nil,
                 excludingWorkspaceID: workspaceID,
-                excludingSpaceID: nil
+                excludingWorkspaceMoveID: nil,
+                excludingSpaceID: nil,
+                excludingSpaceMoveID: nil
             )
+            // Also avoid colliding with the same workspace's moveWindowShortcut
+            if workspace.moveWindowShortcut == binding {
+                workspace.moveWindowShortcut = nil
+            }
         }
         workspace.shortcut = binding
+        state.upsertLogicalWorkspace(workspace)
+        persist()
+        registerAllHotkeys()
+    }
+
+    func setMoveWindowShortcut(_ binding: ShortcutBinding?, forWorkspaceID workspaceID: UUID) {
+        guard var workspace = state.logicalWorkspaces.first(where: { $0.id == workspaceID }) else { return }
+        if let binding {
+            removeDuplicateShortcut(
+                binding,
+                excludingAction: nil,
+                excludingWorkspaceID: nil,
+                excludingWorkspaceMoveID: workspaceID,
+                excludingSpaceID: nil,
+                excludingSpaceMoveID: nil
+            )
+            // Also avoid colliding with the same workspace's switch shortcut
+            if workspace.shortcut == binding {
+                workspace.shortcut = nil
+            }
+        }
+        workspace.moveWindowShortcut = binding
         state.upsertLogicalWorkspace(workspace)
         persist()
         registerAllHotkeys()
@@ -784,7 +1498,7 @@ final class AppModel {
             applyAppVisibility(forAssignedBundleIDs: assignedSet, hideOthers: workspace.hideOtherApps)
         }
 
-        if showFeedback, let targetDisplay {
+        if showFeedback && state.settings.showVisualFeedback, let targetDisplay {
             var subtitleParts: [String] = []
             if let appliedLayout {
                 subtitleParts.append(appliedLayout.name)
@@ -844,11 +1558,15 @@ final class AppModel {
                 binding,
                 excludingAction: action,
                 excludingWorkspaceID: nil,
-                excludingSpaceID: nil
+                excludingWorkspaceMoveID: nil,
+                excludingSpaceID: nil,
+                excludingSpaceMoveID: nil
             )
             state.settings.shortcuts[action] = binding
+            state.settings.clearedShortcutActions.remove(action)
         } else {
             state.settings.shortcuts.removeValue(forKey: action)
+            state.settings.clearedShortcutActions.insert(action)
         }
         persist()
         registerAllHotkeys()
@@ -856,6 +1574,7 @@ final class AppModel {
 
     func resetShortcutsToDefaults() {
         state.settings.shortcuts = ShortcutBinding.defaults
+        state.settings.clearedShortcutActions.removeAll()
         deduplicateDefaultShortcutsFromWorkspacesAndSpaces()
         persist()
         registerAllHotkeys()
@@ -863,11 +1582,19 @@ final class AppModel {
 
     private func deduplicateDefaultShortcutsFromWorkspacesAndSpaces() {
         for defaultBinding in ShortcutBinding.defaults.values {
-            for idx in state.logicalWorkspaces.indices where state.logicalWorkspaces[idx].shortcut == defaultBinding {
-                state.logicalWorkspaces[idx].shortcut = nil
+            for idx in state.logicalWorkspaces.indices {
+                if state.logicalWorkspaces[idx].shortcut == defaultBinding {
+                    state.logicalWorkspaces[idx].shortcut = nil
+                }
+                if state.logicalWorkspaces[idx].moveWindowShortcut == defaultBinding {
+                    state.logicalWorkspaces[idx].moveWindowShortcut = nil
+                }
             }
             for (spaceID, existing) in state.spaceShortcuts where existing == defaultBinding {
                 state.spaceShortcuts.removeValue(forKey: spaceID)
+            }
+            for (spaceID, existing) in state.spaceMoveShortcuts where existing == defaultBinding {
+                state.spaceMoveShortcuts.removeValue(forKey: spaceID)
             }
         }
     }
@@ -876,38 +1603,57 @@ final class AppModel {
         _ binding: ShortcutBinding,
         excludingAction: ShortcutAction?,
         excludingWorkspaceID: UUID?,
-        excludingSpaceID: String?
+        excludingWorkspaceMoveID: UUID?,
+        excludingSpaceID: String?,
+        excludingSpaceMoveID: String?
     ) {
         for (existingAction, existingBinding) in state.settings.shortcuts
         where existingAction != excludingAction && existingBinding == binding {
             state.settings.shortcuts.removeValue(forKey: existingAction)
         }
-        for idx in state.logicalWorkspaces.indices
-        where state.logicalWorkspaces[idx].id != excludingWorkspaceID
-            && state.logicalWorkspaces[idx].shortcut == binding {
-            state.logicalWorkspaces[idx].shortcut = nil
+        for idx in state.logicalWorkspaces.indices {
+            if state.logicalWorkspaces[idx].id != excludingWorkspaceID
+                && state.logicalWorkspaces[idx].shortcut == binding {
+                state.logicalWorkspaces[idx].shortcut = nil
+            }
+            if state.logicalWorkspaces[idx].id != excludingWorkspaceMoveID
+                && state.logicalWorkspaces[idx].moveWindowShortcut == binding {
+                state.logicalWorkspaces[idx].moveWindowShortcut = nil
+            }
         }
         for (existingSpaceID, existingBinding) in state.spaceShortcuts
         where existingSpaceID != excludingSpaceID && existingBinding == binding {
             state.spaceShortcuts.removeValue(forKey: existingSpaceID)
         }
+        for (existingSpaceID, existingBinding) in state.spaceMoveShortcuts
+        where existingSpaceID != excludingSpaceMoveID && existingBinding == binding {
+            state.spaceMoveShortcuts.removeValue(forKey: existingSpaceID)
+        }
     }
 
     private func registerAllHotkeys() {
         var workspaceBindings: [UUID: ShortcutBinding] = [:]
+        var workspaceMoveBindings: [UUID: ShortcutBinding] = [:]
         for workspace in state.logicalWorkspaces {
             if let shortcut = workspace.shortcut {
                 workspaceBindings[workspace.id] = shortcut
+            }
+            if let moveShortcut = workspace.moveWindowShortcut {
+                workspaceMoveBindings[workspace.id] = moveShortcut
             }
         }
         hotkeyManager.register(
             bindings: state.settings.shortcuts,
             workspaceBindings: workspaceBindings,
-            spaceBindings: state.spaceShortcuts
+            workspaceMoveBindings: workspaceMoveBindings,
+            spaceBindings: state.spaceShortcuts,
+            spaceMoveBindings: state.spaceMoveShortcuts
         )
         failedShortcutActions = hotkeyManager.failedActions
         failedWorkspaceShortcutIDs = hotkeyManager.failedWorkspaceIDs
+        failedWorkspaceMoveShortcutIDs = hotkeyManager.failedWorkspaceMoveIDs
         failedSpaceShortcutIDs = hotkeyManager.failedSpaceIDs
+        failedSpaceMoveShortcutIDs = hotkeyManager.failedSpaceMoveIDs
     }
 
     /// Resets all user preferences (General, Drag-to-Snap & Resizing, Startup, Shortcuts, Excluded Apps)
@@ -931,8 +1677,10 @@ final class AppModel {
         state.settings = defaults
         deduplicateDefaultShortcutsFromWorkspacesAndSpaces()
         persist()
+        hotkeyManager.setAppPaused(defaults.isPaused)
         registerAllHotkeys()
         syncDragMonitorState()
+        syncObservedWindowRules()
     }
 
     /// Resets all grid layouts and display/workspace assignments back to the built-in starter presets,
@@ -949,11 +1697,19 @@ final class AppModel {
         if !paused {
             failedShortcutActions = hotkeyManager.failedActions
             failedWorkspaceShortcutIDs = hotkeyManager.failedWorkspaceIDs
+            failedWorkspaceMoveShortcutIDs = hotkeyManager.failedWorkspaceMoveIDs
             failedSpaceShortcutIDs = hotkeyManager.failedSpaceIDs
+            failedSpaceMoveShortcutIDs = hotkeyManager.failedSpaceMoveIDs
         }
     }
 
     func handleShortcutAction(_ action: ShortcutAction) {
+        if action == .togglePause {
+            togglePause(showFeedback: true)
+            return
+        }
+        guard !state.settings.isPaused else { return }
+
         switch action {
         case .moveLeft: moveFrontWindow(.left, showFeedback: true)
         case .moveRight: moveFrontWindow(.right, showFeedback: true)
@@ -961,6 +1717,12 @@ final class AppModel {
         case .moveDown: moveFrontWindow(.down, showFeedback: true)
         case .moveToNextDisplay: moveFrontWindowToAdjacentDisplay(step: 1, showFeedback: true)
         case .moveToPreviousDisplay: moveFrontWindowToAdjacentDisplay(step: -1, showFeedback: true)
+        case .moveToNextDesktop: moveFrontWindowToAdjacentDesktop(step: 1, showFeedback: true)
+        case .moveToPreviousDesktop: moveFrontWindowToAdjacentDesktop(step: -1, showFeedback: true)
+        case .swapLeft: _ = swapFrontWindow(.left, showFeedback: true)
+        case .swapRight: _ = swapFrontWindow(.right, showFeedback: true)
+        case .swapUp: _ = swapFrontWindow(.up, showFeedback: true)
+        case .swapDown: _ = swapFrontWindow(.down, showFeedback: true)
         case .expandLeft: expandFrontWindow(.left, showFeedback: true)
         case .expandRight: expandFrontWindow(.right, showFeedback: true)
         case .expandUp: expandFrontWindow(.up, showFeedback: true)
@@ -969,6 +1731,17 @@ final class AppModel {
         case .shrinkRight: shrinkFrontWindow(.right, showFeedback: true)
         case .shrinkUp: shrinkFrontWindow(.up, showFeedback: true)
         case .shrinkDown: shrinkFrontWindow(.down, showFeedback: true)
+        case .snapLeftHalf: snapFrontWindowHalf(.left, showFeedback: true)
+        case .snapRightHalf: snapFrontWindowHalf(.right, showFeedback: true)
+        case .snapTopHalf: snapFrontWindowHalf(.up, showFeedback: true)
+        case .snapBottomHalf: snapFrontWindowHalf(.down, showFeedback: true)
+        case .snapTopLeftQuarter: snapFrontWindowQuarter(horizontal: .left, vertical: .up, showFeedback: true)
+        case .snapTopRightQuarter: snapFrontWindowQuarter(horizontal: .right, vertical: .up, showFeedback: true)
+        case .snapBottomLeftQuarter: snapFrontWindowQuarter(horizontal: .left, vertical: .down, showFeedback: true)
+        case .snapBottomRightQuarter: snapFrontWindowQuarter(horizontal: .right, vertical: .down, showFeedback: true)
+        case .centerWindow: centerFrontWindow(showFeedback: true)
+        case .quickSnapOverlay: toggleQuickSnapOverlay()
+        case .tileAllWindows: _ = tileAllOpenWindows(showFeedback: true)
         case .snapFullGrid: snapFrontWindowFullGrid(showFeedback: true)
         case .undoLastSnap: undoLastSnap(showFeedback: true)
         case .toggleGridEditor:
@@ -978,13 +1751,16 @@ final class AppModel {
                 openGridEditor()
             }
         case .cycleNextLayout: cycleNextLayout(showFeedback: true)
+        case .cyclePreviousLayout: cyclePreviousLayout(showFeedback: true)
         case .toggleLockGridLayout: toggleLockGridLayout(showFeedback: true)
+        case .togglePause: break
         }
     }
 
     func toggleLockGridLayout(showFeedback: Bool = false) {
         lockGridLayout.toggle()
-        if showFeedback, let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay {
+        if showFeedback && state.settings.showVisualFeedback,
+           let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay {
             overlayController.flashToast(
                 on: targetDisplay,
                 title: lockGridLayout ? "Grid Layout Locked" : "Grid Layout Unlocked",
@@ -1006,11 +1782,13 @@ final class AppModel {
         state.settings.excludedBundleIdentifiers.sort()
         windowManager.removeTrackedWindows(forBundleID: trimmed)
         persist()
+        syncObservedWindowRules()
     }
 
     func removeExcludedBundleID(_ bundleID: String) {
         state.settings.excludedBundleIdentifiers.removeAll { $0 == bundleID }
         persist()
+        syncObservedWindowRules()
     }
 
     // MARK: - Layout Selection & Quick Track Editing
@@ -1071,20 +1849,20 @@ final class AppModel {
         }
     }
 
-    func addTrack(axis: TrackAxis) {
-        mutateActiveLayout { layout in
+    func addTrack(axis: TrackAxis, for display: DisplayInfo? = nil, scope: LayoutAssignmentScope = .activeWorkspace) {
+        mutateLayout(for: display, scope: scope) { layout in
             _ = layout.addTrack(axis: axis)
         }
     }
 
-    func removeTrack(axis: TrackAxis) {
-        mutateActiveLayout { layout in
+    func removeTrack(axis: TrackAxis, for display: DisplayInfo? = nil, scope: LayoutAssignmentScope = .activeWorkspace) {
+        mutateLayout(for: display, scope: scope) { layout in
             _ = layout.removeTrack(axis: axis)
         }
     }
 
-    func equalizeActiveLayout() {
-        mutateActiveLayout { layout in
+    func equalizeActiveLayout(for display: DisplayInfo? = nil, scope: LayoutAssignmentScope = .activeWorkspace) {
+        mutateLayout(for: display, scope: scope) { layout in
             layout.equalize()
         }
     }
@@ -1114,11 +1892,9 @@ final class AppModel {
     func importLayouts(from url: URL) throws -> Int {
         let data = try Data(contentsOf: url)
         let imported = try PresetStore.importLayouts(from: data)
-        for layout in imported {
-            state.upsertLayout(layout)
-        }
+        let processedCount = state.mergeImportedLayouts(imported)
         persist()
-        return imported.count
+        return processedCount
     }
 
     func checkForUpdates(presentAlert: Bool = true) {
@@ -1250,9 +2026,11 @@ final class AppModel {
             permissionPollTask?.cancel()
             permissionPollTask = nil
             syncDragMonitorState()
+            syncObservedWindowRules()
         } else {
             dragMonitor?.stop()
             isDragMonitorActive = false
+            syncObservedWindowRules()
         }
     }
 
@@ -1260,6 +2038,7 @@ final class AppModel {
         hasAccessibilityAccess = AccessibilityPermissions.requestAccessIfNeeded()
         if hasAccessibilityAccess {
             syncDragMonitorState()
+            syncObservedWindowRules()
         } else {
             AccessibilityPermissions.openSystemSettings()
             permissionPollTask?.cancel()
@@ -1273,7 +2052,8 @@ final class AppModel {
     private func syncDragMonitorState() {
         guard let dragMonitor else { return }
         let linkedResizeActive = state.settings.enableLinkedWindowResizing && !state.settings.lockGridLayout
-        let shouldMonitor = isDragToSnapEnabled || linkedResizeActive
+        let shouldMonitor = !state.settings.isPaused
+            && (isDragToSnapEnabled || linkedResizeActive || state.settings.restoreSizeOnUnsnap)
         if hasAccessibilityAccess && shouldMonitor {
             isDragMonitorActive = dragMonitor.start()
         } else {
@@ -1316,7 +2096,7 @@ final class AppModel {
         )
         let nextTarget = transform(currentTarget, layout, display.visibleFrameAX)
         let success = windowManager.snap(window, to: nextTarget, in: layout, on: display, spaceID: spaceID)
-        if success && showFeedback {
+        if success && showFeedback && state.settings.showVisualFeedback {
             overlayController.flashSnapFeedback(on: display, layout: layout, target: nextTarget)
         }
     }
@@ -1345,20 +2125,49 @@ final class AppModel {
         let displayID = targetDisplay?.id ?? activeDisplayID
         let targetSpaceID = resolveSpaceID(for: displayID, scope: scope)
         let previousLayout = state.layout(forDisplayID: displayID, spaceID: targetSpaceID)
-        var updatedLayout = previousLayout
-        edit(&updatedLayout)
-        state.upsertLayout(updatedLayout)
+        var editedLayout = previousLayout
+        edit(&editedLayout)
+        guard editedLayout != previousLayout else { return }
+
+        // Preserve factory Default presets: editing spacing/tracks on a Default layout forks a new Custom grid.
+        let finalLayout: GridLayout
+        if previousLayout.isDefault {
+            finalLayout = GridLayout(
+                id: UUID(),
+                name: state.uniqueLayoutName(startingWith: "\(previousLayout.name) Custom"),
+                columnDividers: editedLayout.columnDividers,
+                rowDividers: editedLayout.rowDividers,
+                outerMargin: editedLayout.outerMargin,
+                cellGap: editedLayout.cellGap,
+                minTrackFraction: editedLayout.minTrackFraction,
+                mosaicRoot: editedLayout.mosaicRoot,
+                isDefault: false
+            )
+            state.upsertLayout(finalLayout)
+            state.assign(layoutID: finalLayout.id, toDisplayID: displayID, spaceID: targetSpaceID)
+        } else {
+            finalLayout = editedLayout
+            state.upsertLayout(finalLayout)
+        }
         persist()
 
-        if let targetDisplay,
-           targetSpaceID == nil || targetSpaceID == activeSpaceID(forDisplayID: targetDisplay.id) {
-            windowManager.realignSnappedWindows(
-                on: targetDisplay,
-                spaceID: targetSpaceID ?? activeSpaceID(forDisplayID: targetDisplay.id),
-                from: previousLayout,
-                to: updatedLayout,
-                excludingBundleIDs: excludedBundleIDs
-            )
+        if let targetDisplay {
+            if targetSpaceID == nil || targetSpaceID == activeSpaceID(forDisplayID: targetDisplay.id) {
+                windowManager.realignSnappedWindows(
+                    on: targetDisplay,
+                    spaceID: targetSpaceID ?? activeSpaceID(forDisplayID: targetDisplay.id),
+                    from: previousLayout,
+                    to: finalLayout,
+                    excludingBundleIDs: excludedBundleIDs
+                )
+            }
+            if editorController.isOpen {
+                editorController.syncExternalLayoutSelection(
+                    finalLayout,
+                    onDisplayID: targetDisplay.id,
+                    allLayouts: state.layouts
+                )
+            }
         }
     }
 
@@ -1382,6 +2191,7 @@ final class AppModel {
                     self.hasAccessibilityAccess = true
                     self.permissionPollTask = nil
                     self.syncDragMonitorState()
+                    self.syncObservedWindowRules()
                     return
                 }
                 intervalSeconds = min(intervalSeconds * 2.0, 10.0)

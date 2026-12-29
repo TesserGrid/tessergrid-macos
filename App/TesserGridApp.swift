@@ -2,8 +2,53 @@ import AppKit
 import GridCore
 import SwiftUI
 
+/// Installs a minimal standard macOS Edit & Window menu on `NSApp.mainMenu` so `⌘C`/`⌘V`/`⌘X`/`⌘A`/`⌘Z`
+/// work inside TextFields and `⌘W` closes the Settings window in this `LSUIElement` menu bar app.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        installStandardMainMenu()
+    }
+
+    private func installStandardMainMenu() {
+        let mainMenu = NSMenu()
+
+        // Application menu
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Quit TesserGrid", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        // Edit menu (enables Copy/Cut/Paste/Select All/Undo/Redo in Settings & Grid Editor TextFields)
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redoItem = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        // Window menu (enables ⌘W to close Settings window)
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+
+        NSApp.mainMenu = mainMenu
+    }
+}
+
 @main
 struct TesserGridApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -13,16 +58,22 @@ struct TesserGridApp: App {
             let workspaceLabel = model.showWorkspaceNameInMenuBar ? model.menuBarWorkspaceLabel : nil
             HStack(spacing: 4) {
                 Image(model.hasAccessibilityAccess ? "MenuBarIcon" : "MenuBarIconBadge")
-                if let workspaceLabel {
+                    .opacity(model.isPaused ? 0.45 : 1.0)
+                if model.isPaused {
+                    Text("Paused")
+                        .lineLimit(1)
+                } else if let workspaceLabel {
                     Text(workspaceLabel)
                         .lineLimit(1)
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
-                model.hasAccessibilityAccess
-                    ? (workspaceLabel.map { "TesserGrid — \($0)" } ?? "TesserGrid")
-                    : "TesserGrid — Accessibility Permission Required"
+                !model.hasAccessibilityAccess
+                    ? "TesserGrid — Accessibility Permission Required"
+                    : (model.isPaused
+                        ? "TesserGrid — Paused"
+                        : (workspaceLabel.map { "TesserGrid — \($0)" } ?? "TesserGrid"))
             )
         }
         .menuBarExtraStyle(.menu)
@@ -54,7 +105,7 @@ private struct MenuBarContentView: View {
             ) {
                 ForEach(model.logicalWorkspaces) { workspace in
                     let isActive = model.activeLogicalWorkspace?.id == workspace.id
-                    let shortcutSuffix = workspace.shortcut.map { "  \($0.displayString)" } ?? ""
+                    let shortcutSuffix = workspace.shortcut.map { "  \(KeyboardLayoutTranslator.displayString(for: $0))" } ?? ""
                     Button {
                         model.activateLogicalWorkspace(id: workspace.id, showFeedback: true)
                     } label: {
@@ -65,6 +116,21 @@ private struct MenuBarContentView: View {
                         }
                     }
                 }
+
+                Divider()
+                Menu("Send Front App to Workspace") {
+                    ForEach(model.logicalWorkspaces) { workspace in
+                        let moveHint = workspace.moveWindowShortcut.map {
+                            "  \(KeyboardLayoutTranslator.displayString(for: $0))"
+                        } ?? ""
+                        Button {
+                            model.sendFrontWindowAppToLogicalWorkspace(id: workspace.id, showFeedback: true)
+                        } label: {
+                            Label("\(workspace.displayName)\(moveHint)", systemImage: workspace.symbolName)
+                        }
+                    }
+                }
+                .disabled(!model.hasAccessibilityAccess || model.isPaused)
 
                 if model.activeLogicalWorkspace != nil {
                     Divider()
@@ -82,7 +148,7 @@ private struct MenuBarContentView: View {
         }
 
         Section(sectionTitle) {
-            Button("Edit Grid Layout…") {
+            Button(menuLabel("Edit Grid Layout…", action: .toggleGridEditor)) {
                 model.openGridEditor()
             }
 
@@ -138,6 +204,53 @@ private struct MenuBarContentView: View {
                     if model.hasExplicitActiveWorkspaceLayout {
                         Button("Use Monitor Default on \(activeSpaceName ?? "Workspace")") {
                             model.clearWorkspaceAssignment()
+                        }
+                    }
+                }
+            }
+
+            if model.displays.count > 1 {
+                let defaultLayouts = model.defaultLayouts
+                let customLayouts = model.customLayouts
+                Menu("Monitors") {
+                    ForEach(model.displayManager.orderedDisplays) { display in
+                        let displayName = display.disambiguatedName(in: model.displays)
+                        let displayLayout = model.activeLayout(forDisplayID: display.id)
+                        Menu("\(displayName) — \(displayLayout.name)") {
+                            Button("Edit Grid Layout…") {
+                                model.openGridEditor(for: display, scope: .activeWorkspace)
+                            }
+                            Divider()
+                            if !defaultLayouts.isEmpty {
+                                Section("Default") {
+                                    ForEach(defaultLayouts) { layout in
+                                        Button {
+                                            selectLayoutFromMenuBar(layout, for: display)
+                                        } label: {
+                                            if layout.id == displayLayout.id {
+                                                Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
+                                            } else {
+                                                Text("\(layout.name) (\(layout.summaryLabel))")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if !customLayouts.isEmpty {
+                                Section("Custom") {
+                                    ForEach(customLayouts) { layout in
+                                        Button {
+                                            selectLayoutFromMenuBar(layout, for: display)
+                                        } label: {
+                                            if layout.id == displayLayout.id {
+                                                Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
+                                            } else {
+                                                Text("\(layout.name) (\(layout.summaryLabel))")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -217,8 +330,47 @@ private struct MenuBarContentView: View {
         Divider()
 
         Menu("Snap Front Window") {
-            Button("Full Grid") {
+            Button(menuLabel("Quick Snap Overlay…", action: .quickSnapOverlay)) {
+                model.toggleQuickSnapOverlay()
+            }
+            Button(menuLabel("Tile All Open Windows", action: .tileAllWindows)) {
+                _ = model.tileAllOpenWindows(showFeedback: true)
+            }
+            Divider()
+            Button(menuLabel("Full Grid", action: .snapFullGrid)) {
                 model.snapFrontWindowFullGrid(showFeedback: true)
+            }
+            Button(menuLabel("Center Window", action: .centerWindow)) {
+                model.centerFrontWindow(showFeedback: true)
+            }
+
+            Section("Halves & Quarters") {
+                Button(menuLabel("Left Half", action: .snapLeftHalf)) {
+                    model.snapFrontWindowHalf(.left, showFeedback: true)
+                }
+                Button(menuLabel("Right Half", action: .snapRightHalf)) {
+                    model.snapFrontWindowHalf(.right, showFeedback: true)
+                }
+                Button(menuLabel("Top Half", action: .snapTopHalf)) {
+                    model.snapFrontWindowHalf(.up, showFeedback: true)
+                }
+                Button(menuLabel("Bottom Half", action: .snapBottomHalf)) {
+                    model.snapFrontWindowHalf(.down, showFeedback: true)
+                }
+                Menu("Quarters") {
+                    Button(menuLabel("Top-Left Quarter", action: .snapTopLeftQuarter)) {
+                        model.snapFrontWindowQuarter(horizontal: .left, vertical: .up, showFeedback: true)
+                    }
+                    Button(menuLabel("Top-Right Quarter", action: .snapTopRightQuarter)) {
+                        model.snapFrontWindowQuarter(horizontal: .right, vertical: .up, showFeedback: true)
+                    }
+                    Button(menuLabel("Bottom-Left Quarter", action: .snapBottomLeftQuarter)) {
+                        model.snapFrontWindowQuarter(horizontal: .left, vertical: .down, showFeedback: true)
+                    }
+                    Button(menuLabel("Bottom-Right Quarter", action: .snapBottomRightQuarter)) {
+                        model.snapFrontWindowQuarter(horizontal: .right, vertical: .down, showFeedback: true)
+                    }
+                }
             }
 
             if active.isMosaic, let root = active.mosaicRoot {
@@ -229,54 +381,6 @@ private struct MenuBarContentView: View {
                     }
                 }
             } else {
-                Section("Quick Spans") {
-                    if active.columnCount >= 2 {
-                        let midCol = (active.columnCount / 2) - 1
-                        Button("Left Half (Cols 1–\(midCol + 1))") {
-                            model.snapFrontWindow(
-                                to: CellSpan(
-                                    rowStart: 0,
-                                    rowEnd: active.rowCount - 1,
-                                    colStart: 0,
-                                    colEnd: midCol
-                                ),
-                                showFeedback: true
-                            )
-                        }
-                        Button("Right Half (Cols \(midCol + 2)–\(active.columnCount))") {
-                            model.snapFrontWindow(
-                                to: CellSpan(
-                                    rowStart: 0,
-                                    rowEnd: active.rowCount - 1,
-                                    colStart: midCol + 1,
-                                    colEnd: active.columnCount - 1
-                                ),
-                                showFeedback: true
-                            )
-                        }
-                    }
-
-                    if active.rowCount >= 2 {
-                        Button("Top Row") {
-                            model.snapFrontWindow(
-                                to: CellSpan(rowStart: 0, rowEnd: 0, colStart: 0, colEnd: active.columnCount - 1),
-                                showFeedback: true
-                            )
-                        }
-                        Button("Bottom Row") {
-                            model.snapFrontWindow(
-                                to: CellSpan(
-                                    rowStart: active.rowCount - 1,
-                                    rowEnd: active.rowCount - 1,
-                                    colStart: 0,
-                                    colEnd: active.columnCount - 1
-                                ),
-                                showFeedback: true
-                            )
-                        }
-                    }
-                }
-
                 Divider()
 
                 ForEach(0..<active.rowCount, id: \.self) { row in
@@ -293,52 +397,70 @@ private struct MenuBarContentView: View {
             Divider()
 
             Menu("Move Window") {
-                Button("Move Left") { model.moveFrontWindow(.left, showFeedback: true) }
-                Button("Move Right") { model.moveFrontWindow(.right, showFeedback: true) }
-                Button("Move Up") { model.moveFrontWindow(.up, showFeedback: true) }
-                Button("Move Down") { model.moveFrontWindow(.down, showFeedback: true) }
+                Button(menuLabel("Move Left", action: .moveLeft)) { model.moveFrontWindow(.left, showFeedback: true) }
+                Button(menuLabel("Move Right", action: .moveRight)) { model.moveFrontWindow(.right, showFeedback: true) }
+                Button(menuLabel("Move Up", action: .moveUp)) { model.moveFrontWindow(.up, showFeedback: true) }
+                Button(menuLabel("Move Down", action: .moveDown)) { model.moveFrontWindow(.down, showFeedback: true) }
                 Divider()
-                Button("Move to Next Display") {
+                Button(menuLabel("Move to Next Display", action: .moveToNextDisplay)) {
                     model.moveFrontWindowToAdjacentDisplay(step: 1, showFeedback: true)
                 }
                 .disabled(model.displays.count < 2)
-                Button("Move to Previous Display") {
+                Button(menuLabel("Move to Previous Display", action: .moveToPreviousDisplay)) {
                     model.moveFrontWindowToAdjacentDisplay(step: -1, showFeedback: true)
                 }
                 .disabled(model.displays.count < 2)
+                Divider()
+                Button(menuLabel("Move to Previous Desktop", action: .moveToPreviousDesktop)) {
+                    model.moveFrontWindowToAdjacentDesktop(step: -1, showFeedback: true)
+                }
+                Button(menuLabel("Move to Next Desktop", action: .moveToNextDesktop)) {
+                    model.moveFrontWindowToAdjacentDesktop(step: 1, showFeedback: true)
+                }
+            }
+
+            moveWindowToDesktopOrWorkspaceMenu
+
+            Menu("Swap Window") {
+                Button(menuLabel("Swap Left", action: .swapLeft)) { _ = model.swapFrontWindow(.left, showFeedback: true) }
+                Button(menuLabel("Swap Right", action: .swapRight)) { _ = model.swapFrontWindow(.right, showFeedback: true) }
+                Button(menuLabel("Swap Up", action: .swapUp)) { _ = model.swapFrontWindow(.up, showFeedback: true) }
+                Button(menuLabel("Swap Down", action: .swapDown)) { _ = model.swapFrontWindow(.down, showFeedback: true) }
             }
 
             Menu("Expand Span") {
-                Button("Expand Left") { model.expandFrontWindow(.left, showFeedback: true) }
-                Button("Expand Right") { model.expandFrontWindow(.right, showFeedback: true) }
-                Button("Expand Up") { model.expandFrontWindow(.up, showFeedback: true) }
-                Button("Expand Down") { model.expandFrontWindow(.down, showFeedback: true) }
+                Button(menuLabel("Expand Left", action: .expandLeft)) { model.expandFrontWindow(.left, showFeedback: true) }
+                Button(menuLabel("Expand Right", action: .expandRight)) { model.expandFrontWindow(.right, showFeedback: true) }
+                Button(menuLabel("Expand Up", action: .expandUp)) { model.expandFrontWindow(.up, showFeedback: true) }
+                Button(menuLabel("Expand Down", action: .expandDown)) { model.expandFrontWindow(.down, showFeedback: true) }
             }
 
             Menu("Shrink Span") {
-                Button("Shrink from Right") { model.shrinkFrontWindow(.left, showFeedback: true) }
-                Button("Shrink from Left") { model.shrinkFrontWindow(.right, showFeedback: true) }
-                Button("Shrink from Bottom") { model.shrinkFrontWindow(.up, showFeedback: true) }
-                Button("Shrink from Top") { model.shrinkFrontWindow(.down, showFeedback: true) }
+                Button(menuLabel("Shrink from Right", action: .shrinkLeft)) { model.shrinkFrontWindow(.left, showFeedback: true) }
+                Button(menuLabel("Shrink from Left", action: .shrinkRight)) { model.shrinkFrontWindow(.right, showFeedback: true) }
+                Button(menuLabel("Shrink from Bottom", action: .shrinkUp)) { model.shrinkFrontWindow(.up, showFeedback: true) }
+                Button(menuLabel("Shrink from Top", action: .shrinkDown)) { model.shrinkFrontWindow(.down, showFeedback: true) }
             }
         }
-        .disabled(!model.hasAccessibilityAccess)
+        .disabled(!model.hasAccessibilityAccess || model.isPaused)
 
-        Button("Undo Last Snap") {
+        Button(menuLabel("Undo Last Snap", action: .undoLastSnap)) {
             model.undoLastSnap(showFeedback: true)
         }
-        .disabled(!model.hasAccessibilityAccess)
+        .disabled(!model.hasAccessibilityAccess || model.isPaused)
 
         Divider()
 
+        Toggle(menuLabel("Pause TesserGrid", action: .togglePause), isOn: $model.isPaused)
+
         Toggle("Drag-to-Snap Overlay", isOn: $model.isDragToSnapEnabled)
-            .disabled(!model.hasAccessibilityAccess)
+            .disabled(!model.hasAccessibilityAccess || model.isPaused)
 
         Toggle("Linked Window Resizing", isOn: $model.enableLinkedWindowResizing)
-            .disabled(!model.hasAccessibilityAccess || model.lockGridLayout)
+            .disabled(!model.hasAccessibilityAccess || model.lockGridLayout || model.isPaused)
 
-        Toggle("Lock Grid Layout", isOn: $model.lockGridLayout)
-            .disabled(!model.hasAccessibilityAccess)
+        Toggle(menuLabel("Lock Grid Layout", action: .toggleLockGridLayout), isOn: $model.lockGridLayout)
+            .disabled(!model.hasAccessibilityAccess || model.isPaused)
 
         Menu("Drag Trigger: \(model.dragTrigger.displayName)") {
             ForEach(DragTriggerModifier.allCases, id: \.self) { trigger in
@@ -405,9 +527,82 @@ private struct MenuBarContentView: View {
         .keyboardShortcut("q")
     }
 
-    private func selectLayoutFromMenuBar(_ layout: GridCore.GridLayout) {
+    private func menuLabel(_ title: String, action: ShortcutAction) -> String {
+        let localizedTitle = String(localized: String.LocalizationValue(title))
+        guard let binding = model.shortcutBinding(for: action) else {
+            return localizedTitle
+        }
+        return "\(localizedTitle)  \(KeyboardLayoutTranslator.displayString(for: binding))"
+    }
+
+    @ViewBuilder
+    private var moveWindowToDesktopOrWorkspaceMenu: some View {
+        let displays = model.displayManager.orderedDisplays
+        let activeDisplayID = model.activeDisplayID
+        let spacesOnActiveDisplay = model.userSpaces(forDisplayID: activeDisplayID)
+
+        Menu("Move to Desktop / Workspace") {
+            if !spacesOnActiveDisplay.isEmpty {
+                Section("Desktops") {
+                    ForEach(spacesOnActiveDisplay) { space in
+                        let name = model.displayName(for: space)
+                        let hint = model.moveShortcutBinding(forSpaceID: space.id).map {
+                            "  \(KeyboardLayoutTranslator.displayString(for: $0))"
+                        } ?? ""
+                        Button {
+                            model.moveFrontWindowToDesktopSpace(id: space.id, showFeedback: true)
+                        } label: {
+                            if space.isCurrent {
+                                Label("\(name)\(hint)", systemImage: "checkmark")
+                            } else {
+                                Text("\(name)\(hint)")
+                            }
+                        }
+                        .disabled(space.isCurrent)
+                    }
+                }
+            }
+
+            if displays.count > 1 {
+                let otherDisplays = displays.filter { $0.id != activeDisplayID }
+                ForEach(otherDisplays) { display in
+                    let otherSpaces = model.userSpaces(forDisplayID: display.id)
+                    if !otherSpaces.isEmpty {
+                        Section(display.disambiguatedName(in: displays)) {
+                            ForEach(otherSpaces) { space in
+                                let name = model.displayName(for: space)
+                                let hint = model.moveShortcutBinding(forSpaceID: space.id).map {
+                                    "  \(KeyboardLayoutTranslator.displayString(for: $0))"
+                                } ?? ""
+                                Button("\(name)\(hint)") {
+                                    model.moveFrontWindowToDesktopSpace(id: space.id, showFeedback: true)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !model.logicalWorkspaces.isEmpty {
+                Section("App Workspaces (Send App)") {
+                    ForEach(model.logicalWorkspaces) { workspace in
+                        let hint = workspace.moveWindowShortcut.map {
+                            "  \(KeyboardLayoutTranslator.displayString(for: $0))"
+                        } ?? ""
+                        Button {
+                            model.sendFrontWindowAppToLogicalWorkspace(id: workspace.id, showFeedback: true)
+                        } label: {
+                            Label("\(workspace.displayName)\(hint)", systemImage: workspace.symbolName)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func selectLayoutFromMenuBar(_ layout: GridCore.GridLayout, for display: DisplayInfo? = nil) {
         guard model.hasUnsavedGridEditorChanges else {
-            model.selectLayout(layout, scope: .activeWorkspace)
+            model.selectLayout(layout, for: display, scope: .activeWorkspace)
             return
         }
 
@@ -423,7 +618,7 @@ private struct MenuBarContentView: View {
             alert.buttons.first?.hasDestructiveAction = true
             alert.window.level = .modalPanel
             if alert.runModal() == .alertFirstButtonReturn {
-                model.selectLayout(layout, scope: .activeWorkspace)
+                model.selectLayout(layout, for: display, scope: .activeWorkspace)
             }
         }
     }

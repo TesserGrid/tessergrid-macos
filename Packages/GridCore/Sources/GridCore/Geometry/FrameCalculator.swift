@@ -436,6 +436,138 @@ public enum FrameCalculator {
         return nextIDs.isEmpty ? clamped : .mosaic(nextIDs)
     }
 
+    // MARK: - Quick Snap Targets (Halves, Quarters, Direct Tile Index, Center)
+
+    private static let quickSnapKeys: [String] = [
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J",
+        "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T",
+        "U", "V", "W", "X", "Y", "Z"
+    ]
+
+    /// Returns the single-key jump label (`1`–`9`, `0`, `A`–`Z`) for a 1-based tile index (`1...36`),
+    /// or `nil` beyond 36 tiles.
+    public static func quickSnapKeyLabel(forOneBasedIndex oneBasedIndex: Int) -> String? {
+        guard oneBasedIndex >= 1, oneBasedIndex <= quickSnapKeys.count else { return nil }
+        return quickSnapKeys[oneBasedIndex - 1]
+    }
+
+    /// Resolves a typed Quick Snap key (`1`–`9`, `0`, `A`–`Z`, case-insensitive) to a 1-based tile index (`1...36`).
+    public static func oneBasedTileIndex(forQuickSnapKey key: String) -> Int? {
+        let normalized = key.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard let idx = quickSnapKeys.firstIndex(of: normalized) else { return nil }
+        return idx + 1
+    }
+
+    /// Returns the `SnapTarget` for the 1-based tile number shown in the overlay (`1...tileCount`),
+    /// or `nil` if `oneBasedIndex` is out of range.
+    public static func tileTarget(
+        atOneBasedIndex oneBasedIndex: Int,
+        in layout: GridLayout,
+        containerRect: CGRect
+    ) -> SnapTarget? {
+        guard oneBasedIndex >= 1 else { return nil }
+        let resolved = tiles(for: layout, in: containerRect)
+        guard oneBasedIndex <= resolved.count else { return nil }
+        let tile = resolved[oneBasedIndex - 1]
+        if let leafID = tile.leafID {
+            return .mosaic([leafID])
+        }
+        if let span = tile.cellSpan {
+            return .regular(span)
+        }
+        return nil
+    }
+
+    /// Computes a half-screen `SnapTarget` along `edge` (`.left`, `.right`, `.up`, `.down`) for either
+    /// a regular or dynamic mosaic layout.
+    public static func halfTarget(
+        _ edge: GridDirection,
+        in layout: GridLayout,
+        containerRect: CGRect
+    ) -> SnapTarget {
+        if !layout.isMosaic {
+            let maxRow = max(0, layout.rowCount - 1)
+            let maxCol = max(0, layout.columnCount - 1)
+            let midCol = max(0, (layout.columnCount / 2) - 1)
+            let midRow = max(0, (layout.rowCount / 2) - 1)
+            switch edge {
+            case .left:
+                return .regular(CellSpan(rowStart: 0, rowEnd: maxRow, colStart: 0, colEnd: midCol))
+            case .right:
+                let startCol = layout.columnCount >= 2 ? min(maxCol, midCol + 1) : 0
+                return .regular(CellSpan(rowStart: 0, rowEnd: maxRow, colStart: startCol, colEnd: maxCol))
+            case .up:
+                return .regular(CellSpan(rowStart: 0, rowEnd: midRow, colStart: 0, colEnd: maxCol))
+            case .down:
+                let startRow = layout.rowCount >= 2 ? min(maxRow, midRow + 1) : 0
+                return .regular(CellSpan(rowStart: startRow, rowEnd: maxRow, colStart: 0, colEnd: maxCol))
+            }
+        }
+
+        let rect = containerRect.standardized
+        let halfRect: CGRect
+        switch edge {
+        case .left:
+            halfRect = CGRect(x: rect.minX, y: rect.minY, width: rect.width / 2, height: rect.height)
+        case .right:
+            halfRect = CGRect(x: rect.midX, y: rect.minY, width: rect.width / 2, height: rect.height)
+        case .up:
+            halfRect = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height / 2)
+        case .down:
+            halfRect = CGRect(x: rect.minX, y: rect.midY, width: rect.width, height: rect.height / 2)
+        }
+        return nearestTarget(for: halfRect, in: layout, containerRect: rect, coverageThreshold: 0.45)
+    }
+
+    /// Computes a quarter-screen `SnapTarget` (`horizontal`: `.left`/`.right`, `vertical`: `.up`/`.down`).
+    public static func quarterTarget(
+        horizontal: GridDirection,
+        vertical: GridDirection,
+        in layout: GridLayout,
+        containerRect: CGRect
+    ) -> SnapTarget {
+        if !layout.isMosaic {
+            let maxRow = max(0, layout.rowCount - 1)
+            let maxCol = max(0, layout.columnCount - 1)
+            let midCol = max(0, (layout.columnCount / 2) - 1)
+            let midRow = max(0, (layout.rowCount / 2) - 1)
+            let colStart = (horizontal == .right && layout.columnCount >= 2) ? min(maxCol, midCol + 1) : 0
+            let colEnd = (horizontal == .right) ? maxCol : midCol
+            let rowStart = (vertical == .down && layout.rowCount >= 2) ? min(maxRow, midRow + 1) : 0
+            let rowEnd = (vertical == .down) ? maxRow : midRow
+            return .regular(CellSpan(rowStart: rowStart, rowEnd: rowEnd, colStart: colStart, colEnd: colEnd))
+        }
+
+        let rect = containerRect.standardized
+        let qX = horizontal == .right ? rect.midX : rect.minX
+        let qY = vertical == .down ? rect.midY : rect.minY
+        let quarterRect = CGRect(x: qX, y: qY, width: rect.width / 2, height: rect.height / 2)
+        return nearestTarget(for: quarterRect, in: layout, containerRect: rect, coverageThreshold: 0.45)
+    }
+
+    /// Computes a centered frame for `windowSize` inside `containerRect` respecting `outerMargin`,
+    /// shrinking only if the window exceeds the usable area.
+    public static func centeredRect(
+        for windowSize: CGSize,
+        in containerRect: CGRect,
+        outerMargin: Double = 0
+    ) -> CGRect {
+        let rect = containerRect.standardized
+        let safeMargin = outerMargin.isFinite ? CGFloat(max(0, outerMargin)) : 0
+        let usableWidth = max(1, rect.width - 2 * safeMargin)
+        let usableHeight = max(1, rect.height - 2 * safeMargin)
+        let width = windowSize.width.isFinite && windowSize.width > 0
+            ? min(windowSize.width, usableWidth)
+            : usableWidth
+        let height = windowSize.height.isFinite && windowSize.height > 0
+            ? min(windowSize.height, usableHeight)
+            : usableHeight
+        let x = (rect.minX + safeMargin + (usableWidth - width) / 2.0).rounded()
+        let y = (rect.minY + safeMargin + (usableHeight - height) / 2.0).rounded()
+        return CGRect(x: x, y: y, width: width.rounded(), height: height.rounded())
+    }
+
     // MARK: - Private Mosaic Recursion & Spatial Helpers
 
     private static func resolveMosaic(

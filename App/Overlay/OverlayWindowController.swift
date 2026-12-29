@@ -2,21 +2,36 @@ import AppKit
 import GridCore
 import SwiftUI
 
-/// Click-through, non-activating borderless panel that displays the snap grid and keyboard feedback HUD
-/// over the active monitor with smooth fade/scale transitions.
+/// Borderless panel that stays non-activating and click-through during drag/toast overlays,
+/// and temporarily accepts key focus when the interactive Quick Snap Overlay is open.
+private final class KeyableOverlayPanel: NSPanel {
+    var allowKeyFocus: Bool = false
+
+    override var canBecomeKey: Bool { allowKeyFocus }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Click-through, non-activating borderless panel that displays the snap grid, keyboard feedback HUD,
+/// and interactive Quick Snap Overlay over the active monitor with smooth fade/scale transitions.
 @MainActor
 final class OverlayWindowController {
-    private let panel: NSPanel
+    private let panel: KeyableOverlayPanel
     private let hostingView: NSHostingView<GridOverlayView>
     private let viewModel = OverlayViewModel()
     private(set) var currentDisplayID: String?
     private(set) var isVisible: Bool = false
+    private(set) var isQuickSnapPickerOpen: Bool = false
 
     private var hideGeneration: UInt64 = 0
     private var autoHideTask: Task<Void, Never>?
+    private var quickSnapDisplay: DisplayInfo?
+    private var quickSnapSelectHandler: (@MainActor (SnapTarget) -> Void)?
+    private var quickSnapCancelHandler: (@MainActor () -> Void)?
+    private nonisolated(unsafe) var quickSnapKeyMonitor: Any?
+    private nonisolated(unsafe) var quickSnapResignObserver: NSObjectProtocol?
 
     init() {
-        let panel = NSPanel(
+        let panel = KeyableOverlayPanel(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
@@ -47,6 +62,15 @@ final class OverlayWindowController {
         self.hostingView = hostingView
     }
 
+    deinit {
+        if let quickSnapKeyMonitor {
+            NSEvent.removeMonitor(quickSnapKeyMonitor)
+        }
+        if let quickSnapResignObserver {
+            NotificationCenter.default.removeObserver(quickSnapResignObserver)
+        }
+    }
+
     func show(
         on display: DisplayInfo,
         layout: GridCore.GridLayout,
@@ -55,8 +79,13 @@ final class OverlayWindowController {
         triggerModifier: DragTriggerModifier,
         sweepModifierSymbol: String,
         workspaceName: String? = nil,
-        isGridLocked: Bool = false
+        isGridLocked: Bool = false,
+        overlayOpacity: Double = 1.0
     ) {
+        let clampedOpacity = min(max(overlayOpacity, 0.4), 1.0)
+        if isQuickSnapPickerOpen {
+            teardownQuickSnapSession(invokeCancel: false)
+        }
         // Avoid redundant @Observable writes and SwiftUI re-renders when drag stays in the same zone
         if isVisible,
            viewModel.mode == .interactiveDrag,
@@ -67,7 +96,8 @@ final class OverlayWindowController {
            viewModel.triggerModifier == triggerModifier,
            viewModel.sweepModifierSymbol == sweepModifierSymbol,
            viewModel.workspaceName == workspaceName,
-           viewModel.isGridLocked == isGridLocked {
+           viewModel.isGridLocked == isGridLocked,
+           abs(viewModel.overlayOpacity - clampedOpacity) < 0.001 {
             return
         }
 
@@ -84,6 +114,7 @@ final class OverlayWindowController {
         if viewModel.displayName != display.localizedName { viewModel.displayName = display.localizedName }
         if viewModel.workspaceName != workspaceName { viewModel.workspaceName = workspaceName }
         if viewModel.isGridLocked != isGridLocked { viewModel.isGridLocked = isGridLocked }
+        if abs(viewModel.overlayOpacity - clampedOpacity) >= 0.001 { viewModel.overlayOpacity = clampedOpacity }
 
         positionPanel(on: display)
         presentPanel()
@@ -95,6 +126,9 @@ final class OverlayWindowController {
         layout: GridCore.GridLayout,
         target: SnapTarget
     ) {
+        if isQuickSnapPickerOpen {
+            teardownQuickSnapSession(invokeCancel: false)
+        }
         autoHideTask?.cancel()
         hideGeneration &+= 1
 
@@ -122,6 +156,9 @@ final class OverlayWindowController {
         title: String,
         subtitle: String
     ) {
+        if isQuickSnapPickerOpen {
+            teardownQuickSnapSession(invokeCancel: false)
+        }
         autoHideTask?.cancel()
         hideGeneration &+= 1
 
@@ -142,7 +179,218 @@ final class OverlayWindowController {
         }
     }
 
+    /// Presents the interactive Quick Snap Overlay over `display` so the user can press any tile key
+    /// (`1`–`9`, `0`, `A`–`Z`), use Arrow keys + Return (or `Shift + Arrow` to span), or click any tile to snap.
+    func showQuickSnapPicker(
+        on display: DisplayInfo,
+        layout: GridCore.GridLayout,
+        initialTarget: SnapTarget?,
+        workspaceName: String?,
+        windowAppName: String?,
+        overlayOpacity: Double = 1.0,
+        onSelectTarget: @escaping @MainActor (SnapTarget) -> Void,
+        onCancel: @escaping @MainActor () -> Void
+    ) {
+        teardownQuickSnapSession(invokeCancel: false)
+        autoHideTask?.cancel()
+        autoHideTask = nil
+        hideGeneration &+= 1
+
+        isQuickSnapPickerOpen = true
+        quickSnapDisplay = display
+        quickSnapSelectHandler = onSelectTarget
+        quickSnapCancelHandler = onCancel
+
+        viewModel.mode = .quickSnapPicker(windowAppName: windowAppName)
+        viewModel.layout = layout
+        viewModel.highlightedTarget = initialTarget
+        viewModel.isSweepSpanning = false
+        viewModel.displayName = display.localizedName
+        viewModel.workspaceName = workspaceName
+        viewModel.overlayOpacity = min(max(overlayOpacity, 0.4), 1.0)
+        viewModel.onQuickSnapTileHovered = { [weak self] target in
+            guard let self, self.isQuickSnapPickerOpen else { return }
+            self.viewModel.highlightedTarget = target
+        }
+        viewModel.onQuickSnapTileSelected = { [weak self] target in
+            self?.commitQuickSnapSelection(target)
+        }
+        viewModel.onQuickSnapCancel = { [weak self] in
+            self?.dismissQuickSnapPicker(invokeCancel: true)
+        }
+
+        panel.allowKeyFocus = true
+        panel.ignoresMouseEvents = false
+
+        positionPanel(on: display)
+        presentPanel()
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
+
+        installQuickSnapMonitors()
+        announceForVoiceOver("Quick Snap Overlay open for \(layout.name). Press a tile key, arrow keys and Return, or Escape to cancel.")
+    }
+
+    func dismissQuickSnapPicker(invokeCancel: Bool = true) {
+        guard isQuickSnapPickerOpen else { return }
+        teardownQuickSnapSession(invokeCancel: invokeCancel)
+        hide()
+    }
+
+    private func commitQuickSnapSelection(_ target: SnapTarget) {
+        guard isQuickSnapPickerOpen else { return }
+        let handler = quickSnapSelectHandler
+        teardownQuickSnapSession(invokeCancel: false)
+        hide()
+        handler?(target)
+    }
+
+    private func teardownQuickSnapSession(invokeCancel: Bool) {
+        let cancelHandler = quickSnapCancelHandler
+        isQuickSnapPickerOpen = false
+        quickSnapDisplay = nil
+        quickSnapSelectHandler = nil
+        quickSnapCancelHandler = nil
+        viewModel.onQuickSnapTileHovered = nil
+        viewModel.onQuickSnapTileSelected = nil
+        viewModel.onQuickSnapCancel = nil
+
+        if let monitor = quickSnapKeyMonitor {
+            NSEvent.removeMonitor(monitor)
+            quickSnapKeyMonitor = nil
+        }
+        if let observer = quickSnapResignObserver {
+            NotificationCenter.default.removeObserver(observer)
+            quickSnapResignObserver = nil
+        }
+        panel.allowKeyFocus = false
+        panel.ignoresMouseEvents = true
+
+        if invokeCancel {
+            cancelHandler?()
+        }
+    }
+
+    private func installQuickSnapMonitors() {
+        quickSnapKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.isQuickSnapPickerOpen else { return event }
+            return self.handleQuickSnapKeyDown(event) ? nil : event
+        }
+
+        quickSnapResignObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isQuickSnapPickerOpen else { return }
+                self.dismissQuickSnapPicker(invokeCancel: false)
+            }
+        }
+    }
+
+    private func handleQuickSnapKeyDown(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let code = event.keyCode
+        let layout = viewModel.layout
+        let bounds = quickSnapDisplay?.visibleFrameAX ?? CGRect(x: 0, y: 0, width: 1000, height: 800)
+
+        // Esc cancels
+        if code == 53 {
+            dismissQuickSnapPicker(invokeCancel: true)
+            return true
+        }
+
+        // Return / Numpad Enter / bare Space commits highlighted target
+        if (code == 36 || code == 76 || (code == 49 && flags.isEmpty)) {
+            if let target = viewModel.highlightedTarget
+                ?? FrameCalculator.tileTarget(atOneBasedIndex: 1, in: layout, containerRect: bounds) {
+                commitQuickSnapSelection(target)
+            } else {
+                dismissQuickSnapPicker(invokeCancel: true)
+            }
+            return true
+        }
+
+        // Arrow keys navigate tiles (Shift + Arrow expands the span!)
+        let arrowDirection: GridDirection? = switch code {
+        case 123: .left
+        case 124: .right
+        case 125: .down
+        case 126: .up
+        default: nil
+        }
+        if let direction = arrowDirection {
+            let current = viewModel.highlightedTarget
+                ?? FrameCalculator.tileTarget(atOneBasedIndex: 1, in: layout, containerRect: bounds)
+                ?? layout.fullGridTarget
+            if flags.contains(.shift) {
+                viewModel.highlightedTarget = FrameCalculator.expandedTarget(
+                    current,
+                    direction: direction,
+                    in: layout,
+                    containerRect: bounds
+                )
+            } else {
+                viewModel.highlightedTarget = FrameCalculator.movedTarget(
+                    current,
+                    direction: direction,
+                    in: layout,
+                    containerRect: bounds
+                )
+            }
+            return true
+        }
+
+        // Direct key press (`1`–`9`, `0`, `A`–`Z`, plus Numpad `0`–`9`):
+        // Resolve unshifted key from keyCode so `Shift + 1..0` spanning works (`⇧2` -> `2`, not `@`).
+        let disallowedMods = flags.intersection([.command, .control, .option])
+        if disallowedMods.isEmpty,
+           let tileIndex = Self.resolveQuickSnapTileIndex(
+               keyCode: UInt32(code),
+               fallbackCharacters: event.charactersIgnoringModifiers
+           ),
+           let target = FrameCalculator.tileTarget(atOneBasedIndex: tileIndex, in: layout, containerRect: bounds) {
+            if flags.contains(.shift), let anchor = viewModel.highlightedTarget {
+                viewModel.highlightedTarget = FrameCalculator.unionTarget(
+                    from: anchor,
+                    to: target,
+                    in: layout,
+                    containerRect: bounds
+                )
+            } else {
+                commitQuickSnapSelection(target)
+            }
+            return true
+        }
+
+        return false
+    }
+
+    /// Resolves a physical key code (including Numpad `0`–`9` and shifted number keys like `⇧2`)
+    /// to a 1-based Quick Snap tile index (`1...36`).
+    static func resolveQuickSnapTileIndex(keyCode: UInt32, fallbackCharacters: String? = nil) -> Int? {
+        let translated = KeyboardLayoutTranslator.keyLabel(for: keyCode)
+        if translated.hasPrefix("Num ") {
+            let suffix = String(translated.dropFirst(4))
+            if let index = FrameCalculator.oneBasedTileIndex(forQuickSnapKey: suffix) {
+                return index
+            }
+        }
+        if let index = FrameCalculator.oneBasedTileIndex(forQuickSnapKey: translated) {
+            return index
+        }
+        if let fallbackCharacters,
+           let index = FrameCalculator.oneBasedTileIndex(forQuickSnapKey: fallbackCharacters) {
+            return index
+        }
+        return nil
+    }
+
     func hide() {
+        if isQuickSnapPickerOpen {
+            teardownQuickSnapSession(invokeCancel: false)
+        }
         autoHideTask?.cancel()
         autoHideTask = nil
 

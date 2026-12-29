@@ -1,0 +1,929 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "About" : {
+      "comment" : "Settings toolbar tab title",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobre"
+          }
+        }
+      }
+    },
+    "About TesserGrid" : {
+      "comment" : "Menu bar item opening the About tab",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobre o TesserGrid"
+          }
+        }
+      }
+    },
+    "Accessibility Permission Granted" : {
+      "comment" : "Status title in Settings > General",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permissão de Acessibilidade Concedida"
+          }
+        }
+      }
+    },
+    "Accessibility Permission Needed" : {
+      "comment" : "Warning title in Settings > General",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permissão de Acessibilidade Necessária"
+          }
+        }
+      }
+    },
+    "Activation Key" : {
+      "comment" : "Picker label for drag-to-snap trigger modifier",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tecla de Ativação"
+          }
+        }
+      }
+    },
+    "Active" : {
+      "comment" : "Badge showing the currently active Desktop or App Workspace",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ativo"
+          }
+        }
+      }
+    },
+    "Add" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar"
+          }
+        }
+      }
+    },
+    "Add Rule" : {
+      "comment" : "Button to add a per-app auto-snap rule",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar Regra"
+          }
+        }
+      }
+    },
+    "Add Running App…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar App Aberto…"
+          }
+        }
+      }
+    },
+    "Adjust Rows & Columns" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustar Linhas e Colunas"
+          }
+        }
+      }
+    },
+    "App Rules" : {
+      "comment" : "Settings toolbar tab title for per-app auto-snap rules",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regras de Apps"
+          }
+        }
+      }
+    },
+    "App Workspaces" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espaços de Apps"
+          }
+        }
+      }
+    },
+    "Appearance & Feedback" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aparência e Feedback"
+          }
+        }
+      }
+    },
+    "Assigned Grid" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grade Atribuída"
+          }
+        }
+      }
+    },
+    "Auto-Realign Windows on Display / Dock Change" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Realinhar Janelas ao Mudar Monitor / Dock"
+          }
+        }
+      }
+    },
+    "Auto-Snap on Launch or New Window" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuste Automático ao Abrir App ou Nova Janela"
+          }
+        }
+      }
+    },
+    "Auto-Span Across Dividers & Corners" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expandir Automaticamente em Divisórias e Cantos"
+          }
+        }
+      }
+    },
+    "Backup & Sync" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup e Sincronização"
+          }
+        }
+      }
+    },
+    "Bottom Half" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metade Inferior"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar"
+          }
+        }
+      }
+    },
+    "Center Window" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centralizar Janela"
+          }
+        }
+      }
+    },
+    "Check for Updates Automatically (Daily)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificar Atualizações Automaticamente (Diariamente)"
+          }
+        }
+      }
+    },
+    "Check for Updates…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificar Atualizações…"
+          }
+        }
+      }
+    },
+    "Check Now" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificar Agora"
+          }
+        }
+      }
+    },
+    "Choose App…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher App…"
+          }
+        }
+      }
+    },
+    "Configured App Rules" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regras de Apps Configuradas"
+          }
+        }
+      }
+    },
+    "Custom" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizadas"
+          }
+        }
+      }
+    },
+    "Default" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Padrão"
+          }
+        }
+      }
+    },
+    "Desktops" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesas"
+          }
+        }
+      }
+    },
+    "Drag-to-Edge Snapping" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuste ao Arrastar para as Bordas"
+          }
+        }
+      }
+    },
+    "Drag-to-Snap & Resizing" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastar para Ajustar e Redimensionar"
+          }
+        }
+      }
+    },
+    "Drag-to-Snap Overlay" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobreposição Arrastar para Ajustar"
+          }
+        }
+      }
+    },
+    "Edit Grid Layout…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar Layout da Grade…"
+          }
+        }
+      }
+    },
+    "Enable Drag-to-Snap Overlay" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ativar Sobreposição Arrastar para Ajustar"
+          }
+        }
+      }
+    },
+    "Excluded Applications" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicativos Ignorados"
+          }
+        }
+      }
+    },
+    "Excluded Apps" : {
+      "comment" : "Settings toolbar tab title",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps Ignorados"
+          }
+        }
+      }
+    },
+    "Expand Span" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expandir Área"
+          }
+        }
+      }
+    },
+    "Export Layouts…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar Layouts…"
+          }
+        }
+      }
+    },
+    "Follow window when moving to another Desktop" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acompanhar janela ao mover para outra Mesa"
+          }
+        }
+      }
+    },
+    "Full Grid" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grade Completa"
+          }
+        }
+      }
+    },
+    "General" : {
+      "comment" : "Settings toolbar tab title",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geral"
+          }
+        }
+      }
+    },
+    "Grant Accessibility Permission…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conceder Permissão de Acessibilidade…"
+          }
+        }
+      }
+    },
+    "Grid & Spacing" : {
+      "comment" : "Settings toolbar tab title",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grade e Espaçamento"
+          }
+        }
+      }
+    },
+    "Halves & Quarters" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metades e Quartos"
+          }
+        }
+      }
+    },
+    "Import Layouts…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar Layouts…"
+          }
+        }
+      }
+    },
+    "Launch TesserGrid at Login" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir TesserGrid no Início da Sessão"
+          }
+        }
+      }
+    },
+    "Left Half" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metade Esquerda"
+          }
+        }
+      }
+    },
+    "Linked Window Resizing" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redimensionamento Vinculado"
+          }
+        }
+      }
+    },
+    "Lock Grid Layout" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear Layout da Grade"
+          }
+        }
+      }
+    },
+    "Monitors" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monitores"
+          }
+        }
+      }
+    },
+    "Move to Desktop / Workspace" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover para Mesa / Espaço"
+          }
+        }
+      }
+    },
+    "Move Window" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover Janela"
+          }
+        }
+      }
+    },
+    "Moving Windows Between Desktops" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover Janelas Entre Mesas"
+          }
+        }
+      }
+    },
+    "No Windows to Tile" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma Janela para Organizar"
+          }
+        }
+      }
+    },
+    "Open Interactive Grid Editor…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Editor Interativo da Grade…"
+          }
+        }
+      }
+    },
+    "Overlay Opacity" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opacidade da Sobreposição"
+          }
+        }
+      }
+    },
+    "Pause TesserGrid" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausar TesserGrid"
+          }
+        }
+      }
+    },
+    "Paused" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausado"
+          }
+        }
+      }
+    },
+    "Permissions" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permissões"
+          }
+        }
+      }
+    },
+    "Quarters" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quartos"
+          }
+        }
+      }
+    },
+    "Quick Snap Overlay…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobreposição de Ajuste Rápido…"
+          }
+        }
+      }
+    },
+    "Quit TesserGrid" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encerrar TesserGrid"
+          }
+        }
+      }
+    },
+    "Re-snap window to destination Desktop's grid" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reajustar janela na grade da Mesa de destino"
+          }
+        }
+      }
+    },
+    "Reset Options…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redefinir Opções…"
+          }
+        }
+      }
+    },
+    "Reset to Defaults" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar Padrões"
+          }
+        }
+      }
+    },
+    "Restore Original Window Size on Drag (Unsnap)" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar Tamanho Original ao Arrastar"
+          }
+        }
+      }
+    },
+    "Right Half" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metade Direita"
+          }
+        }
+      }
+    },
+    "Save & Apply" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvar e Aplicar"
+          }
+        }
+      }
+    },
+    "Screen Margin" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Margem da Tela"
+          }
+        }
+      }
+    },
+    "Settings…" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes…"
+          }
+        }
+      }
+    },
+    "Shortcuts" : {
+      "comment" : "Settings toolbar tab title",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atalhos"
+          }
+        }
+      }
+    },
+    "Show Snap Flash & Toast HUDs" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar Avisos e Flash Visual de Ajuste"
+          }
+        }
+      }
+    },
+    "Shrink Span" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reduzir Área"
+          }
+        }
+      }
+    },
+    "Snap Front Window" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustar Janela Ativa"
+          }
+        }
+      }
+    },
+    "Spacing" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espaçamento"
+          }
+        }
+      }
+    },
+    "Startup" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicialização"
+          }
+        }
+      }
+    },
+    "Swap Down" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar Abaixo"
+          }
+        }
+      }
+    },
+    "Swap Left" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar à Esquerda"
+          }
+        }
+      }
+    },
+    "Swap Right" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar à Direita"
+          }
+        }
+      }
+    },
+    "Swap Up" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar Acima"
+          }
+        }
+      }
+    },
+    "Swap Window" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar Janela"
+          }
+        }
+      }
+    },
+    "Sweep-Span Key" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tecla de Varredura"
+          }
+        }
+      }
+    },
+    "Switch Layout" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar Layout"
+          }
+        }
+      }
+    },
+    "Tile All Open Windows" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organizar Todas as Janelas Abertas"
+          }
+        }
+      }
+    },
+    "Tiled %lld Windows" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Janelas Organizadas"
+          }
+        }
+      }
+    },
+    "Tiled 1 Window" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Janela Organizada"
+          }
+        }
+      }
+    },
+    "Top Half" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metade Superior"
+          }
+        }
+      }
+    },
+    "Undo Last Snap" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desfazer Último Ajuste"
+          }
+        }
+      }
+    },
+    "Updates" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atualizações"
+          }
+        }
+      }
+    },
+    "Window Gap" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espaço entre Janelas"
+          }
+        }
+      }
+    },
+    "Workspaces" : {
+      "comment" : "Settings toolbar tab title",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espaços"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -364,4 +364,60 @@ struct GeometryTests {
         )
         #expect(tJunctionHit == .mosaic(Set(mosaicTiles.compactMap(\.leafID))))
     }
+
+    @Test("FrameCalculator computes direct tile, half, quarter, and centered frames for regular and mosaic grids")
+    func quickSnapTargetsAndCentering() {
+        let screen = CGRect(x: 0, y: 0, width: 1600, height: 1000)
+        let regular = GridLayout.uniform(name: "2x4", rows: 2, columns: 4, outerMargin: 10, cellGap: 10)
+        let mosaic = GridLayout.mosaic(name: "Focus + Stack", root: .focusAndStack(), outerMargin: 10, cellGap: 10)
+
+        // Direct 1-based tile lookup matches displayIndex order
+        #expect(FrameCalculator.tileTarget(atOneBasedIndex: 0, in: regular, containerRect: screen) == nil)
+        #expect(FrameCalculator.tileTarget(atOneBasedIndex: 1, in: regular, containerRect: screen) == .regular(CellSpan(row: 0, column: 0)))
+        #expect(FrameCalculator.tileTarget(atOneBasedIndex: 5, in: regular, containerRect: screen) == .regular(CellSpan(row: 1, column: 0)))
+        #expect(FrameCalculator.tileTarget(atOneBasedIndex: 9, in: regular, containerRect: screen) == nil)
+
+        // Quick Snap key labels scale up to 36 tiles (`1`–`9`, `0`, `A`–`Z`) and round-trip case-insensitively
+        #expect(FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: 0) == nil)
+        #expect(FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: 1) == "1")
+        #expect(FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: 9) == "9")
+        #expect(FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: 10) == "0")
+        #expect(FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: 11) == "A")
+        #expect(FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: 12) == "B")
+        #expect(FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: 36) == "Z")
+        #expect(FrameCalculator.quickSnapKeyLabel(forOneBasedIndex: 37) == nil)
+        #expect(FrameCalculator.oneBasedTileIndex(forQuickSnapKey: "1") == 1)
+        #expect(FrameCalculator.oneBasedTileIndex(forQuickSnapKey: "0") == 10)
+        #expect(FrameCalculator.oneBasedTileIndex(forQuickSnapKey: "a") == 11)
+        #expect(FrameCalculator.oneBasedTileIndex(forQuickSnapKey: "Z") == 36)
+        #expect(FrameCalculator.oneBasedTileIndex(forQuickSnapKey: "?") == nil)
+
+        let mosaicTiles = FrameCalculator.tiles(for: mosaic, in: screen)
+        #expect(FrameCalculator.tileTarget(atOneBasedIndex: 1, in: mosaic, containerRect: screen) == .mosaic([mosaicTiles[0].leafID!]))
+        #expect(FrameCalculator.tileTarget(atOneBasedIndex: 3, in: mosaic, containerRect: screen) == .mosaic([mosaicTiles[2].leafID!]))
+        #expect(FrameCalculator.tileTarget(atOneBasedIndex: 4, in: mosaic, containerRect: screen) == nil)
+
+        // Regular halves and quarters
+        #expect(FrameCalculator.halfTarget(.left, in: regular, containerRect: screen) == .regular(CellSpan(rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1)))
+        #expect(FrameCalculator.halfTarget(.right, in: regular, containerRect: screen) == .regular(CellSpan(rowStart: 0, rowEnd: 1, colStart: 2, colEnd: 3)))
+        #expect(FrameCalculator.halfTarget(.up, in: regular, containerRect: screen) == .regular(CellSpan(rowStart: 0, rowEnd: 0, colStart: 0, colEnd: 3)))
+        #expect(FrameCalculator.halfTarget(.down, in: regular, containerRect: screen) == .regular(CellSpan(rowStart: 1, rowEnd: 1, colStart: 0, colEnd: 3)))
+        #expect(
+            FrameCalculator.quarterTarget(horizontal: .right, vertical: .down, in: regular, containerRect: screen)
+                == .regular(CellSpan(rowStart: 1, rowEnd: 1, colStart: 2, colEnd: 3))
+        )
+
+        // Mosaic halves resolve valid non-empty targets
+        let mosaicLeft = FrameCalculator.halfTarget(.left, in: mosaic, containerRect: screen)
+        let mosaicRight = FrameCalculator.halfTarget(.right, in: mosaic, containerRect: screen)
+        #expect(mosaicLeft == .mosaic([mosaicTiles[0].leafID!]))
+        #expect(mosaicRight == .mosaic([mosaicTiles[1].leafID!, mosaicTiles[2].leafID!]))
+
+        // Centered rect keeps smaller windows centered and clamps oversized windows to usable bounds
+        let smallCentered = FrameCalculator.centeredRect(for: CGSize(width: 800, height: 600), in: screen, outerMargin: 10)
+        #expect(smallCentered == CGRect(x: 400, y: 200, width: 800, height: 600))
+
+        let oversizedCentered = FrameCalculator.centeredRect(for: CGSize(width: 2400, height: 1400), in: screen, outerMargin: 10)
+        #expect(oversizedCentered == CGRect(x: 10, y: 10, width: 1580, height: 980))
+    }
 }

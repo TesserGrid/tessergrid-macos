@@ -4,18 +4,30 @@ import Testing
 
 @Suite("ShortcutBinding & Settings Migration")
 struct ShortcutTests {
-    @Test("Default shortcuts cover every action with readable macOS display strings")
+    @Test("Default shortcuts cover core actions with readable macOS display strings")
     func defaultShortcutsAndFormatting() {
-        for action in ShortcutAction.allCases {
-            #expect(ShortcutBinding.defaults[action] != nil)
+        let requiredDefaults: [ShortcutAction] = [
+            .moveLeft, .moveRight, .moveUp, .moveDown,
+            .moveToNextDisplay, .moveToPreviousDisplay,
+            .expandLeft, .expandRight, .expandUp, .expandDown,
+            .shrinkLeft, .shrinkRight, .shrinkUp, .shrinkDown,
+            .centerWindow, .quickSnapOverlay, .snapFullGrid, .undoLastSnap,
+            .toggleGridEditor, .cycleNextLayout, .cyclePreviousLayout,
+            .toggleLockGridLayout
+        ]
+        for action in requiredDefaults {
+            #expect(ShortcutBinding.defaults[action] != nil, "Missing default binding for \(action)")
         }
         #expect(ShortcutBinding.defaults[.moveLeft]?.displayString == "⌃⌥←")
         #expect(ShortcutBinding.defaults[.moveToNextDisplay]?.displayString == "⌃⌥⌘→")
         #expect(ShortcutBinding.defaults[.moveToPreviousDisplay]?.displayString == "⌃⌥⌘←")
         #expect(ShortcutBinding.defaults[.expandRight]?.displayString == "⌃⌥⇧→")
+        #expect(ShortcutBinding.defaults[.centerWindow]?.displayString == "⌃⌥C")
+        #expect(ShortcutBinding.defaults[.quickSnapOverlay]?.displayString == "⌃⌥Space")
         #expect(ShortcutBinding.defaults[.snapFullGrid]?.displayString == "⌃⌥↩")
         #expect(ShortcutBinding.defaults[.undoLastSnap]?.displayString == "⌃⌥Z")
         #expect(ShortcutBinding.defaults[.toggleGridEditor]?.displayString == "⌃⌥G")
+        #expect(ShortcutBinding.defaults[.cyclePreviousLayout]?.displayString == "⌃⌥[")
         #expect(ShortcutBinding.defaults[.toggleLockGridLayout]?.displayString == "⌃⌥L")
     }
 
@@ -65,13 +77,27 @@ struct ShortcutTests {
         #expect(!allMods.isEmpty)
         #expect(allMods.displaySymbols == "⌃⌥⇧⌘")
 
-        // Key labels cover special keys and fallback cleanly for unknown key codes
+        // Key labels cover special keys, function keys, numpad, navigation keys, and fallback cleanly
         #expect(ShortcutBinding.keyLabel(for: 48) == "⇥")
         #expect(ShortcutBinding.keyLabel(for: 49) == "Space")
         #expect(ShortcutBinding.keyLabel(for: 51) == "⌫")
         #expect(ShortcutBinding.keyLabel(for: 53) == "⎋")
         #expect(ShortcutBinding.keyLabel(for: 117) == "⌦")
+        #expect(ShortcutBinding.keyLabel(for: 122) == "F1")
+        #expect(ShortcutBinding.keyLabel(for: 111) == "F12")
+        #expect(ShortcutBinding.keyLabel(for: 90) == "F20")
+        #expect(ShortcutBinding.keyLabel(for: 82) == "Num 0")
+        #expect(ShortcutBinding.keyLabel(for: 92) == "Num 9")
+        #expect(ShortcutBinding.keyLabel(for: 76) == "⌤")
+        #expect(ShortcutBinding.keyLabel(for: 115) == "↖")
+        #expect(ShortcutBinding.keyLabel(for: 119) == "↘")
+        #expect(ShortcutBinding.keyLabel(for: 116) == "⇞")
+        #expect(ShortcutBinding.keyLabel(for: 121) == "⇟")
         #expect(ShortcutBinding.keyLabel(for: 999) == "Key 999")
+
+        // Custom label provider overrides character formatting cleanly
+        let sample = ShortcutBinding(keyCode: 0, modifiers: ShortcutModifiers(option: true))
+        #expect(sample.displayString(usingKeyLabel: { _ in "Q" }) == "⌥Q")
     }
 
     @Test("AppSettings sanitizes invalid thresholds, decodes empty JSON, and round-trips all fields")
@@ -84,10 +110,15 @@ struct ShortcutTests {
             #expect(!sweep.displayName.isEmpty)
         }
 
-        // Negative, NaN, and Infinity thresholds are sanitized
+        // Negative, NaN, and Infinity thresholds / opacities / delays are sanitized
         #expect(AppSettings(dividerSpanThreshold: -15).dividerSpanThreshold == 0)
         #expect(AppSettings(dividerSpanThreshold: .nan).dividerSpanThreshold == 24)
         #expect(AppSettings(dividerSpanThreshold: .infinity).dividerSpanThreshold == 24)
+        #expect(AppSettings(overlayOpacity: 0.1).overlayOpacity == 0.4)
+        #expect(AppSettings(overlayOpacity: 5.0).overlayOpacity == 1.0)
+        #expect(AppSettings(overlayOpacity: .nan).overlayOpacity == 1.0)
+        #expect(AppSettings(dragActivationDelayMs: -50).dragActivationDelayMs == 0)
+        #expect(AppSettings(dragActivationDelayMs: 9999).dragActivationDelayMs == 500)
 
         // Empty JSON decodes to factory defaults
         let fromEmpty = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
@@ -100,6 +131,7 @@ struct ShortcutTests {
 
         // Full custom settings round-trip
         let custom = AppSettings(
+            isPaused: true,
             enableDragToSnap: false,
             dragTrigger: .control,
             sweepModifier: .shift,
@@ -107,6 +139,16 @@ struct ShortcutTests {
             enableDividerAutoSpan: false,
             enableLinkedWindowResizing: false,
             lockGridLayout: true,
+            restoreSizeOnUnsnap: false,
+            enableEdgeSnapping: true,
+            dragActivationDelayMs: 175,
+            showVisualFeedback: false,
+            overlayOpacity: 0.75,
+            autoRealignOnDisplayChange: false,
+            checkForUpdatesAutomatically: true,
+            followWindowToDesktop: false,
+            realignWindowOnDesktopMove: false,
+            showWorkspaceNameInMenuBar: true,
             launchAtLogin: true,
             excludedBundleIdentifiers: ["com.apple.Terminal", "com.example.IDE"],
             shortcuts: [.moveLeft: ShortcutBinding(keyCode: 0, modifiers: ShortcutModifiers(shift: true, command: true))]

@@ -33,7 +33,7 @@ struct ShortcutRecorderButton: View {
                         Text("Press Shortcut…")
                             .foregroundStyle(Color(nsColor: .controlAccentColor))
                     } else if let binding {
-                        Text(binding.displayString)
+                        Text(KeyboardLayoutTranslator.displayString(for: binding))
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(.primary)
                     } else {
@@ -69,7 +69,7 @@ struct ShortcutRecorderButton: View {
             .accessibilityValue(
                 isRecording
                     ? "Recording shortcut"
-                    : (binding?.displayString ?? "Not set")
+                    : (binding.map { KeyboardLayoutTranslator.displayString(for: $0) } ?? "Not set")
             )
             .accessibilityHint(
                 isRecording
@@ -142,7 +142,7 @@ struct ShortcutRecorderButton: View {
 
             let newBinding = ShortcutBinding(keyCode: code, modifiers: modifiers)
             onSelect(newBinding)
-            announce("Set \(actionTitle) shortcut to \(newBinding.displayString)")
+            announce("Set \(actionTitle) shortcut to \(KeyboardLayoutTranslator.displayString(for: newBinding))")
             onStopRecording()
             return nil
         }

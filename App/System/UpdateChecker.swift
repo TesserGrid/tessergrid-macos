@@ -132,6 +132,8 @@ final class UpdateChecker {
     static let allowedDownloadPrefix = "https://github.com/TesserGrid/tessergrid-macos/releases/download/"
     /// Hard upper bound (100 MB) for downloaded release archives.
     static let maxDownloadBytes: Int64 = 100 * 1024 * 1024
+    private static let lastAutoCheckTimestampKey = "com.tessergrid.lastAutomaticUpdateCheck"
+    private static let autoCheckIntervalSeconds: TimeInterval = 24 * 60 * 60
 
     private static let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "com.tessergrid.app",
@@ -178,6 +180,18 @@ final class UpdateChecker {
 
     var canInstallInPlace: Bool {
         Self.isInstallableAppBundleURL(Bundle.main.bundleURL)
+    }
+
+    /// Performs a silent background update check at most once per 24 hours when opt-in automatic updates are enabled.
+    func checkAutomaticallyIfDue(enabled: Bool, userDefaults: UserDefaults = .standard) async {
+        guard enabled, !isBusy else { return }
+        let lastCheck = userDefaults.double(forKey: Self.lastAutoCheckTimestampKey)
+        let now = Date().timeIntervalSince1970
+        if lastCheck > 0 && (now - lastCheck) < Self.autoCheckIntervalSeconds {
+            return
+        }
+        userDefaults.set(now, forKey: Self.lastAutoCheckTimestampKey)
+        await checkForUpdates(presentAlert: false)
     }
 
     /// Queries the GitHub Releases API for the latest release and compares it with `currentVersionString`.

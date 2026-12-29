@@ -8,6 +8,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case shortcuts
     case grid
     case workspaces
+    case appRules
     case excludedApps
     case about
 
@@ -15,12 +16,13 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: "General"
-        case .shortcuts: "Shortcuts"
-        case .grid: "Grid & Spacing"
-        case .workspaces: "Workspaces"
-        case .excludedApps: "Excluded Apps"
-        case .about: "About"
+        case .general: String(localized: "General")
+        case .shortcuts: String(localized: "Shortcuts")
+        case .grid: String(localized: "Grid & Spacing")
+        case .workspaces: String(localized: "Workspaces")
+        case .appRules: String(localized: "App Rules")
+        case .excludedApps: String(localized: "Excluded Apps")
+        case .about: String(localized: "About")
         }
     }
 
@@ -30,6 +32,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .shortcuts: "command"
         case .grid: "square.grid.2x2"
         case .workspaces: "square.stack.3d.up"
+        case .appRules: "wand.and.stars"
         case .excludedApps: "hand.raised"
         case .about: "info.circle"
         }
@@ -53,19 +56,29 @@ final class SettingsNavigationState {
     var selectedTab: SettingsTab = .general
     /// Tracks the single shortcut row currently recording, ensuring only one local key monitor is active.
     var recordingAction: ShortcutAction?
-    /// Tracks an App Workspace row currently recording its global hotkey.
+    /// Tracks an App Workspace row currently recording its global switch hotkey.
     var recordingWorkspaceID: UUID?
-    /// Tracks a Desktop row currently recording its global hotkey.
+    /// Tracks an App Workspace row currently recording its "Send App" hotkey.
+    var recordingWorkspaceMoveID: UUID?
+    /// Tracks a Desktop row currently recording its global switch hotkey.
     var recordingSpaceID: String?
+    /// Tracks a Desktop row currently recording its "Move Window" hotkey.
+    var recordingSpaceMoveID: String?
 
     var isRecordingAnyShortcut: Bool {
-        recordingAction != nil || recordingWorkspaceID != nil || recordingSpaceID != nil
+        recordingAction != nil
+            || recordingWorkspaceID != nil
+            || recordingWorkspaceMoveID != nil
+            || recordingSpaceID != nil
+            || recordingSpaceMoveID != nil
     }
 
     func clearRecording() {
         recordingAction = nil
         recordingWorkspaceID = nil
+        recordingWorkspaceMoveID = nil
         recordingSpaceID = nil
+        recordingSpaceMoveID = nil
     }
 }
 
@@ -96,12 +109,12 @@ final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDeleg
             rootView: SettingsView(model: model, navigation: navigation)
         )
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.minSize = NSSize(width: 580, height: 460)
+        window.minSize = NSSize(width: 680, height: 480)
         window.title = navigation.selectedTab.title
         window.toolbarStyle = .preference
         window.isReleasedWhenClosed = false
@@ -116,7 +129,7 @@ final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDeleg
         window.toolbar = toolbar
 
         window.contentViewController = hostingController
-        window.setContentSize(NSSize(width: 640, height: 520))
+        window.setContentSize(NSSize(width: 760, height: 560))
         window.center()
 
         self.window = window
@@ -130,7 +143,9 @@ final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDeleg
         }
         if tab != .workspaces {
             navigation.recordingWorkspaceID = nil
+            navigation.recordingWorkspaceMoveID = nil
             navigation.recordingSpaceID = nil
+            navigation.recordingSpaceMoveID = nil
         }
         navigation.selectedTab = tab
         window?.title = tab.title
