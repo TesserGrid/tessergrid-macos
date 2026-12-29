@@ -53,6 +53,21 @@ final class AppModel {
     @ObservationIgnored
     private nonisolated(unsafe) var willTerminateObserver: NSObjectProtocol?
 
+    @ObservationIgnored
+    private nonisolated(unsafe) var automaticTilingTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var automaticMembership: [String: AutomaticMembership] = [:]
+
+    var automaticTiling: Bool {
+        get { state.settings.automaticTiling }
+        set {
+            guard automaticTiling != newValue else { return }
+            state.settings.automaticTiling = newValue
+            persist()
+            syncObservedWindowRules()
+        }
+    }
+
     var isPaused: Bool {
         get { state.settings.isPaused }
         set {
@@ -226,6 +241,7 @@ final class AppModel {
             self.spaceManager.refresh()
             self.refreshCachedActiveDisplay()
             self.editorController.updateDisplays(self.displayManager.displays)
+            self.resetAutomaticMembership()
             if self.state.settings.autoRealignOnDisplayChange
                 && !self.state.settings.isPaused
                 && self.hasAccessibilityAccess {
@@ -244,6 +260,7 @@ final class AppModel {
 
         self.spaceManager.onActiveSpaceChanged = { [weak self] in
             guard let self else { return }
+            self.resetAutomaticMembership()
             self.refreshCachedActiveDisplay()
         }
 
@@ -365,6 +382,7 @@ final class AppModel {
     }
 
     deinit {
+        automaticTilingTask?.cancel()
         permissionPollTask?.cancel()
         persistDebounceTask?.cancel()
         if let willTerminateObserver {
@@ -1308,7 +1326,103 @@ final class AppModel {
         )
     }
 
+    struct AutomaticMembership {
+        let spaceID: String?
+        let keys: Set<WindowKey>
+
+        func shouldTile(after previous: Self?) -> Bool {
+            guard let previous, previous.spaceID == spaceID else { return false }
+            return !keys.isEmpty && keys != previous.keys
+        }
+    }
+
+    private func resetAutomaticMembership() {
+        automaticTilingTask?.cancel()
+        automaticMembership.removeAll()
+        if automaticTiling, !isPaused, hasAccessibilityAccess, AccessibilityPermissions.isTrusted {
+            // Capture the baseline now, before a newly opened window can join the first debounced batch.
+            updateAutomaticMembership()
+        }
+    }
+
+    private func scheduleAutomaticTiling() {
+        automaticTilingTask?.cancel()
+        automaticTilingTask = Task { @MainActor [weak self] in
+            // Combine launch bursts and let per-app snap rules settle first.
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, let self, self.automaticTiling, !self.isPaused,
+                  self.hasAccessibilityAccess, AccessibilityPermissions.isTrusted else { return }
+            guard !self.isGridEditorOpen else { return }
+            guard NSEvent.pressedMouseButtons == 0 else {
+                self.scheduleAutomaticTiling()
+                return
+            }
+            self.updateAutomaticMembership()
+        }
+    }
+
+    private func updateAutomaticMembership() {
+        let candidates = windowManager.automaticTilingCandidates(excluding: excludedBundleIDs)
+        let grouped = Dictionary(grouping: candidates) { displayManager.display(forAXWindowFrame: $0.frame)?.id }
+        for display in displayManager.displays {
+            let windows = grouped[display.id] ?? []
+            let membership = AutomaticMembership(
+                spaceID: activeSpaceID(forDisplayID: display.id),
+                keys: Set(windows.map { $0.window.key })
+            )
+            if membership.shouldTile(after: automaticMembership[display.id]),
+               !reflow(windows, on: display, spaceID: membership.spaceID) {
+                continue // Retry on the next event if every tile was reserved or a snap failed.
+            }
+            automaticMembership[display.id] = membership
+        }
+    }
+
+    static func availableTiles(_ tiles: [ResolvedTile], reserving frames: [CGRect]) -> [ResolvedTile] {
+        tiles.filter { tile in
+            !frames.contains { frame in
+                let overlap = tile.rect.intersection(frame)
+                return !overlap.isEmpty
+            }
+        }
+    }
+
+    private func reflow(
+        _ candidates: [(window: ManagedWindow, frame: CGRect)],
+        on display: DisplayInfo,
+        spaceID: String?
+    ) -> Bool {
+        let layout = activeLayout(forDisplayID: display.id)
+        var reserved: [CGRect] = []
+        var windows: [ManagedWindow] = []
+        for (window, frame) in candidates {
+            if !state.windowRules.isEmpty, let bundle = window.bundleIdentifier,
+               state.matchingWindowRule(bundleIdentifier: bundle, windowTitle: windowManager.title(of: window)) != nil {
+                reserved.append(frame)
+            } else {
+                windows.append(window)
+            }
+        }
+        guard !windows.isEmpty else { return true }
+        let tiles = Self.availableTiles(FrameCalculator.tiles(for: layout, in: display.visibleFrameAX), reserving: reserved)
+        guard !tiles.isEmpty else { return false }
+        dragMonitor?.cancelPendingSettle()
+        var success = true
+        for (window, tile) in zip(windows, tiles) {
+            if !windowManager.snap(window, to: tile.snapTarget, in: layout, on: display, spaceID: spaceID) {
+                success = false
+            }
+        }
+        return success
+    }
+
     private func syncObservedWindowRules() {
+        defer { resetAutomaticMembership() }
+        windowManager.onWindowMembershipChanged = nil
         guard hasAccessibilityAccess, !state.settings.isPaused else {
             windowManager.updateObservedRuleBundleIDs([])
             return
@@ -1319,7 +1433,10 @@ final class AppModel {
                 .filter { $0.isEnabled && !excluded.contains($0.bundleIdentifier) }
                 .map(\.bundleIdentifier)
         )
-        windowManager.updateObservedRuleBundleIDs(activeRuleBundles)
+        if automaticTiling {
+            windowManager.onWindowMembershipChanged = { [weak self] in self?.scheduleAutomaticTiling() }
+        }
+        windowManager.updateObservedRuleBundleIDs(activeRuleBundles, automaticExclusions: automaticTiling ? excluded : nil)
     }
 
     /// Moves the frontmost window to the next (`step = +1`) or previous (`step = -1`) connected display,
@@ -2143,6 +2260,7 @@ final class AppModel {
             },
             onClose: { [weak self] in
                 self?.isGridEditorOpen = false
+                self?.resetAutomaticMembership()
             }
         )
     }
@@ -2150,12 +2268,13 @@ final class AppModel {
     // MARK: - Permissions & Monitoring
 
     func refreshAccessibilityStatus() {
+        let hadAccess = hasAccessibilityAccess
         hasAccessibilityAccess = AccessibilityPermissions.isTrusted
         if hasAccessibilityAccess {
             permissionPollTask?.cancel()
             permissionPollTask = nil
             syncDragMonitorState()
-            syncObservedWindowRules()
+            if !hadAccess { syncObservedWindowRules() }
         } else {
             dragMonitor?.stop()
             isDragMonitorActive = false

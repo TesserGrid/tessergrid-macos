@@ -295,6 +295,8 @@ struct SettingsView: View {
                 Toggle("Restore Original Window Size on Drag (Unsnap)", isOn: $model.restoreSizeOnUnsnap)
                     .help("Automatically restores a snapped window's pre-snap size when you drag it away normally.")
 
+                Toggle("Automatically Tile Windows", isOn: $model.automaticTiling)
+                    .help("Keep the current arrangement until a window opens, closes, minimizes, or returns. Then use the current grid, leaving tiles occupied by app rules alone.")
                 Toggle("Auto-Realign Windows on Display / Dock Change", isOn: $model.autoRealignOnDisplayChange)
                     .help("Realigns tracked snapped windows automatically when screen resolution, monitor arrangement, or Dock visibility changes.")
 

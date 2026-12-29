@@ -123,6 +123,7 @@ struct ShortcutTests {
         // Empty JSON decodes to factory defaults
         let fromEmpty = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(fromEmpty == AppSettings())
+        #expect(!fromEmpty.automaticTiling)
 
         // Negative threshold in JSON decodes clamped to 0
         let negativeJSON = Data(#"{"dividerSpanThreshold": -42}"#.utf8)
@@ -145,6 +146,7 @@ struct ShortcutTests {
             showVisualFeedback: false,
             overlayOpacity: 0.75,
             autoRealignOnDisplayChange: false,
+            automaticTiling: true,
             checkForUpdatesAutomatically: true,
             followWindowToDesktop: false,
             realignWindowOnDesktopMove: false,

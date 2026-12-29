@@ -74,6 +74,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     public var overlayOpacity: Double
     /// Whether to automatically realign snapped windows when display resolution, arrangement, or Dock visibility changes.
     public var autoRealignOnDisplayChange: Bool
+    public var automaticTiling: Bool
     /// Opt-in automatic update checks against GitHub Releases (at most once per 24 hours; off by default).
     public var checkForUpdatesAutomatically: Bool
     /// When `true`, focus switches to the destination Desktop after moving a window to another macOS Space.
@@ -106,6 +107,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         showVisualFeedback: Bool = true,
         overlayOpacity: Double = 1.0,
         autoRealignOnDisplayChange: Bool = true,
+        automaticTiling: Bool = false,
         checkForUpdatesAutomatically: Bool = false,
         followWindowToDesktop: Bool = true,
         realignWindowOnDesktopMove: Bool = true,
@@ -129,6 +131,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.showVisualFeedback = showVisualFeedback
         self.overlayOpacity = overlayOpacity.isFinite ? min(max(overlayOpacity, 0.4), 1.0) : 1.0
         self.autoRealignOnDisplayChange = autoRealignOnDisplayChange
+        self.automaticTiling = automaticTiling
         self.checkForUpdatesAutomatically = checkForUpdatesAutomatically
         self.followWindowToDesktop = followWindowToDesktop
         self.realignWindowOnDesktopMove = realignWindowOnDesktopMove
@@ -164,6 +167,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
             Bool.self,
             forKey: .autoRealignOnDisplayChange
         ) ?? true
+        self.automaticTiling = try container.decodeIfPresent(Bool.self, forKey: .automaticTiling) ?? false
         self.checkForUpdatesAutomatically = try container.decodeIfPresent(
             Bool.self,
             forKey: .checkForUpdatesAutomatically
