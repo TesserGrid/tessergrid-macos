@@ -36,6 +36,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
     case centerWindow
     case quickSnapOverlay
     case tileAllWindows
+    case tileDwindle
 
     case snapFullGrid
     case undoLastSnap
@@ -80,6 +81,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
         case .centerWindow: "Center Window"
         case .quickSnapOverlay: "Quick Snap Overlay"
         case .tileAllWindows: "Tile All Open Windows"
+        case .tileDwindle: "Tile Windows with Dwindle"
         case .snapFullGrid: "Snap to Full Grid"
         case .undoLastSnap: "Undo Last Snap"
         case .toggleGridEditor: "Open Grid Layout Editor"
@@ -103,7 +105,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
             .shrink
         case .snapLeftHalf, .snapRightHalf, .snapTopHalf, .snapBottomHalf,
              .snapTopLeftQuarter, .snapTopRightQuarter, .snapBottomLeftQuarter, .snapBottomRightQuarter,
-             .centerWindow, .quickSnapOverlay, .tileAllWindows:
+             .centerWindow, .quickSnapOverlay, .tileAllWindows, .tileDwindle:
             .quickSnap
         case .snapFullGrid, .undoLastSnap, .toggleGridEditor,
              .cycleNextLayout, .cyclePreviousLayout, .toggleLockGridLayout, .togglePause:

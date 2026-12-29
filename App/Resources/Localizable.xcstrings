@@ -5825,6 +5825,38 @@
         }
       }
     },
+    "Tile Windows with Dwindle": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organizar Janelas com Dwindle"
+          }
+        }
+      }
+    },
+    "Too many windows for Dwindle": {
+      "comment": "Toast when Dwindle tiles would be too small",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Janelas demais para o Dwindle"
+          }
+        }
+      }
+    },
+    "Tiled %lld of %lld Windows": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de %lld janelas organizadas"
+          }
+        }
+      }
+    },
     "Tiled %lld Windows": {
       "comment": "Toast title reporting how many windows were tiled",
       "localizations": {

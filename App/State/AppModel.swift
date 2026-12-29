@@ -1198,9 +1198,9 @@ final class AppModel {
         return true
     }
 
-    /// Arranges all visible, resizable standard windows on the active display into the active grid's tiles.
+    /// Arranges all visible, resizable standard windows on the active display into the active grid or a temporary Dwindle layout.
     @discardableResult
-    func tileAllOpenWindows(showFeedback: Bool = false) -> Int {
+    func tileAllOpenWindows(dwindle: Bool = false, showFeedback: Bool = false) -> Int {
         guard ensureAccessibility(), !state.settings.isPaused else { return 0 }
         dragMonitor?.cancelPendingSettle()
         guard let display = liveActiveDisplay() ?? displayManager.primaryDisplay else {
@@ -1209,10 +1209,24 @@ final class AppModel {
 
         setCachedActiveDisplayID(display.id)
         let spaceID = activeSpaceID(forDisplayID: display.id)
-        let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
+        var layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         let windows = windowManager.visibleStandardWindows(on: display, excludingBundleIDs: excludedBundleIDs)
-        let count = windowManager.tileWindows(windows, in: layout, on: display, spaceID: spaceID)
+        if dwindle && !windows.isEmpty {
+            guard let temporary = layout.dwindle(windowCount: windows.count, in: display.visibleFrameAX) else {
+                if showFeedback && state.settings.showVisualFeedback {
+                    overlayController.flashToast(on: display, title: String(localized: "Too many windows for Dwindle"), subtitle: layout.name)
+                }
+                return 0
+            }
+            layout = temporary
+        }
+        // Temporary mosaic IDs have no meaning in the active grid.
+        let count = windowManager.tileWindows(windows, in: layout, on: display, spaceID: spaceID, trackSnappedState: !dwindle)
         if showFeedback && state.settings.showVisualFeedback {
+            if dwindle && count < windows.count {
+                overlayController.flashToast(on: display, title: String(localized: "Tiled \(count) of \(windows.count) Windows"), subtitle: layout.name)
+                return count
+            }
             let title = count == 0
                 ? String(localized: "No Windows to Tile", comment: "Toast title when no eligible windows exist to tile")
                 : String(localized: "Tiled \(count) Windows", comment: "Toast title reporting how many windows were tiled")
@@ -1850,6 +1864,7 @@ final class AppModel {
         case .centerWindow: centerFrontWindow(showFeedback: true)
         case .quickSnapOverlay: toggleQuickSnapOverlay()
         case .tileAllWindows: _ = tileAllOpenWindows(showFeedback: true)
+        case .tileDwindle: _ = tileAllOpenWindows(dwindle: true, showFeedback: true)
         case .snapFullGrid: snapFrontWindowFullGrid(showFeedback: true)
         case .undoLastSnap: undoLastSnap(showFeedback: true)
         case .toggleGridEditor:
