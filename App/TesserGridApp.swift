@@ -118,6 +118,7 @@ private struct MenuBarContentView: View {
                             Label("\(workspace.localizedDisplayName)\(shortcutSuffix)", systemImage: workspace.symbolName)
                         }
                     }
+                    .disabled(model.isPaused)
                 }
 
                 Divider()
@@ -484,7 +485,9 @@ private struct MenuBarContentView: View {
             }
         }
 
-        if model.hasAccessibilityAccess && (model.isDragToSnapEnabled || (model.enableLinkedWindowResizing && !model.lockGridLayout)) {
+        if model.hasAccessibilityAccess
+            && !model.isPaused
+            && (model.isDragToSnapEnabled || (model.enableLinkedWindowResizing && !model.lockGridLayout)) {
             if !model.isDragMonitorActive {
                 Button("Drag Monitor Inactive — Retry") {
                     model.refreshAccessibilityStatus()
@@ -572,9 +575,12 @@ private struct MenuBarContentView: View {
             }
 
             if displays.count > 1 {
+                let seenPrimarySpaceIDs = Set(spacesOnActiveDisplay.map(\.id))
                 let otherDisplays = displays.filter { $0.id != activeDisplayID }
                 ForEach(otherDisplays) { display in
+                    // Deduplicate Spaces when "Displays have separate Spaces" is disabled (shared Spaces)
                     let otherSpaces = model.userSpaces(forDisplayID: display.id)
+                        .filter { !seenPrimarySpaceIDs.contains($0.id) }
                     if !otherSpaces.isEmpty {
                         Section(display.disambiguatedName(in: displays)) {
                             ForEach(otherSpaces) { space in

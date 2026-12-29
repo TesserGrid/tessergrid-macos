@@ -29,6 +29,10 @@ final class OverlayWindowController {
     private var quickSnapCancelHandler: (@MainActor () -> Void)?
     private nonisolated(unsafe) var quickSnapKeyMonitor: Any?
     private nonisolated(unsafe) var quickSnapResignObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var quickSnapWindowResignObserver: NSObjectProtocol?
+    private var quickSnapOpeningMouseLocation: CGPoint?
+    private var quickSnapPointerHasMoved: Bool = false
+    private var quickSnapIsShiftSpanning: Bool = false
 
     init() {
         let panel = KeyableOverlayPanel(
@@ -68,6 +72,9 @@ final class OverlayWindowController {
         }
         if let quickSnapResignObserver {
             NotificationCenter.default.removeObserver(quickSnapResignObserver)
+        }
+        if let quickSnapWindowResignObserver {
+            NotificationCenter.default.removeObserver(quickSnapWindowResignObserver)
         }
     }
 
@@ -200,6 +207,9 @@ final class OverlayWindowController {
         quickSnapDisplay = display
         quickSnapSelectHandler = onSelectTarget
         quickSnapCancelHandler = onCancel
+        quickSnapOpeningMouseLocation = NSEvent.mouseLocation
+        quickSnapPointerHasMoved = false
+        quickSnapIsShiftSpanning = false
 
         viewModel.mode = .quickSnapPicker(windowAppName: windowAppName)
         viewModel.layout = layout
@@ -210,6 +220,17 @@ final class OverlayWindowController {
         viewModel.overlayOpacity = min(max(overlayOpacity, 0.4), 1.0)
         viewModel.onQuickSnapTileHovered = { [weak self] target in
             guard let self, self.isQuickSnapPickerOpen else { return }
+            if !self.quickSnapPointerHasMoved, let origin = self.quickSnapOpeningMouseLocation {
+                let current = NSEvent.mouseLocation
+                guard hypot(current.x - origin.x, current.y - origin.y) >= 4.0 else {
+                    return
+                }
+                self.quickSnapPointerHasMoved = true
+            }
+            // Do not let minor pointer drift overwrite an active Shift+Arrow / Shift+Key multi-tile span
+            if self.quickSnapIsShiftSpanning || NSEvent.modifierFlags.contains(.shift) {
+                return
+            }
             self.viewModel.highlightedTarget = target
         }
         viewModel.onQuickSnapTileSelected = { [weak self] target in
@@ -251,6 +272,9 @@ final class OverlayWindowController {
         quickSnapDisplay = nil
         quickSnapSelectHandler = nil
         quickSnapCancelHandler = nil
+        quickSnapOpeningMouseLocation = nil
+        quickSnapPointerHasMoved = false
+        quickSnapIsShiftSpanning = false
         viewModel.onQuickSnapTileHovered = nil
         viewModel.onQuickSnapTileSelected = nil
         viewModel.onQuickSnapCancel = nil
@@ -262,6 +286,10 @@ final class OverlayWindowController {
         if let observer = quickSnapResignObserver {
             NotificationCenter.default.removeObserver(observer)
             quickSnapResignObserver = nil
+        }
+        if let windowObserver = quickSnapWindowResignObserver {
+            NotificationCenter.default.removeObserver(windowObserver)
+            quickSnapWindowResignObserver = nil
         }
         panel.allowKeyFocus = false
         panel.ignoresMouseEvents = true
@@ -280,6 +308,17 @@ final class OverlayWindowController {
         quickSnapResignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification,
             object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isQuickSnapPickerOpen else { return }
+                self.dismissQuickSnapPicker(invokeCancel: false)
+            }
+        }
+
+        quickSnapWindowResignObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification,
+            object: panel,
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -324,40 +363,49 @@ final class OverlayWindowController {
             let current = viewModel.highlightedTarget
                 ?? FrameCalculator.tileTarget(atOneBasedIndex: 1, in: layout, containerRect: bounds)
                 ?? layout.fullGridTarget
+            let updated: SnapTarget
             if flags.contains(.shift) {
-                viewModel.highlightedTarget = FrameCalculator.expandedTarget(
+                quickSnapIsShiftSpanning = true
+                updated = FrameCalculator.expandedTarget(
                     current,
                     direction: direction,
                     in: layout,
                     containerRect: bounds
                 )
             } else {
-                viewModel.highlightedTarget = FrameCalculator.movedTarget(
+                quickSnapIsShiftSpanning = false
+                updated = FrameCalculator.movedTarget(
                     current,
                     direction: direction,
                     in: layout,
                     containerRect: bounds
                 )
             }
+            viewModel.highlightedTarget = updated
+            announceForVoiceOver(snapAnnouncement(for: updated, in: layout))
             return true
         }
 
-        // Direct key press (`1`–`9`, `0`, `A`–`Z`, plus Numpad `0`–`9`):
+        // Direct key press (`1`–`9`, `0`, `A`–`Z`, plus Numpad `0`–`9` and AZERTY top-row digits):
         // Resolve unshifted key from keyCode so `Shift + 1..0` spanning works (`⇧2` -> `2`, not `@`).
         let disallowedMods = flags.intersection([.command, .control, .option])
         if disallowedMods.isEmpty,
            let tileIndex = Self.resolveQuickSnapTileIndex(
                keyCode: UInt32(code),
-               fallbackCharacters: event.charactersIgnoringModifiers
+               fallbackCharacters: event.charactersIgnoringModifiers,
+               fallbackActualCharacters: event.characters
            ),
            let target = FrameCalculator.tileTarget(atOneBasedIndex: tileIndex, in: layout, containerRect: bounds) {
             if flags.contains(.shift), let anchor = viewModel.highlightedTarget {
-                viewModel.highlightedTarget = FrameCalculator.unionTarget(
+                quickSnapIsShiftSpanning = true
+                let updated = FrameCalculator.unionTarget(
                     from: anchor,
                     to: target,
                     in: layout,
                     containerRect: bounds
                 )
+                viewModel.highlightedTarget = updated
+                announceForVoiceOver(snapAnnouncement(for: updated, in: layout))
             } else {
                 commitQuickSnapSelection(target)
             }
@@ -367,9 +415,13 @@ final class OverlayWindowController {
         return false
     }
 
-    /// Resolves a physical key code (including Numpad `0`–`9` and shifted number keys like `⇧2`)
+    /// Resolves a physical key code (including Numpad `0`–`9`, shifted number keys like `⇧2`, and AZERTY digits)
     /// to a 1-based Quick Snap tile index (`1...36`).
-    static func resolveQuickSnapTileIndex(keyCode: UInt32, fallbackCharacters: String? = nil) -> Int? {
+    static func resolveQuickSnapTileIndex(
+        keyCode: UInt32,
+        fallbackCharacters: String? = nil,
+        fallbackActualCharacters: String? = nil
+    ) -> Int? {
         let translated = KeyboardLayoutTranslator.keyLabel(for: keyCode)
         if translated.hasPrefix("Num ") {
             let suffix = String(translated.dropFirst(4))
@@ -380,8 +432,17 @@ final class OverlayWindowController {
         if let index = FrameCalculator.oneBasedTileIndex(forQuickSnapKey: translated) {
             return index
         }
+        if let fallbackActualCharacters,
+           let index = FrameCalculator.oneBasedTileIndex(forQuickSnapKey: fallbackActualCharacters) {
+            return index
+        }
         if let fallbackCharacters,
            let index = FrameCalculator.oneBasedTileIndex(forQuickSnapKey: fallbackCharacters) {
+            return index
+        }
+        // Fallback to physical ANSI digit/letter mapping (handles AZERTY top-row `1`–`0` keys when unshifted)
+        let canonical = ShortcutBinding.keyLabel(for: keyCode)
+        if let index = FrameCalculator.oneBasedTileIndex(forQuickSnapKey: canonical) {
             return index
         }
         return nil

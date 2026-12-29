@@ -2,6 +2,25 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.2.2] - 2026-12-29
+
+### Added
+- **Move Windows to Specific Workspaces & Desktops** ([#6](https://github.com/TesserGrid/tessergrid-macos/issues/6)): Assign per-Desktop **Move Window** shortcuts and per-App Workspace **Send App** shortcuts in **Settings → Workspaces**, use relative **Move Window to Previous/Next Desktop** shortcuts, or pick any Desktop/App Workspace from the new **Move to Desktop / Workspace** Menu Bar submenu—with configurable *Follow window* and *Re-snap to destination Desktop's grid* options.
+- **Per-App Auto-Snap Rules** ([#8](https://github.com/TesserGrid/tessergrid-macos/issues/8)): Automatically snap newly opened windows of chosen apps (with optional window title filtering, tile selection, grid override, and monitor override) via a new **App Rules** tab in Settings—respecting Excluded Apps and Pause mode without fighting manual repositions.
+- **Auto-Tile All Open Windows** ([#9](https://github.com/TesserGrid/tessergrid-macos/issues/9)): Arrange all visible, resizable standard windows on the active display into the current regular or dynamic mosaic grid in one action via the Menu Bar or customizable global shortcut.
+- **Swap Windows** ([#10](https://github.com/TesserGrid/tessergrid-macos/issues/10)): Swap the focused window's grid position with the adjacent window (Left, Right, Up, Down) via shortcuts or the **Swap Window** Menu Bar submenu with full undo support for both windows.
+- **Quick Snap Overlay, Halves/Quarters, Center, Pause & More**: Added the interactive **Quick Snap Overlay** (`⌃⌥Space` — press `1`–`9`/`0`/`A`–`Z`, Arrows, or `⇧+Arrow/Key` to span), **Halves & Quarters** quick-snap actions, **Center Window** (`⌃⌥C`), **Cycle Previous Layout** (`⌃⌥[`), **Pause / Resume TesserGrid** master toggle, **Drag-to-Edge Snapping**, **Restore Original Window Size on Drag (Unsnap)**, **Auto-Realign on Display / Dock Change**, **Overlay Activation Delay**, **Overlay Opacity**, **Show Snap Flash & Toast HUDs**, opt-in daily automatic update checks, and function/numpad/navigation key shortcut support.
+- **Full Localization Support (`Localizable.xcstrings`) with Brazilian Portuguese (`pt-BR`)** ([#7](https://github.com/TesserGrid/tessergrid-macos/issues/7)): Extracted all 586 user-facing strings across SwiftUI views, Menu Bar, `NSAlert` dialogs, tooltips, VoiceOver labels/announcements, and `GridCore` display names into an Xcode String Catalog with complete `pt-BR` translations, native pluralization/substitutions, and contributor docs in `README.md`.
+
+### Improved & Fixed
+- **Performance Optimizations**: Filtered idle modifier/Escape events directly at the `CGEventTap` when no mouse button is held, throttled high-frequency drag overlay updates with per-display session caching, cached `KeyboardLayoutTranslator` Carbon TIS lookups with input-source invalidation, memoized Settings app names/icons, guarded `@Observable` writes against redundant invalidations, debounced continuous Settings slider writes, bounded window tracking caches, and eliminated redundant AX IPC during window swaps and live linked resizes.
+- **Multi-Monitor, Quick Snap, Updater & Reliability Fixes**:
+  - Fixed moving windows to another monitor's active Space, cross-display coordinate projection across mixed Regular/Mosaic grids, `followWindow = false` return stepping when Mission Control direct shortcuts are disabled, and overlapping synthetic drag races.
+  - Fixed `UpdateDownloadCoordinator` progress callback races, hardened download/release URL path validation against dot-segment traversal, and avoided suppressing automatic update retries after offline startup failures.
+  - Fixed `WindowManager.swap` on multi-track spans and fixed-size windows, post-drop settle handling on non-resizable windows, `dragActivationDelayMs` reveal when pausing the mouse, `AXObserver` retries for late-initializing apps, smaller-monitor unsnap size clamping, and skipping minimized/full-screen windows during display realignments.
+  - Fixed Quick Snap Overlay dismissal on focus loss/Settings open, AZERTY top-row digit key resolution, hover overwrite protection during Shift-spanning, and VoiceOver tile/navigation announcements.
+  - Fixed Settings **General** toolbar icon stuck focus ring, Shortcut Recorder hotkeys staying paused on window focus loss, `BufferedTextField` commit-on-teardown & focused Reset (`×`), Pause mode Menu Bar/action gating, shared-Spaces Menu Bar deduplication, and synchronous flush of debounced settings on app quit.
+
 ## [0.2.1] - 2026-12-28
 
 ### Added

@@ -87,10 +87,12 @@ final class SettingsNavigationState {
 @MainActor
 final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDelegate {
     private var window: NSWindow?
+    private weak var boundModel: AppModel?
     private let navigation = SettingsNavigationState()
     private static let toolbarIdentifier = NSToolbar.Identifier("com.tessergrid.settings.toolbar")
 
     func show(model: AppModel, initialTab: SettingsTab? = nil) {
+        boundModel = model
         model.displayManager.refresh()
         model.spaceManager.refresh()
         model.refreshCachedActiveDisplay()
@@ -102,6 +104,7 @@ final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDeleg
         if let window {
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(nil)
             return
         }
 
@@ -129,12 +132,14 @@ final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDeleg
         window.toolbar = toolbar
 
         window.contentViewController = hostingController
+        window.initialFirstResponder = hostingController.view
         window.setContentSize(NSSize(width: 760, height: 560))
         window.center()
 
         self.window = window
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(nil)
     }
 
     func selectTab(_ tab: SettingsTab) {
@@ -152,12 +157,22 @@ final class SettingsWindowController: NSObject, NSToolbarDelegate, NSWindowDeleg
         window?.toolbar?.selectedItemIdentifier = tab.toolbarIdentifier
     }
 
-    func windowWillClose(_ notification: Notification) {
+    func windowDidResignKey(_ notification: Notification) {
         navigation.clearRecording()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        window?.makeFirstResponder(nil)
+        navigation.clearRecording()
+        boundModel?.flushPendingPersist()
     }
 
     @objc private func handleToolbarItemClick(_ sender: NSToolbarItem) {
         guard let tab = SettingsTab(toolbarIdentifier: sender.itemIdentifier) else { return }
+        if let eventType = NSApp.currentEvent?.type,
+           eventType == .leftMouseUp || eventType == .leftMouseDown {
+            window?.makeFirstResponder(nil)
+        }
         selectTab(tab)
     }
 

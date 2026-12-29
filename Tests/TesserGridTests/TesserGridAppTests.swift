@@ -1309,4 +1309,71 @@ struct TesserGridAppTests {
         model.removeExcludedBundleID("com.example.TestApp")
         #expect(!model.excludedBundleIDs.contains("com.example.TestApp"))
     }
+
+    @Test("Pre-release review regression guards: URL traversal, keyCode bounds, AZERTY Quick Snap, cross-display moves, and Pause")
+    func preReleaseRegressionGuards() throws {
+        // 1. UpdateChecker rejects dot-segment path traversal & untrusted release page hosts
+        let traversalURL = try #require(URL(string: "https://github.com/TesserGrid/tessergrid-macos/releases/download/../../../../OtherOrg/repo/releases/download/v1.0/app.zip"))
+        #expect(!UpdateChecker.isAllowedDownloadURL(traversalURL))
+        let validDownloadURL = try #require(URL(string: "https://github.com/TesserGrid/tessergrid-macos/releases/download/v0.2.2/TesserGrid-0.2.2-macos-universal.zip"))
+        #expect(UpdateChecker.isAllowedDownloadURL(validDownloadURL))
+        let untrustedReleaseURL = try #require(URL(string: "https://evil.example.com/TesserGrid/tessergrid-macos/releases/tag/v0.2.2"))
+        #expect(!UpdateChecker.isAllowedReleasePageURL(untrustedReleaseURL))
+        let validReleaseURL = try #require(URL(string: "https://github.com/TesserGrid/tessergrid-macos/releases/tag/v0.2.2"))
+        #expect(UpdateChecker.isAllowedReleasePageURL(validReleaseURL))
+
+        // 2. Out-of-range UInt32 keyCode never traps in KeyboardLayoutTranslator
+        #expect(KeyboardLayoutTranslator.keyLabel(for: 70_000) == "Key 70000")
+
+        // 3. AZERTY Quick Snap resolution falls back cleanly to physical digit keys and actual characters
+        #expect(OverlayWindowController.resolveQuickSnapTileIndex(keyCode: 19, fallbackCharacters: "é", fallbackActualCharacters: "é") == 2)
+        #expect(OverlayWindowController.resolveQuickSnapTileIndex(keyCode: 29, fallbackCharacters: "à", fallbackActualCharacters: "0") == 10)
+
+        // 4. Cross-display proportional frame projection maps coordinates into target display bounds
+        let srcBounds = CGRect(x: 0, y: 25, width: 2000, height: 1000)
+        let dstBounds = CGRect(x: 2000, y: 25, width: 1000, height: 500)
+        let windowOnSrc = CGRect(x: 1000, y: 25, width: 1000, height: 500)
+        let projected = AppModel.projectFrame(windowOnSrc, from: srcBounds, to: dstBounds)
+        #expect(projected == CGRect(x: 2500, y: 25, width: 500, height: 250))
+
+        // 5. Multi-monitor moveWindow to another display's active Space moves directly instead of reporting alreadyOnTargetSpace
+        let spaceManager = SpaceManager(observeSystemNotifications: false) {
+            let s1 = SpaceInfo(id: "SPACE-D1", cgSpaceID: 10, displayID: "DISP-1", desktopIndex: 1, globalDesktopIndex: 1, isUserDesktop: true, isCurrent: true)
+            let s2 = SpaceInfo(id: "SPACE-D2", cgSpaceID: 20, displayID: "DISP-2", desktopIndex: 1, globalDesktopIndex: 2, isUserDesktop: true, isCurrent: true)
+            return SpaceSnapshot(
+                spacesByDisplayID: ["DISP-1": [s1], "DISP-2": [s2]],
+                activeSpaceByDisplayID: ["DISP-1": s1, "DISP-2": s2],
+                sharedSpaces: [],
+                sharedActiveSpace: nil
+            )
+        }
+        var capturedOutcome: MoveWindowToSpaceOutcome?
+        spaceManager.moveWindow(
+            windowID: nil,
+            windowFrame: CGRect(x: 100, y: 100, width: 800, height: 600),
+            toSpaceID: "SPACE-D2",
+            activeDisplayID: "DISP-1",
+            displayCount: 2,
+            followWindow: true,
+            onSyntheticDragStateChanged: { _ in },
+            onCompleted: { outcome in capturedOutcome = outcome }
+        )
+        #expect(capturedOutcome == .movedDirectly(followed: true))
+
+        // 6. Pause mode gates workspace activation and send-app-to-workspace
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = AppModel(store: store, enableOnboardingPrompt: false)
+        let ws = model.createLogicalWorkspace(name: "Focus", layoutID: model.layouts[0].id)
+        model.isPaused = true
+        model.activateLogicalWorkspace(id: ws.id, showFeedback: false)
+        #expect(model.activeLogicalWorkspace == nil)
+        let sentWhilePaused = model.sendFrontWindowAppToLogicalWorkspace(
+            id: ws.id,
+            bundleIDOverride: "com.apple.Terminal",
+            appNameOverride: "Terminal",
+            showFeedback: false
+        )
+        #expect(!sentWhilePaused)
+    }
 }

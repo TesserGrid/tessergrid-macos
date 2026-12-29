@@ -162,6 +162,8 @@ final class DragMonitor {
         var initialFrame: CGRect?
         let mouseDownLocation: CGPoint
         let mouseDownFlags: CGEventFlags
+        var latestLocation: CGPoint
+        var latestFlags: CGEventFlags
         var isConfirmedWindowDrag: Bool = false
         var dragConfirmedTime: TimeInterval?
         var linkedResize: LinkedResizeSession?
@@ -190,6 +192,7 @@ final class DragMonitor {
     private nonisolated(unsafe) var eventConsumerTask: Task<Void, Never>?
     private nonisolated(unsafe) var eventContinuation: AsyncStream<RawDragEvent>.Continuation?
     private nonisolated(unsafe) var pendingSettleTask: Task<Void, Never>?
+    private nonisolated(unsafe) var activationDelayTask: Task<Void, Never>?
 
     private var session: DragSession?
     private var lastFrameCheckTime: TimeInterval = 0
@@ -223,6 +226,7 @@ final class DragMonitor {
 
     deinit {
         pendingSettleTask?.cancel()
+        activationDelayTask?.cancel()
         eventContinuation?.finish()
         eventConsumerTask?.cancel()
         if let fallbackGlobalMonitor {
@@ -434,11 +438,11 @@ final class DragMonitor {
             handleFlagsChanged(at: location, flags: flags, config: config)
         case .rightMouseDown:
             if session != nil {
-                cancelSession()
+                cancelActiveDragOverlayOrSession()
             }
         case .keyDown:
             if keyCode == 53, session?.isOverlayShowing == true {
-                cancelSession()
+                cancelActiveDragOverlayOrSession()
             }
         case .leftMouseUp:
             handleLeftMouseUp(at: location, flags: flags, config: config)
@@ -469,7 +473,9 @@ final class DragMonitor {
             window: candidate,
             initialFrame: initialFrame,
             mouseDownLocation: location,
-            mouseDownFlags: flags
+            mouseDownFlags: flags,
+            latestLocation: location,
+            latestFlags: flags
         )
         lastFrameCheckTime = ProcessInfo.processInfo.systemUptime
         lastLinkedResizeUpdateTime = 0
@@ -483,7 +489,10 @@ final class DragMonitor {
         flags: CGEventFlags,
         config: DragMonitorConfiguration
     ) {
-        guard let currentSession = session, !currentSession.isCancelled else { return }
+        guard var currentSession = session, !currentSession.isCancelled else { return }
+        currentSession.latestLocation = location
+        currentSession.latestFlags = flags
+        session = currentSession
 
         // Branch 1: Active linked window resize (blocked if grid is locked or sweep/trigger modifiers are pressed)
         if currentSession.linkedResize != nil {
@@ -544,7 +553,10 @@ final class DragMonitor {
         flags: CGEventFlags,
         config: DragMonitorConfiguration
     ) {
-        guard config.isEnabled, let currentSession = session, !currentSession.isCancelled else { return }
+        guard config.isEnabled, var currentSession = session, !currentSession.isCancelled else { return }
+        currentSession.latestLocation = location
+        currentSession.latestFlags = flags
+        session = currentSession
         guard currentSession.linkedResize == nil else { return }
         if !currentSession.isConfirmedWindowDrag {
             guard classifyDragGesture(at: location, flags: flags, config: config) else { return }
@@ -839,6 +851,8 @@ final class DragMonitor {
             return
         }
 
+        activationDelayTask?.cancel()
+        activationDelayTask = nil
         session = nil
         overlayController.hide()
 
@@ -855,9 +869,10 @@ final class DragMonitor {
               let display = finishedSession.activeDisplay,
               let target = finishedSession.activeTarget else {
             // If the user dragged a snapped window normally without snapping it into a new zone,
-            // restore its pre-snap size cleanly on drop (no mid-drag WindowServer fighting) and clear tracking.
+            // restore its pre-snap size cleanly on drop (skipping unsnap resize when explicitly cancelled via Esc/Right-click)
+            // and clear stale snapped tracking so future layout realignments won't pull it back.
             if finishedSession.isConfirmedWindowDrag, let window = finishedSession.window {
-                if config.settings.restoreSizeOnUnsnap && windowManager.isSnapped(window) {
+                if !finishedSession.isCancelled && config.settings.restoreSizeOnUnsnap && windowManager.isSnapped(window) {
                     let dropDisplay = displayManager.display(containingAXPoint: location)
                         ?? displayManager.primaryDisplay
                     _ = windowManager.restoreSizeOnUnsnap(
@@ -880,8 +895,8 @@ final class DragMonitor {
             containerRect: display.visibleFrameAX
         )
 
-        // Snap immediately, then verify after WindowServer completes its drag-end frame commit.
-        _ = windowManager.snap(
+        // Snap immediately; if rejected (e.g., non-resizable window), skip the post-drop settle verification.
+        let snapped = windowManager.snap(
             window,
             to: target,
             in: layout,
@@ -889,6 +904,7 @@ final class DragMonitor {
             spaceID: spaceID,
             overrideUndoFrame: finishedSession.initialFrame
         )
+        guard snapped else { return }
 
         cancelPendingSettle()
         pendingSettleTask = Task { @MainActor [weak self, weak windowManager] in
@@ -927,17 +943,42 @@ final class DragMonitor {
 
         let modifierTriggerActive = Self.isTriggerActive(config.settings.dragTrigger, in: flags)
 
-        // Optional activation delay when dragTrigger == .none so quick micro-drags don't flash the overlay
+        // Optional activation delay when dragTrigger == .none so quick micro-drags don't flash the overlay.
+        // Schedule a one-shot timer for the remaining delay so pausing the mouse still reveals the overlay.
         if modifierTriggerActive,
            config.settings.dragTrigger == .none,
            config.settings.dragActivationDelayMs > 0,
            !currentSession.isOverlayShowing,
            let confirmedAt = currentSession.dragConfirmedTime {
             let elapsedMs = (ProcessInfo.processInfo.systemUptime - confirmedAt) * 1000.0
-            if elapsedMs < Double(config.settings.dragActivationDelayMs) {
+            let remainingMs = Double(config.settings.dragActivationDelayMs) - elapsedMs
+            if remainingMs > 0 {
+                if activationDelayTask == nil {
+                    let waitMs = max(1, Int(remainingMs.rounded(.up)))
+                    activationDelayTask = Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .milliseconds(waitMs))
+                        guard let self, !Task.isCancelled else { return }
+                        self.activationDelayTask = nil
+                        guard let active = self.session,
+                              !active.isCancelled,
+                              active.isConfirmedWindowDrag,
+                              !active.isOverlayShowing else {
+                            return
+                        }
+                        let latestConfig = self.configurationProvider()
+                        guard latestConfig.isEnabled, !latestConfig.settings.isPaused else { return }
+                        self.updateOverlay(
+                            at: active.latestLocation,
+                            flags: active.latestFlags,
+                            config: latestConfig
+                        )
+                    }
+                }
                 return
             }
         }
+        activationDelayTask?.cancel()
+        activationDelayTask = nil
 
         // Optional screen-edge snapping when modifier trigger isn't held
         var edgeTriggeredMode: Bool = false
@@ -1056,7 +1097,28 @@ final class DragMonitor {
         )
     }
 
+    /// Cancels an active snap overlay while keeping the drag session alive until mouse-up so stale snapped
+    /// state is still cleared when the user finishes moving the window.
+    private func cancelActiveDragOverlayOrSession() {
+        activationDelayTask?.cancel()
+        activationDelayTask = nil
+        if var active = session, active.isConfirmedWindowDrag, active.linkedResize == nil {
+            active.isCancelled = true
+            active.isOverlayShowing = false
+            active.activeTarget = nil
+            active.sweepAnchorTarget = nil
+            active.isEdgeOverlayTriggered = false
+            active.edgeSnapDirection = nil
+            session = active
+            overlayController.hide()
+            return
+        }
+        cancelSession()
+    }
+
     private func cancelSession() {
+        activationDelayTask?.cancel()
+        activationDelayTask = nil
         if let suspendedPIDs = session?.linkedResize?.suspendedEnhancedUIPIDs, !suspendedPIDs.isEmpty {
             windowManager.restoreEnhancedUI(forPIDs: suspendedPIDs)
         }

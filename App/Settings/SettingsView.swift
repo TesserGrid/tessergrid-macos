@@ -210,6 +210,7 @@ struct SettingsView: View {
                         Text(trigger.localizedDisplayName).tag(trigger)
                     }
                 }
+                .disabled(!model.isDragToSnapEnabled || model.isPaused)
 
                 if model.dragTrigger == .none {
                     HStack {
@@ -240,10 +241,12 @@ struct SettingsView: View {
                             .frame(width: 52, alignment: .trailing)
                             .accessibilityHidden(true)
                     }
+                    .disabled(!model.isDragToSnapEnabled || model.isPaused)
                     .help("Wait before showing the grid overlay on unmodified drags so quick drags aren't interrupted.")
                 }
 
                 Toggle("Drag-to-Edge Snapping", isOn: $model.enableEdgeSnapping)
+                    .disabled(!model.isDragToSnapEnabled || model.isPaused)
                     .help("Drag a window to the top screen edge to reveal the grid overlay, or to the left/right edges to snap to halves without holding a modifier key.")
 
                 Picker("Sweep-Span Key", selection: $model.sweepModifier) {
@@ -251,9 +254,11 @@ struct SettingsView: View {
                         Text(modifier.localizedDisplayName).tag(modifier)
                     }
                 }
+                .disabled(!model.isDragToSnapEnabled || model.isPaused)
                 .help("Hold this key while dragging with the snap overlay open to sweep across multiple tiles.")
 
                 Toggle("Auto-Span Across Dividers & Corners", isOn: $model.enableDividerAutoSpan)
+                    .disabled(!model.isDragToSnapEnabled || model.isPaused)
 
                 if model.enableDividerAutoSpan {
                     HStack {
@@ -284,6 +289,7 @@ struct SettingsView: View {
                             .frame(width: 44, alignment: .trailing)
                             .accessibilityHidden(true)
                     }
+                    .disabled(!model.isDragToSnapEnabled || model.isPaused)
                 }
 
                 Toggle("Restore Original Window Size on Drag (Unsnap)", isOn: $model.restoreSizeOnUnsnap)
@@ -1037,6 +1043,7 @@ struct SettingsView: View {
                                     persistedText: model.customSpaceName(forSpaceID: space.id),
                                     prompt: String(localized: "e.g. Work", comment: "Placeholder for custom Desktop name text field"),
                                     accessibilityLabel: String(localized: "Custom name for \(space.displayName)", comment: "Accessibility label for custom Desktop name field"),
+                                    onBeginEditing: { navigation.clearRecording() },
                                     onCommit: { newName in
                                         model.setCustomSpaceName(newName, forSpaceID: space.id)
                                     }
@@ -1044,6 +1051,7 @@ struct SettingsView: View {
 
                                 if !model.customSpaceName(forSpaceID: space.id).isEmpty {
                                     Button {
+                                        NSApp.keyWindow?.makeFirstResponder(nil)
                                         model.setCustomSpaceName("", forSpaceID: space.id)
                                     } label: {
                                         Image(systemName: "xmark.circle.fill")
@@ -1182,6 +1190,7 @@ struct SettingsView: View {
                     persistedText: workspace.name,
                     prompt: String(localized: "Workspace Name", comment: "Placeholder for App Workspace name field"),
                     accessibilityLabel: String(localized: "Name for workspace \(workspaceName)", comment: "Accessibility label for App Workspace name field"),
+                    onBeginEditing: { navigation.clearRecording() },
                     onCommit: { newName in
                         var updated = workspace
                         updated.name = newName
@@ -1202,6 +1211,7 @@ struct SettingsView: View {
                         model.activateLogicalWorkspace(id: workspace.id, showFeedback: true)
                     }
                     .controlSize(.small)
+                    .disabled(model.isPaused)
                     .accessibilityLabel("Switch to \(workspaceName)")
                 }
 
@@ -1548,6 +1558,11 @@ struct SettingsView: View {
                 .accessibilityLabel("Delete rule for \(appName)")
             }
 
+            let tileUpperBound = min(max(maxTileCount, rule.tileIndex), WindowRule.maxTileIndex)
+            let hasDisconnectedDisplay = rule.displayID.map { wanted in
+                !displays.contains(where: { $0.id == wanted })
+            } ?? false
+
             HStack(spacing: 10) {
                 Picker("Tile", selection: Binding(
                     get: { rule.tileIndex },
@@ -1557,7 +1572,7 @@ struct SettingsView: View {
                         model.updateWindowRule(updated)
                     }
                 )) {
-                    ForEach(1...min(maxTileCount, WindowRule.maxTileIndex), id: \.self) { idx in
+                    ForEach(1...tileUpperBound, id: \.self) { idx in
                         Text("Tile \(idx)").tag(idx)
                     }
                 }
@@ -1578,7 +1593,7 @@ struct SettingsView: View {
                 }
                 .frame(width: 175)
 
-                if displays.count > 1 {
+                if displays.count > 1 || rule.displayID != nil {
                     Picker("Monitor", selection: Binding(
                         get: { rule.displayID ?? "" },
                         set: { newDisplayID in
@@ -1590,6 +1605,9 @@ struct SettingsView: View {
                         Text("Active Monitor").tag("")
                         ForEach(displays) { display in
                             Text(display.disambiguatedName(in: displays)).tag(display.id)
+                        }
+                        if hasDisconnectedDisplay, let savedDisplayID = rule.displayID {
+                            Text("Disconnected Monitor").tag(savedDisplayID)
                         }
                     }
                     .frame(width: 165)
@@ -1921,11 +1939,12 @@ private final class AppBundleMetadataCache {
     }
 }
 
-/// Buffers text edits locally so users can type spaces naturally and commits on submit or focus loss.
+/// Buffers text edits locally so users can type spaces naturally and commits on submit, focus loss, or teardown.
 private struct BufferedTextField: View {
     let persistedText: String
     let prompt: String
     let accessibilityLabel: String
+    var onBeginEditing: (() -> Void)? = nil
     let onCommit: (String) -> Void
 
     @State private var draft: String = ""
@@ -1941,7 +1960,7 @@ private struct BufferedTextField: View {
                 draft = persistedText
             }
             .onChange(of: persistedText) { _, newValue in
-                if !isFocused && draft != newValue {
+                if (!isFocused && draft != newValue) || (newValue.isEmpty && !draft.isEmpty) {
                     draft = newValue
                 }
             }
@@ -1949,9 +1968,14 @@ private struct BufferedTextField: View {
                 commitIfNeeded()
             }
             .onChange(of: isFocused) { _, focused in
-                if !focused {
+                if focused {
+                    onBeginEditing?()
+                } else {
                     commitIfNeeded()
                 }
+            }
+            .onDisappear {
+                commitIfNeeded()
             }
     }
 

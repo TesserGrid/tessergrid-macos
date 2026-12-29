@@ -130,6 +130,7 @@ final class UpdateChecker {
     static let releasesPageURL = URL(string: "https://github.com/TesserGrid/tessergrid-macos/releases")!
     static let latestReleaseAPIURL = URL(string: "https://api.github.com/repos/TesserGrid/tessergrid-macos/releases/latest")!
     static let allowedDownloadPrefix = "https://github.com/TesserGrid/tessergrid-macos/releases/download/"
+    static let allowedReleasePagePrefix = "https://github.com/TesserGrid/tessergrid-macos/"
     /// Hard upper bound (100 MB) for downloaded release archives.
     static let maxDownloadBytes: Int64 = 100 * 1024 * 1024
     private static let lastAutoCheckTimestampKey = "com.tessergrid.lastAutomaticUpdateCheck"
@@ -149,6 +150,7 @@ final class UpdateChecker {
     private let urlSession: URLSession
     private let progressWindowController = UpdateProgressWindowController()
     private var activeDownloadCoordinator: UpdateDownloadCoordinator?
+    private var activeDownloadID: UUID?
 
     init(
         currentVersionString: String? = nil,
@@ -190,8 +192,16 @@ final class UpdateChecker {
         if lastCheck > 0 && (now - lastCheck) < Self.autoCheckIntervalSeconds {
             return
         }
-        userDefaults.set(now, forKey: Self.lastAutoCheckTimestampKey)
         await checkForUpdates(presentAlert: false)
+        switch status {
+        case .upToDate, .available:
+            userDefaults.set(Date().timeIntervalSince1970, forKey: Self.lastAutoCheckTimestampKey)
+        case .failed:
+            // Do not suppress retries for 24h or surface an unrequested error on transient offline startup.
+            status = .idle
+        default:
+            break
+        }
     }
 
     /// Queries the GitHub Releases API for the latest release and compares it with `currentVersionString`.
@@ -313,6 +323,7 @@ final class UpdateChecker {
     }
 
     func cancelActiveDownload() {
+        activeDownloadID = nil
         activeDownloadCoordinator?.cancel()
         activeDownloadCoordinator = nil
     }
@@ -324,9 +335,10 @@ final class UpdateChecker {
         guard let decoded = try? JSONDecoder().decode(GitHubLatestReleaseResponse.self, from: data),
               decoded.draft != true,
               let remoteVersion = SemanticVersion(string: decoded.tagName),
-              let url = URL(string: decoded.htmlUrl) else {
+              let rawReleaseURL = URL(string: decoded.htmlUrl) else {
             return .failed(String(localized: "Could not parse release metadata from GitHub.", comment: "Update check JSON parse error"))
         }
+        let url = isAllowedReleasePageURL(rawReleaseURL) ? rawReleaseURL : releasesPageURL
 
         let currentVersion = SemanticVersion(string: currentVersionString) ?? SemanticVersion(major: 0, minor: 1, patch: 0)
         if remoteVersion > currentVersion {
@@ -354,7 +366,21 @@ final class UpdateChecker {
     }
 
     static func isAllowedDownloadURL(_ url: URL) -> Bool {
-        url.scheme == "https" && url.absoluteString.hasPrefix(allowedDownloadPrefix)
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "github.com",
+              !url.pathComponents.contains("..") else {
+            return false
+        }
+        return url.standardized.absoluteString.hasPrefix(allowedDownloadPrefix)
+    }
+
+    static func isAllowedReleasePageURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "github.com",
+              !url.pathComponents.contains("..") else {
+            return false
+        }
+        return url.standardized.absoluteString.hasPrefix(allowedReleasePagePrefix)
     }
 
     static func extractSHA256(from digest: String?) -> String? {
@@ -494,12 +520,18 @@ final class UpdateChecker {
         request.setValue("TesserGrid/\(currentVersionString)", forHTTPHeaderField: "User-Agent")
 
         let fallbackTotalBytes = release.assetSizeBytes.map { Int64($0) }
+        let downloadID = UUID()
+        activeDownloadID = downloadID
         let coordinator = UpdateDownloadCoordinator(
             destinationURL: destinationURL,
             maxBytes: Self.maxDownloadBytes,
             fallbackTotalBytes: fallbackTotalBytes
         ) { [weak self] downloadedBytes, totalBytes in
-            guard let self else { return }
+            guard let self,
+                  self.activeDownloadID == downloadID,
+                  case .downloading = self.status else {
+                return
+            }
             let progress: Double? = (totalBytes.map { $0 > 0 ? min(1.0, Double(downloadedBytes) / Double($0)) : nil } ?? nil)
             self.status = .downloading(
                 release,
@@ -510,6 +542,9 @@ final class UpdateChecker {
         }
         activeDownloadCoordinator = coordinator
         defer {
+            if activeDownloadID == downloadID {
+                activeDownloadID = nil
+            }
             if activeDownloadCoordinator === coordinator {
                 activeDownloadCoordinator = nil
             }
@@ -858,11 +893,6 @@ private final class UpdateDownloadCoordinator: NSObject, URLSessionDownloadDeleg
                 try fm.removeItem(at: destinationURL)
             }
             try fm.moveItem(at: location, to: destinationURL)
-            let finalSize = ((try? fm.attributesOfItem(atPath: destinationURL.path)[.size]) as? NSNumber)?.int64Value ?? 0
-            let callback = onProgress
-            Task { @MainActor in
-                callback(finalSize, finalSize > 0 ? finalSize : self.fallbackTotalBytes)
-            }
             finish(with: .success(()))
         } catch {
             finish(with: .failure(error))

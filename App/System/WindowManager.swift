@@ -121,6 +121,10 @@ final class WindowManager {
                 guard let self, let app = activated else { return }
                 if app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
                     self.lastExternalApplication = app
+                    if let bid = app.bundleIdentifier?.lowercased(),
+                       self.observedRuleBundleIDs.contains(bid) {
+                        self.attachAXObserverIfNeeded(for: app)
+                    }
                     self.onExternalAppActivated?()
                 }
             }
@@ -407,7 +411,7 @@ final class WindowManager {
         spaceID: String? = nil,
         excludingBundleIDs excluded: Set<String> = []
     ) -> SnapTarget? {
-        guard let primaryFrame = frame(of: primary) else { return nil }
+        guard isResizable(primary), let primaryFrame = frame(of: primary) else { return nil }
         let bounds = display.visibleFrameAX
         let primaryTarget = resolvedSnappedTarget(
             for: primary,
@@ -427,7 +431,8 @@ final class WindowManager {
         guard desiredNeighborTarget != primaryTarget else { return nil }
         let desiredNeighborRect = FrameCalculator.rect(for: desiredNeighborTarget, in: layout, containerRect: bounds)
 
-        // Gather candidate windows from tracked snapped entries + visible on-screen windows on this display
+        // Gather candidate windows from tracked snapped entries + visible on-screen windows on this display,
+        // filtering out non-resizable windows and windows occupying `primaryTarget` behind `primary`.
         var candidates: [(window: ManagedWindow, target: SnapTarget, rect: CGRect)] = []
         var seenKeys: Set<WindowKey> = [primary.key]
 
@@ -440,6 +445,7 @@ final class WindowManager {
         ) {
             guard seenKeys.insert(entry.window.key).inserted else { continue }
             let clamped = layout.clamped(entry.target)
+            guard clamped != primaryTarget, isResizable(entry.window) else { continue }
             let rect = FrameCalculator.rect(for: clamped, in: layout, containerRect: bounds)
             candidates.append((entry.window, clamped, rect))
         }
@@ -447,14 +453,25 @@ final class WindowManager {
         for (visible, winFrame) in visibleStandardWindowsWithFrames(on: display, excludingBundleIDs: excluded) {
             guard seenKeys.insert(visible.key).inserted else { continue }
             let target = FrameCalculator.nearestTarget(for: winFrame, in: layout, containerRect: bounds)
+            guard target != primaryTarget, isResizable(visible) else { continue }
             let rect = FrameCalculator.rect(for: target, in: layout, containerRect: bounds)
             candidates.append((visible, target, rect))
         }
 
-        // Prefer exact or strongly overlapping match for `desiredNeighborTarget`, else best directional neighbor
+        let isStrictlyInDirection: (CGRect) -> Bool = { rect in
+            switch direction {
+            case .left: rect.midX < primaryRect.midX - 2
+            case .right: rect.midX > primaryRect.midX + 2
+            case .up: rect.midY < primaryRect.midY - 2
+            case .down: rect.midY > primaryRect.midY + 2
+            }
+        }
+
+        // Prefer exact or strongly overlapping directional match for `desiredNeighborTarget`, else nearest directional neighbor
         let chosen: (window: ManagedWindow, target: SnapTarget, rect: CGRect)? =
-            candidates.first(where: { $0.target == desiredNeighborTarget })
+            candidates.first(where: { $0.target == desiredNeighborTarget && isStrictlyInDirection($0.rect) })
             ?? candidates.first(where: { candidate in
+                guard isStrictlyInDirection(candidate.rect) else { return false }
                 let inter = candidate.rect.intersection(desiredNeighborRect)
                 guard !inter.isNull else { return false }
                 let desiredArea = max(1, desiredNeighborRect.width * desiredNeighborRect.height)
@@ -540,16 +557,26 @@ final class WindowManager {
         }
         attachAXObserverIfNeeded(for: app)
 
-        // Poll briefly for the launched app's initial window in case it opened before AXObserver attached
+        // Poll briefly for the launched app's initial window and retry AXObserver attachment
+        // for apps (e.g. Electron/Chromium) whose AX server initializes asynchronously after launch.
         Task { @MainActor [weak self] in
-            for delayMs in [180, 350, 600] {
+            var appliedAnyWindow = false
+            for delayMs in [180, 350, 600, 1000] {
                 try? await Task.sleep(for: .milliseconds(delayMs))
                 guard let self, !app.isTerminated else { return }
-                let windows = self.standardResizableWindows(for: app)
-                if !windows.isEmpty {
-                    for win in windows {
-                        self.emitRuleCandidateIfUnseen(win)
+                if self.axObserversByPID[app.processIdentifier] == nil {
+                    self.attachAXObserverIfNeeded(for: app)
+                }
+                if !appliedAnyWindow {
+                    let windows = self.standardResizableWindows(for: app)
+                    if !windows.isEmpty {
+                        appliedAnyWindow = true
+                        for win in windows {
+                            self.emitRuleCandidateIfUnseen(win)
+                        }
                     }
+                }
+                if appliedAnyWindow && self.axObserversByPID[app.processIdentifier] != nil {
                     return
                 }
             }
@@ -735,7 +762,8 @@ final class WindowManager {
         in layout: GridLayout,
         on display: DisplayInfo,
         spaceID: String? = nil,
-        overrideUndoFrame: CGRect? = nil
+        overrideUndoFrame: CGRect? = nil,
+        trackSnappedState: Bool = true
     ) -> Bool {
         guard isResizable(window) else { return false }
 
@@ -757,16 +785,20 @@ final class WindowManager {
             constrainingTo: display.visibleFrameAX
         )
         if applied {
-            recordSnappedEntry(
-                SnappedWindowEntry(
-                    window: window,
-                    displayID: display.id,
-                    spaceID: spaceID,
-                    target: clampedTarget,
-                    originalSize: priorOriginalSize
-                ),
-                for: window.key
-            )
+            if trackSnappedState {
+                recordSnappedEntry(
+                    SnappedWindowEntry(
+                        window: window,
+                        displayID: display.id,
+                        spaceID: spaceID,
+                        target: clampedTarget,
+                        originalSize: priorOriginalSize
+                    ),
+                    for: window.key
+                )
+            } else {
+                clearSnappedState(for: window)
+            }
         }
         return applied
     }
@@ -812,25 +844,31 @@ final class WindowManager {
         }
         snappedWindowOrder.removeAll { $0 == window.key }
 
-        let sizeDiffers = abs(liveFrame.width - originalSize.width) > 4.0
-            || abs(liveFrame.height - originalSize.height) > 4.0
+        var restoredSize = originalSize
+        if let bounds = display?.visibleFrameAX {
+            restoredSize.width = min(restoredSize.width, max(1, bounds.width))
+            restoredSize.height = min(restoredSize.height, max(1, bounds.height))
+        }
+
+        let sizeDiffers = abs(liveFrame.width - restoredSize.width) > 4.0
+            || abs(liveFrame.height - restoredSize.height) > 4.0
         guard sizeDiffers else { return false }
 
         // Keep horizontal grab proportion under the cursor so the window doesn't jump away from the pointer
         let fractionX: CGFloat = liveFrame.width > 1
             ? min(max((pointerLocation.x - liveFrame.minX) / liveFrame.width, 0.1), 0.9)
             : 0.5
-        var newOriginX = (pointerLocation.x - fractionX * originalSize.width).rounded()
+        var newOriginX = (pointerLocation.x - fractionX * restoredSize.width).rounded()
         var newOriginY = liveFrame.minY.rounded()
 
         if let bounds = display?.visibleFrameAX {
-            newOriginX = min(max(newOriginX, bounds.minX), max(bounds.minX, bounds.maxX - originalSize.width))
-            newOriginY = min(max(newOriginY, bounds.minY), max(bounds.minY, bounds.maxY - originalSize.height))
+            newOriginX = min(max(newOriginX, bounds.minX), max(bounds.minX, bounds.maxX - restoredSize.width))
+            newOriginY = min(max(newOriginY, bounds.minY), max(bounds.minY, bounds.maxY - restoredSize.height))
         }
 
         let restoredFrame = CGRect(
             origin: CGPoint(x: newOriginX, y: newOriginY),
-            size: originalSize
+            size: restoredSize
         )
         return setFrame(
             restoredFrame,
@@ -877,6 +915,10 @@ final class WindowManager {
             }
             guard frame(of: entry.window) != nil else {
                 staleKeys.append(key)
+                continue
+            }
+            if isMinimized(entry.window.element)
+                || booleanAttribute(Self.fullScreenAttribute, on: entry.window.element) == true {
                 continue
             }
             let clamped = layout.clamped(entry.target)

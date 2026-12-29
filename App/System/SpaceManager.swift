@@ -293,6 +293,7 @@ final class SpaceManager {
     }
 
     private var pendingSwitchTask: Task<Void, Never>?
+    private var syntheticDragGeneration: UInt64 = 0
 
     /// Returns whether macOS Mission Control's built-in "Switch to Desktop N" shortcut is enabled
     /// for `space`, enabling 1-hop direct jumps across any monitor.
@@ -396,8 +397,28 @@ final class SpaceManager {
             onCompleted(.spaceNotFound)
             return
         }
-        if target.isCurrent {
+
+        let isSameDisplay = displayCount <= 1
+            || target.displayID == "Main"
+            || (activeDisplayID?.uppercased() == target.displayID.uppercased())
+
+        // Verify whether the window is genuinely already on `target` (multi-monitor setups have
+        // `isCurrent == true` on every connected display's active Space).
+        if let wid = windowID,
+           target.cgSpaceID > 0,
+           let currentSpaces = CGSSpaceBridge.spaceIDs(forWindowID: wid),
+           currentSpaces.contains(target.cgSpaceID) {
             onCompleted(.alreadyOnTargetSpace)
+            return
+        }
+        if target.isCurrent {
+            if isSameDisplay {
+                onCompleted(.alreadyOnTargetSpace)
+                return
+            }
+            // Target Space is already the visible active Space on another monitor: no Space switch needed;
+            // caller can snap/move the window directly onto that display.
+            onCompleted(.movedDirectly(followed: followWindow))
             return
         }
 
@@ -429,6 +450,7 @@ final class SpaceManager {
             guard !followWindow, let originSpace else { return nil }
             return resolveSwitchPlan(
                 to: originSpace,
+                fromSpace: target,
                 activeDisplayID: activeDisplayID,
                 displayCount: displayCount
             )
@@ -438,11 +460,19 @@ final class SpaceManager {
         let savedCursor = CGEvent(source: nil)?.location
 
         pendingSwitchTask?.cancel()
+        syntheticDragGeneration &+= 1
+        let generation = syntheticDragGeneration
         onSyntheticDragStateChanged(true)
 
         pendingSwitchTask = Task { @MainActor in
+            var mouseIsDown = false
             defer {
-                onSyntheticDragStateChanged(false)
+                if mouseIsDown {
+                    Self.postMouseEvent(type: .leftMouseUp, at: grabPoint)
+                }
+                if self.syntheticDragGeneration == generation {
+                    onSyntheticDragStateChanged(false)
+                }
             }
 
             // Wait briefly for physically held hotkey modifiers (e.g. ⇧⌥2) to release before grabbing titlebar
@@ -465,17 +495,35 @@ final class SpaceManager {
 
             Self.postMouseEvent(type: .mouseMoved, at: grabPoint)
             try? await Task.sleep(for: .milliseconds(15))
+            guard !Task.isCancelled else {
+                onCompleted(.failed)
+                return
+            }
+
             Self.postMouseEvent(type: .leftMouseDown, at: grabPoint)
+            mouseIsDown = true
             try? await Task.sleep(for: .milliseconds(25))
+            guard !Task.isCancelled else {
+                onCompleted(.failed)
+                return
+            }
+
             Self.postMouseEvent(
                 type: .leftMouseDragged,
                 at: CGPoint(x: grabPoint.x + 2, y: grabPoint.y)
             )
             try? await Task.sleep(for: .milliseconds(35))
+            guard !Task.isCancelled else {
+                onCompleted(.failed)
+                return
+            }
 
             let count = max(1, switchPlan.repeatCount)
             for idx in 0..<count {
-                guard !Task.isCancelled else { break }
+                guard !Task.isCancelled else {
+                    onCompleted(.failed)
+                    return
+                }
                 Self.postKeyboardShortcut(switchPlan.shortcut)
                 if idx + 1 < count {
                     try? await Task.sleep(for: .milliseconds(220))
@@ -485,9 +533,15 @@ final class SpaceManager {
             // Let Mission Control complete its Space transition before releasing the window
             try? await Task.sleep(for: .milliseconds(280))
             Self.postMouseEvent(type: .leftMouseUp, at: grabPoint)
+            mouseIsDown = false
             if let savedCursor {
                 try? await Task.sleep(for: .milliseconds(20))
                 Self.postMouseEvent(type: .mouseMoved, at: savedCursor)
+            }
+
+            guard !Task.isCancelled else {
+                onCompleted(.failed)
+                return
             }
 
             if !followWindow, let returnPlan {
@@ -502,13 +556,19 @@ final class SpaceManager {
                 }
             }
 
+            guard !Task.isCancelled else {
+                onCompleted(.failed)
+                return
+            }
+
             self.refresh()
             onCompleted(.movedViaDragAndSwitch(followed: followWindow || returnPlan == nil))
         }
     }
 
-    private func resolveSwitchPlan(
+    func resolveSwitchPlan(
         to target: SpaceInfo,
+        fromSpace: SpaceInfo? = nil,
         activeDisplayID: String?,
         displayCount: Int
     ) -> (shortcut: MissionControlShortcut, repeatCount: Int)? {
@@ -523,7 +583,7 @@ final class SpaceManager {
 
         if isSameDisplay,
            let targetIndex = target.desktopIndex,
-           let currentSpace = snapshot.activeSpace(forDisplayID: target.displayID),
+           let currentSpace = fromSpace ?? snapshot.activeSpace(forDisplayID: target.displayID),
            let currentIndex = currentSpace.desktopIndex {
             let delta = targetIndex - currentIndex
             guard delta != 0 else { return nil }

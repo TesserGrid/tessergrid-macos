@@ -1863,6 +1863,17 @@
         }
       }
     },
+    "Disconnected Monitor": {
+      "comment": "Fallback label in App Rules monitor picker for a saved monitor that is currently disconnected",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor Desconectado"
+          }
+        }
+      }
+    },
     "Display": {
       "localizations": {
         "pt-BR": {
@@ -5788,6 +5799,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bloco %lld"
+          }
+        }
+      }
+    },
+    "Tile %lld, key %@": {
+      "comment": "VoiceOver label for a Quick Snap Overlay tile",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloco %1$lld, tecla %2$@"
           }
         }
       }

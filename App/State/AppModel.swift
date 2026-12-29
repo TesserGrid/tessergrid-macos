@@ -58,8 +58,12 @@ final class AppModel {
         set {
             guard state.settings.isPaused != newValue else { return }
             state.settings.isPaused = newValue
+            if newValue {
+                overlayController.dismissQuickSnapPicker(invokeCancel: false)
+            }
             persist()
             hotkeyManager.setAppPaused(newValue)
+            syncFailedShortcutState()
             syncDragMonitorState()
             syncObservedWindowRules()
         }
@@ -209,7 +213,7 @@ final class AppModel {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in
+            MainActor.assumeIsolated {
                 self?.flushPendingPersist()
             }
         }
@@ -597,7 +601,7 @@ final class AppModel {
     /// Moves the currently focused external window to the macOS Desktop Space identified by `spaceID`.
     /// Respects `followWindowToDesktop` and `realignWindowOnDesktopMove`, showing a Liquid Glass toast HUD.
     func moveFrontWindowToDesktopSpace(id spaceID: String, showFeedback: Bool = true) {
-        guard ensureAccessibility() else { return }
+        guard ensureAccessibility(), !state.settings.isPaused else { return }
         dragMonitor?.cancelPendingSettle()
 
         guard let window = frontmostWindow(),
@@ -649,13 +653,23 @@ final class AppModel {
                 case .movedDirectly(let followed), .movedViaDragAndSwitch(let followed):
                     let destLayout = self.state.layout(forDisplayID: targetDisplay.id, spaceID: spaceID)
                     if realignOnDestination {
-                        let destinationTarget: SnapTarget = sourceLayout.kind == destLayout.kind
-                            ? destLayout.clamped(sourceTarget)
-                            : FrameCalculator.nearestTarget(
-                                for: currentFrame,
+                        let destinationTarget: SnapTarget
+                        if sourceLayout.kind == destLayout.kind {
+                            destinationTarget = destLayout.clamped(sourceTarget)
+                        } else {
+                            let projected = sourceDisplay.id == targetDisplay.id
+                                ? currentFrame
+                                : Self.projectFrame(
+                                    currentFrame,
+                                    from: sourceDisplay.visibleFrameAX,
+                                    to: targetDisplay.visibleFrameAX
+                                )
+                            destinationTarget = FrameCalculator.nearestTarget(
+                                for: projected,
                                 in: destLayout,
                                 containerRect: targetDisplay.visibleFrameAX
                             )
+                        }
                         _ = self.windowManager.snap(
                             window,
                             to: destinationTarget,
@@ -663,6 +677,30 @@ final class AppModel {
                             on: targetDisplay,
                             spaceID: spaceID,
                             overrideUndoFrame: currentFrame
+                        )
+                    } else if sourceDisplay.id != targetDisplay.id {
+                        let dstBounds = targetDisplay.visibleFrameAX
+                        let projected = Self.projectFrame(
+                            currentFrame,
+                            from: sourceDisplay.visibleFrameAX,
+                            to: dstBounds
+                        )
+                        let clampedWidth = min(currentFrame.width, max(1, dstBounds.width))
+                        let clampedHeight = min(currentFrame.height, max(1, dstBounds.height))
+                        let originX = min(max(projected.minX, dstBounds.minX), max(dstBounds.minX, dstBounds.maxX - clampedWidth))
+                        let originY = min(max(projected.minY, dstBounds.minY), max(dstBounds.minY, dstBounds.maxY - clampedHeight))
+                        let movedFrame = CGRect(x: originX.rounded(), y: originY.rounded(), width: clampedWidth, height: clampedHeight)
+                        _ = self.windowManager.setFrame(
+                            movedFrame,
+                            for: window,
+                            recordUndo: true,
+                            overrideUndoFrame: currentFrame,
+                            constrainingTo: dstBounds
+                        )
+                        self.windowManager.updateTrackedSpace(
+                            for: window,
+                            displayID: targetDisplay.id,
+                            spaceID: spaceID
                         )
                     } else {
                         self.windowManager.updateTrackedSpace(
@@ -702,7 +740,7 @@ final class AppModel {
 
     /// Moves the frontmost window to the next (`step = +1`) or previous (`step = -1`) Desktop on its display.
     func moveFrontWindowToAdjacentDesktop(step: Int, showFeedback: Bool = true) {
-        guard ensureAccessibility() else { return }
+        guard ensureAccessibility(), !state.settings.isPaused else { return }
         guard let window = frontmostWindow(),
               let frame = windowManager.frame(of: window),
               let display = displayManager.display(forAXWindowFrame: frame) ?? displayManager.primaryDisplay else {
@@ -729,6 +767,7 @@ final class AppModel {
         appNameOverride: String? = nil,
         showFeedback: Bool = true
     ) -> Bool {
+        guard !state.settings.isPaused else { return false }
         guard var targetWorkspace = state.logicalWorkspaces.first(where: { $0.id == workspaceID }) else {
             return false
         }
@@ -975,7 +1014,7 @@ final class AppModel {
     }
 
     func snapFrontWindow(to target: SnapTarget, showFeedback: Bool = false) {
-        guard ensureAccessibility() else { return }
+        guard ensureAccessibility(), !state.settings.isPaused else { return }
         dragMonitor?.cancelPendingSettle()
         guard let window = frontmostWindow(),
               let display = displayForWindow(window) else {
@@ -1094,7 +1133,7 @@ final class AppModel {
     }
 
     func centerFrontWindow(showFeedback: Bool = false) {
-        guard ensureAccessibility() else { return }
+        guard ensureAccessibility(), !state.settings.isPaused else { return }
         dragMonitor?.cancelPendingSettle()
         guard let window = frontmostWindow(),
               let display = displayForWindow(window) else {
@@ -1243,9 +1282,10 @@ final class AppModel {
 
         guard let display = targetDisplay else { return false }
         let spaceID = activeSpaceID(forDisplayID: display.id)
+        let activeLayoutForDisplay = state.layout(forDisplayID: display.id, spaceID: spaceID)
         let layout: GridLayout = rule.layoutID.flatMap { lid in
             state.layouts.first(where: { $0.id == lid })
-        } ?? state.layout(forDisplayID: display.id, spaceID: spaceID)
+        } ?? activeLayoutForDisplay
 
         let clampedIndex = min(max(rule.tileIndex, 1), max(1, layout.tileCount))
         guard let target = FrameCalculator.tileTarget(
@@ -1256,7 +1296,16 @@ final class AppModel {
             return false
         }
 
-        return windowManager.snap(window, to: target, in: layout, on: display, spaceID: spaceID)
+        // Only track snapped state when the rule uses the display's active layout so later layout/display
+        // realignments do not clamp a rule-specific target against an unrelated active grid.
+        return windowManager.snap(
+            window,
+            to: target,
+            in: layout,
+            on: display,
+            spaceID: spaceID,
+            trackSnappedState: layout.id == activeLayoutForDisplay.id
+        )
     }
 
     private func syncObservedWindowRules() {
@@ -1276,7 +1325,7 @@ final class AppModel {
     /// Moves the frontmost window to the next (`step = +1`) or previous (`step = -1`) connected display,
     /// mapping its relative position cleanly into the destination display's active grid layout.
     func moveFrontWindowToAdjacentDisplay(step: Int, showFeedback: Bool = false) {
-        guard ensureAccessibility() else { return }
+        guard ensureAccessibility(), !state.settings.isPaused else { return }
         dragMonitor?.cancelPendingSettle()
         guard let window = frontmostWindow(),
               let currentFrame = windowManager.frame(of: window),
@@ -1299,18 +1348,11 @@ final class AppModel {
         if sourceLayout.kind == destLayout.kind {
             destinationTarget = destLayout.clamped(sourceTarget)
         } else {
-            // Translate normalized relative rect from source display into destination display
-            let srcBounds = sourceDisplay.visibleFrameAX
             let dstBounds = destinationDisplay.visibleFrameAX
-            let normX = srcBounds.width > 0 ? (currentFrame.minX - srcBounds.minX) / srcBounds.width : 0
-            let normY = srcBounds.height > 0 ? (currentFrame.minY - srcBounds.minY) / srcBounds.height : 0
-            let normW = srcBounds.width > 0 ? currentFrame.width / srcBounds.width : 0.5
-            let normH = srcBounds.height > 0 ? currentFrame.height / srcBounds.height : 0.5
-            let projected = CGRect(
-                x: dstBounds.minX + normX * dstBounds.width,
-                y: dstBounds.minY + normY * dstBounds.height,
-                width: max(1, normW * dstBounds.width),
-                height: max(1, normH * dstBounds.height)
+            let projected = Self.projectFrame(
+                currentFrame,
+                from: sourceDisplay.visibleFrameAX,
+                to: dstBounds
             )
             destinationTarget = FrameCalculator.nearestTarget(
                 for: projected,
@@ -1333,7 +1375,7 @@ final class AppModel {
     }
 
     func undoLastSnap(showFeedback: Bool = false) {
-        guard ensureAccessibility() else { return }
+        guard ensureAccessibility(), !state.settings.isPaused else { return }
         dragMonitor?.cancelPendingSettle()
         guard let window = frontmostWindow() else {
             return
@@ -1533,6 +1575,7 @@ final class AppModel {
     /// raises its assigned apps (optionally hiding non-assigned apps with zero Space-switch delay),
     /// and displays a brief Liquid Glass confirmation toast.
     func activateLogicalWorkspace(id: UUID, showFeedback: Bool = true) {
+        guard !state.settings.isPaused else { return }
         guard let workspace = state.logicalWorkspaces.first(where: { $0.id == id }) else { return }
         let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay
 
@@ -1877,7 +1920,8 @@ final class AppModel {
         persist()
 
         if let targetDisplay {
-            let shouldRealign = targetSpaceID == nil || targetSpaceID == activeSpaceID(forDisplayID: targetDisplay.id)
+            let shouldRealign = !state.settings.isPaused
+                && (targetSpaceID == nil || targetSpaceID == activeSpaceID(forDisplayID: targetDisplay.id))
             if shouldRealign {
                 windowManager.realignSnappedWindows(
                     on: targetDisplay,
@@ -1908,7 +1952,9 @@ final class AppModel {
         let updatedLayout = state.layout(forDisplayID: displayID, spaceID: resolvedSpaceID)
         persist()
 
-        if let targetDisplay, resolvedSpaceID == activeSpaceID(forDisplayID: targetDisplay.id) {
+        if let targetDisplay,
+           !state.settings.isPaused,
+           resolvedSpaceID == activeSpaceID(forDisplayID: targetDisplay.id) {
             windowManager.realignSnappedWindows(
                 on: targetDisplay,
                 spaceID: resolvedSpaceID,
@@ -1992,6 +2038,7 @@ final class AppModel {
     // MARK: - Windows (Editor & Settings)
 
     func openSettings(initialTab: SettingsTab? = nil) {
+        overlayController.dismissQuickSnapPicker(invokeCancel: false)
         settingsController.show(model: self, initialTab: initialTab)
     }
 
@@ -2047,7 +2094,8 @@ final class AppModel {
                 self.state.upsertLayout(savedLayout)
                 self.state.assign(layoutID: savedLayout.id, toDisplayID: savedDisplay.id, spaceID: targetSpaceID)
                 self.persist()
-                if targetSpaceID == nil || targetSpaceID == self.activeSpaceID(forDisplayID: savedDisplay.id) {
+                if !self.state.settings.isPaused,
+                   targetSpaceID == nil || targetSpaceID == self.activeSpaceID(forDisplayID: savedDisplay.id) {
                     self.windowManager.realignSnappedWindows(
                         on: savedDisplay,
                         spaceID: targetSpaceID ?? self.activeSpaceID(forDisplayID: savedDisplay.id),
@@ -2063,7 +2111,8 @@ final class AppModel {
                 let previousLayout = self.state.layout(forDisplayID: savedDisplay.id, spaceID: targetSpaceID)
                 self.state.upsertLayout(savedLayout)
                 self.persist()
-                if previousLayout.id == savedLayout.id,
+                if !self.state.settings.isPaused,
+                   previousLayout.id == savedLayout.id,
                    targetSpaceID == nil || targetSpaceID == self.activeSpaceID(forDisplayID: savedDisplay.id) {
                     self.windowManager.realignSnappedWindows(
                         on: savedDisplay,
@@ -2158,7 +2207,7 @@ final class AppModel {
         showFeedback: Bool,
         _ transform: (SnapTarget, GridLayout, CGRect) -> SnapTarget
     ) {
-        guard ensureAccessibility() else { return }
+        guard ensureAccessibility(), !state.settings.isPaused else { return }
         dragMonitor?.cancelPendingSettle()
         guard let window = frontmostWindow(),
               let currentFrame = windowManager.frame(of: window),
@@ -2233,7 +2282,8 @@ final class AppModel {
         persist(deferred: deferPersist)
 
         if let targetDisplay {
-            if targetSpaceID == nil || targetSpaceID == activeSpaceID(forDisplayID: targetDisplay.id) {
+            if !state.settings.isPaused,
+               targetSpaceID == nil || targetSpaceID == activeSpaceID(forDisplayID: targetDisplay.id) {
                 windowManager.realignSnappedWindows(
                     on: targetDisplay,
                     spaceID: targetSpaceID ?? activeSpaceID(forDisplayID: targetDisplay.id),
@@ -2250,6 +2300,20 @@ final class AppModel {
                 )
             }
         }
+    }
+
+    /// Projects a window rectangle proportionally from `srcBounds` into `dstBounds` across displays.
+    static func projectFrame(_ frame: CGRect, from srcBounds: CGRect, to dstBounds: CGRect) -> CGRect {
+        let normX = srcBounds.width > 0 ? (frame.minX - srcBounds.minX) / srcBounds.width : 0
+        let normY = srcBounds.height > 0 ? (frame.minY - srcBounds.minY) / srcBounds.height : 0
+        let normW = srcBounds.width > 0 ? frame.width / srcBounds.width : 0.5
+        let normH = srcBounds.height > 0 ? frame.height / srcBounds.height : 0.5
+        return CGRect(
+            x: dstBounds.minX + normX * dstBounds.width,
+            y: dstBounds.minY + normY * dstBounds.height,
+            width: max(1, normW * dstBounds.width),
+            height: max(1, normH * dstBounds.height)
+        )
     }
 
     private func ensureAccessibility() -> Bool {

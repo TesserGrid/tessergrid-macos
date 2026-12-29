@@ -298,6 +298,14 @@ struct GridOverlayView: View {
                                 viewModel.onQuickSnapTileSelected?(tileTarget)
                             }
                         }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(String(localized: "Tile \(tile.displayIndex), key \(keyLabel)", comment: "VoiceOver label for a Quick Snap Overlay tile"))
+                        .accessibilityAddTraits(isCovered ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction {
+                            if let tileTarget {
+                                viewModel.onQuickSnapTileSelected?(tileTarget)
+                            }
+                        }
                         .animation(appearAnimation, value: isCovered)
                 }
 

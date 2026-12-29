@@ -95,7 +95,9 @@ enum KeyboardLayoutTranslator {
             return cached
         }
         let resolved: String
-        if let translated = translateWithCurrentLayout(keyCode: UInt16(keyCode)), !translated.isEmpty {
+        if let code16 = UInt16(exactly: keyCode),
+           let translated = translateWithCurrentLayout(keyCode: code16),
+           !translated.isEmpty {
             resolved = translated
         } else {
             resolved = ShortcutBinding.keyLabel(for: keyCode)
@@ -151,6 +153,8 @@ final class HotkeyManager {
     private nonisolated(unsafe) var eventHandlerRef: EventHandlerRef?
     private nonisolated(unsafe) var retainedBridge: Unmanaged<HotkeyBridge>?
     private nonisolated(unsafe) var registeredRefs: [EventHotKeyRef] = []
+    /// Monotonically increasing Carbon hotkey ID to prevent stale async callbacks from firing newly registered actions.
+    private var nextHotKeyID: UInt32 = 1
     private var idToAction: [UInt32: ShortcutAction] = [:]
     private var idToWorkspaceID: [UInt32: UUID] = [:]
     private var idToWorkspaceMoveID: [UInt32: UUID] = [:]
@@ -226,6 +230,11 @@ final class HotkeyManager {
 
     func handleHotKeyPressed(id: UInt32) {
         guard !isPaused else { return }
+        if isAppPaused {
+            guard idToAction[id] == .togglePause else { return }
+            onAction?(.togglePause)
+            return
+        }
         if let action = idToAction[id] {
             onAction?(action)
         } else if let workspaceID = idToWorkspaceID[id] {
@@ -237,6 +246,15 @@ final class HotkeyManager {
         } else if let spaceMoveID = idToSpaceMoveID[id] {
             onSpaceMoveShortcut?(spaceMoveID)
         }
+    }
+
+    private func allocateHotKeyID() -> UInt32 {
+        let allocated = nextHotKeyID
+        nextHotKeyID &+= 1
+        if nextHotKeyID == 0 {
+            nextHotKeyID = 1
+        }
+        return allocated
     }
 
     // MARK: - Private
@@ -308,10 +326,10 @@ final class HotkeyManager {
         var failedSpaces: Set<String> = []
         var failedSpaceMoves: Set<String> = []
 
-        var nextID: UInt32 = 1
         for action in ShortcutAction.allCases {
             guard let binding = bindings[action], !binding.modifiers.isEmpty else { continue }
-            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: nextID)
+            let id = allocateHotKeyID()
+            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: id)
             var ref: EventHotKeyRef?
             let status = RegisterEventHotKey(
                 binding.keyCode,
@@ -323,8 +341,7 @@ final class HotkeyManager {
             )
             if status == noErr, let ref {
                 registeredRefs.append(ref)
-                idToAction[nextID] = action
-                nextID += 1
+                idToAction[id] = action
             } else {
                 failed.insert(action)
                 Self.logger.warning(
@@ -335,7 +352,8 @@ final class HotkeyManager {
 
         for workspaceID in workspaceBindings.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
             guard let binding = workspaceBindings[workspaceID], !binding.modifiers.isEmpty else { continue }
-            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: nextID)
+            let id = allocateHotKeyID()
+            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: id)
             var ref: EventHotKeyRef?
             let status = RegisterEventHotKey(
                 binding.keyCode,
@@ -347,8 +365,7 @@ final class HotkeyManager {
             )
             if status == noErr, let ref {
                 registeredRefs.append(ref)
-                idToWorkspaceID[nextID] = workspaceID
-                nextID += 1
+                idToWorkspaceID[id] = workspaceID
             } else {
                 failedWorkspaces.insert(workspaceID)
                 Self.logger.warning(
@@ -359,7 +376,8 @@ final class HotkeyManager {
 
         for workspaceID in workspaceMoveBindings.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
             guard let binding = workspaceMoveBindings[workspaceID], !binding.modifiers.isEmpty else { continue }
-            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: nextID)
+            let id = allocateHotKeyID()
+            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: id)
             var ref: EventHotKeyRef?
             let status = RegisterEventHotKey(
                 binding.keyCode,
@@ -371,8 +389,7 @@ final class HotkeyManager {
             )
             if status == noErr, let ref {
                 registeredRefs.append(ref)
-                idToWorkspaceMoveID[nextID] = workspaceID
-                nextID += 1
+                idToWorkspaceMoveID[id] = workspaceID
             } else {
                 failedWorkspaceMoves.insert(workspaceID)
                 Self.logger.warning(
@@ -383,7 +400,8 @@ final class HotkeyManager {
 
         for spaceID in spaceBindings.keys.sorted() {
             guard let binding = spaceBindings[spaceID], !binding.modifiers.isEmpty else { continue }
-            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: nextID)
+            let id = allocateHotKeyID()
+            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: id)
             var ref: EventHotKeyRef?
             let status = RegisterEventHotKey(
                 binding.keyCode,
@@ -395,8 +413,7 @@ final class HotkeyManager {
             )
             if status == noErr, let ref {
                 registeredRefs.append(ref)
-                idToSpaceID[nextID] = spaceID
-                nextID += 1
+                idToSpaceID[id] = spaceID
             } else {
                 failedSpaces.insert(spaceID)
                 Self.logger.warning(
@@ -407,7 +424,8 @@ final class HotkeyManager {
 
         for spaceID in spaceMoveBindings.keys.sorted() {
             guard let binding = spaceMoveBindings[spaceID], !binding.modifiers.isEmpty else { continue }
-            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: nextID)
+            let id = allocateHotKeyID()
+            let hotKeyID = EventHotKeyID(signature: tesserGridHotKeySignature, id: id)
             var ref: EventHotKeyRef?
             let status = RegisterEventHotKey(
                 binding.keyCode,
@@ -419,8 +437,7 @@ final class HotkeyManager {
             )
             if status == noErr, let ref {
                 registeredRefs.append(ref)
-                idToSpaceMoveID[nextID] = spaceID
-                nextID += 1
+                idToSpaceMoveID[id] = spaceID
             } else {
                 failedSpaceMoves.insert(spaceID)
                 Self.logger.warning(
