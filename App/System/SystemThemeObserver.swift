@@ -63,7 +63,10 @@ final class SystemThemeObserver {
     }
 
     func refresh() {
-        accentColor = Self.resolveAccentColor()
+        let resolved = Self.resolveAccentColor()
+        if resolved != accentColor {
+            accentColor = resolved
+        }
     }
 
     private static func resolveAccentColor() -> Color {

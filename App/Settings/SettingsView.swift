@@ -56,7 +56,7 @@ struct SettingsView: View {
             refreshWorkspacesCaches()
         }
         .onChange(of: navigation.selectedTab) { _, newTab in
-            if newTab == .grid || newTab == .workspaces || newTab == .appRules {
+            if newTab == .grid || newTab == .workspaces || newTab == .appRules || newTab == .excludedApps {
                 syncDisplayAndSpaceSelection()
                 refreshWorkspacesCaches()
             }
@@ -98,6 +98,7 @@ struct SettingsView: View {
         .onDisappear {
             navigation.clearRecording()
             model.setHotkeysPaused(false)
+            model.flushPendingPersist()
         }
         .alert("Reset All Options to Defaults?", isPresented: $showResetOptionsConfirmation) {
             Button("Reset Options", role: .destructive) {
@@ -218,10 +219,15 @@ struct SettingsView: View {
                         Slider(
                             value: Binding(
                                 get: { Double(model.dragActivationDelayMs) },
-                                set: { model.dragActivationDelayMs = Int($0.rounded()) }
+                                set: { model.setDragActivationDelayMs(Int($0.rounded()), deferPersist: true) }
                             ),
                             in: 0...500,
-                            step: 25
+                            step: 25,
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    model.flushPendingPersist()
+                                }
+                            }
                         ) {
                             Text("Overlay Activation Delay")
                         }
@@ -254,7 +260,19 @@ struct SettingsView: View {
                         Text("Divider Span Sensitivity")
                             .accessibilityHidden(true)
                         Spacer()
-                        Slider(value: $model.dividerSpanThreshold, in: 8...48, step: 2) {
+                        Slider(
+                            value: Binding(
+                                get: { model.dividerSpanThreshold },
+                                set: { model.setDividerSpanThreshold($0, deferPersist: true) }
+                            ),
+                            in: 8...48,
+                            step: 2,
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    model.flushPendingPersist()
+                                }
+                            }
+                        ) {
                             Text("Divider Span Sensitivity")
                         }
                         .labelsHidden()
@@ -296,7 +314,19 @@ struct SettingsView: View {
                     Text("Overlay Opacity")
                         .accessibilityHidden(true)
                     Spacer()
-                    Slider(value: $model.overlayOpacity, in: 0.4...1.0, step: 0.05) {
+                    Slider(
+                        value: Binding(
+                            get: { model.overlayOpacity },
+                            set: { model.setOverlayOpacity($0, deferPersist: true) }
+                        ),
+                        in: 0.4...1.0,
+                        step: 0.05,
+                        onEditingChanged: { editing in
+                            if !editing {
+                                model.flushPendingPersist()
+                            }
+                        }
+                    ) {
                         Text("Overlay Opacity")
                     }
                     .labelsHidden()
@@ -684,10 +714,15 @@ struct SettingsView: View {
                     Slider(
                         value: Binding(
                             get: { layout.cellGap },
-                            set: { model.setWindowGap($0, for: targetDisplay, scope: assignmentScope) }
+                            set: { model.setWindowGap($0, for: targetDisplay, scope: assignmentScope, deferPersist: true) }
                         ),
                         in: 0...48,
-                        step: 2
+                        step: 2,
+                        onEditingChanged: { editing in
+                            if !editing {
+                                model.flushPendingPersist()
+                            }
+                        }
                     ) {
                         Text("Window Gap")
                     }
@@ -708,10 +743,15 @@ struct SettingsView: View {
                     Slider(
                         value: Binding(
                             get: { layout.outerMargin },
-                            set: { model.setOuterMargin($0, for: targetDisplay, scope: assignmentScope) }
+                            set: { model.setOuterMargin($0, for: targetDisplay, scope: assignmentScope, deferPersist: true) }
                         ),
                         in: 0...48,
-                        step: 2
+                        step: 2,
+                        onEditingChanged: { editing in
+                            if !editing {
+                                model.flushPendingPersist()
+                            }
+                        }
                     ) {
                         Text("Screen Margin")
                     }
@@ -1386,10 +1426,7 @@ struct SettingsView: View {
         if let running = cachedAppNamesByBundleID[bundleID] {
             return running
         }
-        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return appURL.deletingPathExtension().lastPathComponent
-        }
-        return bundleID
+        return AppBundleMetadataCache.shared.appName(forBundleID: bundleID)
     }
 
     // MARK: - App Rules Tab (Per-App Auto-Snap Rules)
@@ -1587,7 +1624,8 @@ struct SettingsView: View {
             Section {
                 HStack(spacing: 10) {
                     Menu("Add Running App…") {
-                        let runningApps = runningExternalApps()
+                        let excluded = model.excludedBundleIDs
+                        let runningApps = cachedRunningApps.filter { !excluded.contains($0.bundleID) }
                         if runningApps.isEmpty {
                             Text("No other running apps found")
                         } else {
@@ -1687,26 +1725,7 @@ struct SettingsView: View {
     }
 
     private func resolvedAppIcon(forBundleID bundleID: String) -> NSImage {
-        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return NSWorkspace.shared.icon(forFile: appURL.path)
-        }
-        return NSWorkspace.shared.icon(for: .applicationBundle)
-    }
-
-    private func runningExternalApps() -> [(name: String, bundleID: String)] {
-        let ownBundle = Bundle.main.bundleIdentifier
-        let excluded = model.excludedBundleIDs
-        return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular }
-            .compactMap { app -> (String, String)? in
-                guard let bundleID = app.bundleIdentifier,
-                      bundleID != ownBundle,
-                      !excluded.contains(bundleID) else {
-                    return nil
-                }
-                return (app.localizedName ?? bundleID, bundleID)
-            }
-            .sorted { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
+        AppBundleMetadataCache.shared.appIcon(forBundleID: bundleID)
     }
 
     // MARK: - About Tab
@@ -1854,6 +1873,51 @@ struct SettingsView: View {
                 Label(title, systemImage: systemImage)
             }
         }
+    }
+}
+
+/// Memoizes LaunchServices app display names and file icons per bundle ID so SwiftUI Settings rows
+/// do not hit disk/LaunchServices on every re-render. Bounded to avoid unbounded memory growth.
+@MainActor
+private final class AppBundleMetadataCache {
+    static let shared = AppBundleMetadataCache()
+    private static let maxEntries = 256
+
+    private var namesByBundleID: [String: String] = [:]
+    private var iconsByBundleID: [String: NSImage] = [:]
+
+    func appName(forBundleID bundleID: String) -> String {
+        if let cached = namesByBundleID[bundleID] {
+            return cached
+        }
+        let resolved: String
+        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            resolved = appURL.deletingPathExtension().lastPathComponent
+        } else {
+            resolved = bundleID
+        }
+        if namesByBundleID.count >= Self.maxEntries {
+            namesByBundleID.removeAll(keepingCapacity: true)
+        }
+        namesByBundleID[bundleID] = resolved
+        return resolved
+    }
+
+    func appIcon(forBundleID bundleID: String) -> NSImage {
+        if let cached = iconsByBundleID[bundleID] {
+            return cached
+        }
+        let resolved: NSImage
+        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            resolved = NSWorkspace.shared.icon(forFile: appURL.path)
+        } else {
+            resolved = NSWorkspace.shared.icon(for: .applicationBundle)
+        }
+        if iconsByBundleID.count >= Self.maxEntries {
+            iconsByBundleID.removeAll(keepingCapacity: true)
+        }
+        iconsByBundleID[bundleID] = resolved
+        return resolved
     }
 }
 

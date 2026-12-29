@@ -85,10 +85,16 @@ final class WindowManager {
     private static let fullScreenAttribute = "AXFullScreen" as CFString
     /// Short IPC timeout (200ms) so unresponsive/hung apps never freeze the main actor or disable CGEventTap.
     private static let axMessagingTimeoutSeconds: Float = 0.20
+    /// Upper bound on remembered rule-applied window keys so long-running apps cannot grow unboundedly.
+    private static let maxRuleAppliedWindowKeys = 512
+    /// Upper bound on tracked snapped window entries before evicting oldest stale/overflow entries.
+    private static let maxSnappedWindowEntries = 256
 
     private var frameHistory = WindowFrameHistory<WindowKey>(maxEntriesPerWindow: 20, maxTrackedWindows: 200)
     private var snappedWindows: [WindowKey: SnappedWindowEntry] = [:]
+    private var snappedWindowOrder: [WindowKey] = []
     private var ruleAppliedWindowKeys: Set<WindowKey> = []
+    private var ruleAppliedWindowKeyOrder: [WindowKey] = []
     private var observedRuleBundleIDs: Set<String> = []
     private nonisolated(unsafe) var axObserversByPID: [pid_t: AXObserver] = [:]
     private nonisolated(unsafe) var retainedObserverBridge: Unmanaged<WindowRuleObserverBridge>?
@@ -166,7 +172,9 @@ final class WindowManager {
     /// Removes tracked snapped windows and undo history belonging to a terminated process.
     func pruneTrackedWindows(forPID pid: pid_t) {
         snappedWindows = snappedWindows.filter { $0.key.pid != pid }
+        snappedWindowOrder.removeAll { $0.pid == pid }
         ruleAppliedWindowKeys = ruleAppliedWindowKeys.filter { $0.pid != pid }
+        ruleAppliedWindowKeyOrder.removeAll { $0.pid == pid }
         frameHistory.clear { $0.pid == pid }
         detachAXObserver(forPID: pid)
         if lastExternalApplication?.processIdentifier == pid {
@@ -184,6 +192,9 @@ final class WindowManager {
         for key in matchingKeys {
             snappedWindows.removeValue(forKey: key)
             frameHistory.clear(for: key)
+        }
+        if !matchingKeys.isEmpty {
+            snappedWindowOrder.removeAll { matchingKeys.contains($0) }
         }
     }
 
@@ -265,6 +276,15 @@ final class WindowManager {
         on display: DisplayInfo,
         excludingBundleIDs excluded: Set<String> = []
     ) -> [ManagedWindow] {
+        visibleStandardWindowsWithFrames(on: display, excludingBundleIDs: excluded).map(\.window)
+    }
+
+    /// Internal helper returning visible standard windows alongside their already-fetched AX frames
+    /// and caching `NSRunningApplication` per PID to eliminate duplicate IPC/process lookups.
+    private func visibleStandardWindowsWithFrames(
+        on display: DisplayInfo,
+        excludingBundleIDs excluded: Set<String> = []
+    ) -> [(window: ManagedWindow, frame: CGRect)] {
         guard AccessibilityPermissions.isTrusted else { return [] }
 
         let ownPID = ProcessInfo.processInfo.processIdentifier
@@ -273,7 +293,9 @@ final class WindowManager {
             return []
         }
 
-        // Collect on-screen standard windows (layer 0) overlapping `display` in z-order
+        // Collect on-screen standard windows (layer 0) overlapping `display` in z-order,
+        // caching `NSRunningApplication` per PID across both passes.
+        var appsByPID: [pid_t: NSRunningApplication?] = [:]
         var orderedCGEntries: [(pid: pid_t, windowID: CGWindowID, bounds: CGRect)] = []
         for entry in rawInfo {
             guard let layer = (entry[kCGWindowLayer as String] as? NSNumber)?.intValue, layer == 0,
@@ -292,7 +314,14 @@ final class WindowManager {
                 && (intersection.width * intersection.height) >= (bounds.width * bounds.height) * 0.45
             guard display.frameAX.contains(center) || overlapsMajority else { continue }
 
-            let app = NSRunningApplication(processIdentifier: pid)
+            let app: NSRunningApplication?
+            if let cachedApp = appsByPID[pid] {
+                app = cachedApp
+            } else {
+                let resolved = NSRunningApplication(processIdentifier: pid)
+                appsByPID[pid] = resolved
+                app = resolved
+            }
             if let bundleID = app?.bundleIdentifier, excluded.contains(bundleID) {
                 continue
             }
@@ -301,7 +330,7 @@ final class WindowManager {
 
         // Cache AX windows per PID so we only query each process once
         var axWindowsByPID: [pid_t: [(window: ManagedWindow, cgID: CGWindowID?, frame: CGRect)]] = [:]
-        var result: [ManagedWindow] = []
+        var result: [(window: ManagedWindow, frame: CGRect)] = []
         var seenKeys = Set<WindowKey>()
 
         for cgEntry in orderedCGEntries {
@@ -309,7 +338,7 @@ final class WindowManager {
             if let cached = axWindowsByPID[cgEntry.pid] {
                 candidates = cached
             } else {
-                let app = NSRunningApplication(processIdentifier: cgEntry.pid)
+                let app = appsByPID[cgEntry.pid] ?? nil
                 let discovered = app.map { standardResizableWindows(for: $0) } ?? []
                 let mapped = discovered.compactMap { win -> (ManagedWindow, CGWindowID?, CGRect)? in
                     guard let winFrame = frame(of: win) else { return nil }
@@ -323,13 +352,13 @@ final class WindowManager {
                 ?? candidates.first(where: { Self.framesAlign($0.frame, cgEntry.bounds, tolerance: 12) })
 
             if let match = matched, seenKeys.insert(match.window.key).inserted {
-                result.append(match.window)
+                result.append((window: match.window, frame: match.frame))
             }
         }
 
         // Ensure the currently focused window is first (Tile 1) if it appears in the list
         if let front = frontmostWindow(excludingBundleIDs: excluded),
-           let idx = result.firstIndex(where: { $0.key == front.key }),
+           let idx = result.firstIndex(where: { $0.window.key == front.key }),
            idx > 0 {
             let focused = result.remove(at: idx)
             result.insert(focused, at: 0)
@@ -415,11 +444,8 @@ final class WindowManager {
             candidates.append((entry.window, clamped, rect))
         }
 
-        for visible in visibleStandardWindows(on: display, excludingBundleIDs: excluded) {
-            guard seenKeys.insert(visible.key).inserted,
-                  let winFrame = frame(of: visible) else {
-                continue
-            }
+        for (visible, winFrame) in visibleStandardWindowsWithFrames(on: display, excludingBundleIDs: excluded) {
+            guard seenKeys.insert(visible.key).inserted else { continue }
             let target = FrameCalculator.nearestTarget(for: winFrame, in: layout, containerRect: bounds)
             let rect = FrameCalculator.rect(for: target, in: layout, containerRect: bounds)
             candidates.append((visible, target, rect))
@@ -532,8 +558,32 @@ final class WindowManager {
 
     private func emitRuleCandidateIfUnseen(_ window: ManagedWindow) {
         guard isResizable(window), !isMinimized(window.element) else { return }
-        guard ruleAppliedWindowKeys.insert(window.key).inserted else { return }
+        let key = window.key
+        guard ruleAppliedWindowKeys.insert(key).inserted else { return }
+        ruleAppliedWindowKeyOrder.append(key)
+        if ruleAppliedWindowKeyOrder.count > Self.maxRuleAppliedWindowKeys {
+            let overflow = ruleAppliedWindowKeyOrder.count - Self.maxRuleAppliedWindowKeys
+            for evicted in ruleAppliedWindowKeyOrder.prefix(overflow) {
+                ruleAppliedWindowKeys.remove(evicted)
+            }
+            ruleAppliedWindowKeyOrder.removeFirst(overflow)
+        }
         onWindowCandidateForRule?(window)
+    }
+
+    private func recordSnappedEntry(_ entry: SnappedWindowEntry, for key: WindowKey) {
+        let isNew = snappedWindows[key] == nil
+        snappedWindows[key] = entry
+        if isNew {
+            snappedWindowOrder.append(key)
+            if snappedWindowOrder.count > Self.maxSnappedWindowEntries {
+                let overflow = snappedWindowOrder.count - Self.maxSnappedWindowEntries
+                for evicted in snappedWindowOrder.prefix(overflow) {
+                    snappedWindows.removeValue(forKey: evicted)
+                }
+                snappedWindowOrder.removeFirst(overflow)
+            }
+        }
     }
 
     private func attachAXObserverIfNeeded(for app: NSRunningApplication) {
@@ -637,7 +687,10 @@ final class WindowManager {
     }
 
     func clearSnappedState(for window: ManagedWindow) {
-        snappedWindows.removeValue(forKey: window.key)
+        let key = window.key
+        if snappedWindows.removeValue(forKey: key) != nil {
+            snappedWindowOrder.removeAll { $0 == key }
+        }
     }
 
     func cgWindowID(for window: ManagedWindow) -> CGWindowID? {
@@ -704,12 +757,15 @@ final class WindowManager {
             constrainingTo: display.visibleFrameAX
         )
         if applied {
-            snappedWindows[window.key] = SnappedWindowEntry(
-                window: window,
-                displayID: display.id,
-                spaceID: spaceID,
-                target: clampedTarget,
-                originalSize: priorOriginalSize
+            recordSnappedEntry(
+                SnappedWindowEntry(
+                    window: window,
+                    displayID: display.id,
+                    spaceID: spaceID,
+                    target: clampedTarget,
+                    originalSize: priorOriginalSize
+                ),
+                for: window.key
             )
         }
         return applied
@@ -729,7 +785,7 @@ final class WindowManager {
             in: display.visibleFrameAX,
             outerMargin: outerMargin
         )
-        snappedWindows.removeValue(forKey: window.key)
+        clearSnappedState(for: window)
         return setFrame(
             centered,
             for: window,
@@ -751,8 +807,10 @@ final class WindowManager {
               let originalSize = entry.originalSize,
               let liveFrame = frame(of: window),
               isResizable(window) else {
+            snappedWindowOrder.removeAll { $0 == window.key }
             return false
         }
+        snappedWindowOrder.removeAll { $0 == window.key }
 
         let sizeDiffers = abs(liveFrame.width - originalSize.width) > 4.0
             || abs(liveFrame.height - originalSize.height) > 4.0
@@ -841,8 +899,12 @@ final class WindowManager {
                 originalSize: entry.originalSize
             )
         }
-        for key in staleKeys {
-            snappedWindows.removeValue(forKey: key)
+        if !staleKeys.isEmpty {
+            let staleSet = Set(staleKeys)
+            for key in staleKeys {
+                snappedWindows.removeValue(forKey: key)
+            }
+            snappedWindowOrder.removeAll { staleSet.contains($0) }
         }
     }
 
@@ -852,7 +914,7 @@ final class WindowManager {
         guard let previousFrame = frameHistory.popLast(for: window.key) else {
             return false
         }
-        snappedWindows.removeValue(forKey: window.key)
+        clearSnappedState(for: window)
         return setFrame(previousFrame, for: window, recordUndo: false, constrainingTo: nil)
     }
 
@@ -934,8 +996,12 @@ final class WindowManager {
             }
         }
 
-        for key in staleKeys {
-            snappedWindows.removeValue(forKey: key)
+        if !staleKeys.isEmpty {
+            let staleSet = Set(staleKeys)
+            for key in staleKeys {
+                snappedWindows.removeValue(forKey: key)
+            }
+            snappedWindowOrder.removeAll { staleSet.contains($0) }
         }
         return result
     }
@@ -1032,6 +1098,7 @@ final class WindowManager {
     ///
     /// Uses a move → resize → verify-position sequence and temporarily suspends
     /// `AXEnhancedUserInterface` on Chromium/Electron apps so transitions stay crisp and accurate.
+    /// Pass `verifyFrame: false` during high-frequency live linked-resize ticks to avoid extra readback IPC.
     @discardableResult
     func setFrame(
         _ targetFrame: CGRect,
@@ -1039,7 +1106,8 @@ final class WindowManager {
         recordUndo: Bool = true,
         overrideUndoFrame: CGRect? = nil,
         constrainingTo visibleBounds: CGRect? = nil,
-        manageEnhancedUI: Bool = true
+        manageEnhancedUI: Bool = true,
+        verifyFrame: Bool = true
     ) -> Bool {
         guard AccessibilityPermissions.isTrusted else { return false }
 
@@ -1069,7 +1137,7 @@ final class WindowManager {
 
         // Second pass: if a window crossed monitors (mixed DPI/bounds clamping) or enforces a minimum size,
         // re-apply size once if needed and then verify/constrain position inside visibleBounds.
-        if var actual = frame(of: window) {
+        if verifyFrame, var actual = frame(of: window) {
             if sizeApplied && (abs(actual.width - target.width) > 2.0 || abs(actual.height - target.height) > 2.0) {
                 _ = setSize(target.size, on: window.element)
                 if let refreshed = frame(of: window) {

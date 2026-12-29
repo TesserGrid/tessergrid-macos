@@ -9,10 +9,29 @@ import OSLog
 struct DragMonitorConfiguration: Sendable {
     let isEnabled: Bool
     let settings: AppSettings
+    let excludedBundleIDs: Set<String>
     let layoutForDisplay: @MainActor (String) -> GridLayout
     let activeSpaceIDForDisplay: @MainActor (String) -> String?
     let activeSpaceNameForDisplay: @MainActor (String) -> String?
     let onLiveLayoutUpdated: @MainActor (GridLayout, DisplayInfo, String?, Bool) -> Void
+
+    init(
+        isEnabled: Bool,
+        settings: AppSettings,
+        excludedBundleIDs: Set<String>? = nil,
+        layoutForDisplay: @escaping @MainActor (String) -> GridLayout,
+        activeSpaceIDForDisplay: @escaping @MainActor (String) -> String?,
+        activeSpaceNameForDisplay: @escaping @MainActor (String) -> String?,
+        onLiveLayoutUpdated: @escaping @MainActor (GridLayout, DisplayInfo, String?, Bool) -> Void
+    ) {
+        self.isEnabled = isEnabled
+        self.settings = settings
+        self.excludedBundleIDs = excludedBundleIDs ?? Set(settings.excludedBundleIdentifiers)
+        self.layoutForDisplay = layoutForDisplay
+        self.activeSpaceIDForDisplay = activeSpaceIDForDisplay
+        self.activeSpaceNameForDisplay = activeSpaceNameForDisplay
+        self.onLiveLayoutUpdated = onLiveLayoutUpdated
+    }
 }
 
 private struct RawDragEvent: Sendable {
@@ -23,9 +42,11 @@ private struct RawDragEvent: Sendable {
 }
 
 /// Bridges the C-function `CGEventTap` callback safely to an ordered `AsyncStream` without blocking input.
+/// Tracks left-mouse-down state atomically so modifier/Escape events never wake the MainActor when idle.
 private final class EventTapBridge: @unchecked Sendable {
-    private let machPortLock = OSAllocatedUnfairLock()
+    private let stateLock = OSAllocatedUnfairLock()
     private var _machPort: CFMachPort?
+    private var _isMouseDown: Bool = false
     let continuation: AsyncStream<RawDragEvent>.Continuation
 
     init(continuation: AsyncStream<RawDragEvent>.Continuation) {
@@ -34,14 +55,27 @@ private final class EventTapBridge: @unchecked Sendable {
 
     var machPort: CFMachPort? {
         get {
-            machPortLock.lock()
-            defer { machPortLock.unlock() }
+            stateLock.lock()
+            defer { stateLock.unlock() }
             return _machPort
         }
         set {
-            machPortLock.lock()
-            defer { machPortLock.unlock() }
+            stateLock.lock()
+            defer { stateLock.unlock() }
             _machPort = newValue
+        }
+    }
+
+    var isMouseDown: Bool {
+        get {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            return _isMouseDown
+        }
+        set {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            _isMouseDown = newValue
         }
     }
 }
@@ -62,7 +96,30 @@ private func dragMonitorEventTapCallback(
         return Unmanaged.passUnretained(event)
     }
 
-    if type == .keyDown {
+    switch type {
+    case .leftMouseDown:
+        bridge.isMouseDown = true
+        bridge.continuation.yield(
+            RawDragEvent(type: type, location: event.location, flags: event.flags, keyCode: 0)
+        )
+    case .leftMouseUp:
+        bridge.isMouseDown = false
+        bridge.continuation.yield(
+            RawDragEvent(type: type, location: event.location, flags: event.flags, keyCode: 0)
+        )
+    case .leftMouseDragged:
+        guard bridge.isMouseDown else { return Unmanaged.passUnretained(event) }
+        bridge.continuation.yield(
+            RawDragEvent(type: type, location: event.location, flags: event.flags, keyCode: 0)
+        )
+    case .flagsChanged, .rightMouseDown:
+        // Only wake the MainActor when a mouse drag is potentially in progress.
+        guard bridge.isMouseDown else { return Unmanaged.passUnretained(event) }
+        bridge.continuation.yield(
+            RawDragEvent(type: type, location: event.location, flags: event.flags, keyCode: 0)
+        )
+    case .keyDown:
+        guard bridge.isMouseDown else { return Unmanaged.passUnretained(event) }
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
         // Only forward Escape (53) so normal typing never adds traffic to the drag event stream.
         if keyCode == 53 {
@@ -70,12 +127,10 @@ private func dragMonitorEventTapCallback(
                 RawDragEvent(type: type, location: event.location, flags: event.flags, keyCode: keyCode)
             )
         }
-        return Unmanaged.passUnretained(event)
+    default:
+        break
     }
 
-    bridge.continuation.yield(
-        RawDragEvent(type: type, location: event.location, flags: event.flags, keyCode: 0)
-    )
     return Unmanaged.passUnretained(event)
 }
 
@@ -117,6 +172,10 @@ final class DragMonitor {
         var activeDisplay: DisplayInfo?
         var activeTarget: SnapTarget?
         var isOverlayShowing: Bool = false
+        /// Per-display layout & workspace label cached for the duration of this drag session.
+        var cachedDisplayID: String?
+        var cachedLayout: GridLayout?
+        var cachedWorkspaceName: String?
     }
 
     private let displayManager: DisplayManager
@@ -135,6 +194,9 @@ final class DragMonitor {
     private var session: DragSession?
     private var lastFrameCheckTime: TimeInterval = 0
     private var lastLinkedResizeUpdateTime: TimeInterval = 0
+    private var lastOverlayUpdateTime: TimeInterval = 0
+    private var lastOverlayLocation: CGPoint = .zero
+    private var lastOverlayFlags: CGEventFlags = []
 
     private(set) var isRunning: Bool = false
     private(set) var monitorMode: String = "Stopped"
@@ -302,19 +364,35 @@ final class DragMonitor {
             .flagsChanged,
             .keyDown
         ]
+        let mouseDownState = OSAllocatedUnfairLock(initialState: false)
         fallbackGlobalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { event in
             guard let cgEvent = event.cgEvent else { return }
-            if cgEvent.type == .keyDown {
+            switch cgEvent.type {
+            case .leftMouseDown:
+                mouseDownState.withLock { $0 = true }
+                continuation.yield(
+                    RawDragEvent(type: cgEvent.type, location: cgEvent.location, flags: cgEvent.flags, keyCode: 0)
+                )
+            case .leftMouseUp:
+                mouseDownState.withLock { $0 = false }
+                continuation.yield(
+                    RawDragEvent(type: cgEvent.type, location: cgEvent.location, flags: cgEvent.flags, keyCode: 0)
+                )
+            case .leftMouseDragged, .flagsChanged, .rightMouseDown:
+                guard mouseDownState.withLock({ $0 }) else { return }
+                continuation.yield(
+                    RawDragEvent(type: cgEvent.type, location: cgEvent.location, flags: cgEvent.flags, keyCode: 0)
+                )
+            case .keyDown:
+                guard mouseDownState.withLock({ $0 }) else { return }
                 let code = cgEvent.getIntegerValueField(.keyboardEventKeycode)
                 guard code == 53 else { return }
                 continuation.yield(
                     RawDragEvent(type: cgEvent.type, location: cgEvent.location, flags: cgEvent.flags, keyCode: code)
                 )
-                return
+            default:
+                break
             }
-            continuation.yield(
-                RawDragEvent(type: cgEvent.type, location: cgEvent.location, flags: cgEvent.flags, keyCode: 0)
-            )
         }
         return fallbackGlobalMonitor != nil
     }
@@ -323,6 +401,12 @@ final class DragMonitor {
 
     func handleEvent(type: CGEventType, location: CGPoint, flags: CGEventFlags, keyCode: Int64 = 0) {
         guard !isSyntheticDragInProgress else { return }
+
+        // Fast path: when no drag session is active, only `leftMouseDown` can start one.
+        // Avoids calling `configurationProvider()` and `AXIsProcessTrusted()` on idle events.
+        if type != .leftMouseDown && session == nil {
+            return
+        }
 
         let config = configurationProvider()
         guard AccessibilityPermissions.isTrusted, !config.settings.isPaused else {
@@ -371,7 +455,7 @@ final class DragMonitor {
         cancelSession()
         cancelPendingSettle()
 
-        let excluded = Set(config.settings.excludedBundleIdentifiers)
+        let excluded = config.excludedBundleIDs
         var candidate = windowManager.window(atAXPoint: location, excludingBundleIDs: excluded)
         if candidate == nil,
            let front = windowManager.frontmostWindow(excludingBundleIDs: excluded),
@@ -389,6 +473,9 @@ final class DragMonitor {
         )
         lastFrameCheckTime = ProcessInfo.processInfo.systemUptime
         lastLinkedResizeUpdateTime = 0
+        lastOverlayUpdateTime = 0
+        lastOverlayLocation = location
+        lastOverlayFlags = flags
     }
 
     private func handleLeftMouseDragged(
@@ -434,7 +521,21 @@ final class DragMonitor {
             }
         }
 
-        guard config.isEnabled, session?.isConfirmedWindowDrag == true else { return }
+        guard config.isEnabled, let activeSession = session, activeSession.isConfirmedWindowDrag else { return }
+
+        // Throttle high-frequency (120Hz+) mouse drag updates when modifier flags haven't changed
+        // and the overlay is already showing, while keeping initial reveal and modifier toggles instant.
+        let now = ProcessInfo.processInfo.systemUptime
+        if activeSession.isOverlayShowing && flags == lastOverlayFlags {
+            let moved = hypot(location.x - lastOverlayLocation.x, location.y - lastOverlayLocation.y)
+            if moved < 2.0 || (now - lastOverlayUpdateTime) < 0.014 {
+                return
+            }
+        }
+        lastOverlayUpdateTime = now
+        lastOverlayLocation = location
+        lastOverlayFlags = flags
+
         updateOverlay(at: location, flags: flags, config: config)
     }
 
@@ -554,7 +655,7 @@ final class DragMonitor {
         guard var currentSession = session else { return false }
 
         if currentSession.window == nil {
-            let excluded = Set(config.settings.excludedBundleIdentifiers)
+            let excluded = config.excludedBundleIDs
             if let resolved = windowManager.window(atAXPoint: location, excludingBundleIDs: excluded)
                 ?? windowManager.frontmostWindow(excludingBundleIDs: excluded),
                let frame = windowManager.frame(of: resolved) {
@@ -605,7 +706,7 @@ final class DragMonitor {
                 return false
             }
 
-            let excluded = Set(config.settings.excludedBundleIdentifiers)
+            let excluded = config.excludedBundleIDs
             let neighbors = windowManager.alignedSnappedWindows(
                 on: display,
                 spaceID: spaceID,
@@ -699,7 +800,8 @@ final class DragMonitor {
                     for: neighbor.window,
                     recordUndo: false,
                     constrainingTo: linked.display.visibleFrameAX,
-                    manageEnhancedUI: false
+                    manageEnhancedUI: false,
+                    verifyFrame: force
                 )
             }
         }
@@ -870,7 +972,19 @@ final class DragMonitor {
             return
         }
 
-        let layout = config.layoutForDisplay(display.id)
+        let layout: GridLayout
+        let workspaceName: String?
+        if currentSession.cachedDisplayID == display.id, let cachedLayout = currentSession.cachedLayout {
+            layout = cachedLayout
+            workspaceName = currentSession.cachedWorkspaceName
+        } else {
+            layout = config.layoutForDisplay(display.id)
+            workspaceName = config.activeSpaceNameForDisplay(display.id)
+            currentSession.cachedDisplayID = display.id
+            currentSession.cachedLayout = layout
+            currentSession.cachedWorkspaceName = workspaceName
+        }
+
         if currentSession.activeDisplay?.id != display.id {
             currentSession.sweepAnchorTarget = nil
         }
@@ -936,7 +1050,7 @@ final class DragMonitor {
             isSweepSpanning: isSweeping,
             triggerModifier: edgeTriggeredMode || activeEdgeDirection != nil ? .none : config.settings.dragTrigger,
             sweepModifierSymbol: sweepSymbol,
-            workspaceName: config.activeSpaceNameForDisplay(display.id),
+            workspaceName: workspaceName,
             isGridLocked: config.settings.lockGridLayout,
             overlayOpacity: config.settings.overlayOpacity
         )

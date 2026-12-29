@@ -1254,4 +1254,59 @@ struct TesserGridAppTests {
         #expect(String(format: ptTiledFmt, locale: Locale(identifier: "pt_BR"), 1) == "1 Janela Organizada")
         #expect(String(format: ptTiledFmt, locale: Locale(identifier: "pt_BR"), 4) == "4 Janelas Organizadas")
     }
+
+    @Test("Performance optimizations: KeyboardLayoutTranslator cache, DragMonitor idle fast-path, and debounced persistence")
+    func performanceOptimizationsInvariants() throws {
+        // 1. KeyboardLayoutTranslator cache returns identical labels before/after invalidation
+        KeyboardLayoutTranslator.invalidateCache()
+        let firstA = KeyboardLayoutTranslator.keyLabel(for: 0)
+        let cachedA = KeyboardLayoutTranslator.keyLabel(for: 0)
+        #expect(!firstA.isEmpty)
+        #expect(firstA == cachedA)
+        KeyboardLayoutTranslator.invalidateCache()
+        #expect(KeyboardLayoutTranslator.keyLabel(for: 0) == firstA)
+
+        // 2. DragMonitor short-circuits idle non-mouseDown events without calling configurationProvider
+        var providerCallCount = 0
+        let monitor = DragMonitor(
+            displayManager: DisplayManager(),
+            windowManager: WindowManager(),
+            overlayController: OverlayWindowController()
+        ) {
+            providerCallCount += 1
+            return DragMonitorConfiguration(
+                isEnabled: true,
+                settings: AppSettings(),
+                layoutForDisplay: { _ in .defaultTwoByFour() },
+                activeSpaceIDForDisplay: { _ in nil },
+                activeSpaceNameForDisplay: { _ in nil },
+                onLiveLayoutUpdated: { _, _, _, _ in }
+            )
+        }
+        monitor.handleEvent(type: .flagsChanged, location: .zero, flags: .maskCommand)
+        monitor.handleEvent(type: .leftMouseDragged, location: CGPoint(x: 100, y: 100), flags: .maskCommand)
+        monitor.handleEvent(type: .keyDown, location: .zero, flags: [], keyCode: 53)
+        monitor.handleEvent(type: .rightMouseDown, location: .zero, flags: [])
+        #expect(providerCallCount == 0)
+
+        // 3. Deferred slider persistence + explicit flush + cached excludedBundleIDs
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let model = AppModel(store: store, enableOnboardingPrompt: false)
+        model.setOverlayOpacity(0.75, deferPersist: true)
+        model.setDragActivationDelayMs(125, deferPersist: true)
+        model.setDividerSpanThreshold(32, deferPersist: true)
+        model.flushPendingPersist()
+
+        let reloaded = AppModel(store: store, enableOnboardingPrompt: false)
+        #expect(abs(reloaded.overlayOpacity - 0.75) < 0.001)
+        #expect(reloaded.dragActivationDelayMs == 125)
+        #expect(abs(reloaded.dividerSpanThreshold - 32) < 0.001)
+
+        model.addExcludedBundleID("com.example.TestApp")
+        #expect(model.excludedBundleIDs.contains("com.example.TestApp"))
+        model.removeExcludedBundleID("com.example.TestApp")
+        #expect(!model.excludedBundleIDs.contains("com.example.TestApp"))
+    }
 }

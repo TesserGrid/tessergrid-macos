@@ -238,7 +238,10 @@ final class SpaceManager {
     }
 
     func refresh() {
-        snapshot = snapshotProvider()
+        let updated = snapshotProvider()
+        if updated != snapshot {
+            snapshot = updated
+        }
     }
 
     func activeSpace(forDisplayID displayID: String) -> SpaceInfo? {

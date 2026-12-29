@@ -32,6 +32,7 @@ final class AppModel {
     private var dragMonitor: DragMonitor?
 
     private(set) var state: WorkspaceState
+    private(set) var excludedBundleIDs: Set<String> = []
     private(set) var hasAccessibilityAccess: Bool
     private(set) var isDragMonitorActive: Bool = false
     private(set) var isGridEditorOpen: Bool = false
@@ -45,6 +46,12 @@ final class AppModel {
     private var hasPresentedOnboarding: Bool = false
     /// Maps a factory Default layout ID to its forked Custom layout ID during an active linked-resize drag.
     private var activeLinkedResizeForkMap: [UUID: UUID] = [:]
+    @ObservationIgnored
+    private nonisolated(unsafe) var persistDebounceTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var hasPendingDeferredPersist: Bool = false
+    @ObservationIgnored
+    private nonisolated(unsafe) var willTerminateObserver: NSObjectProtocol?
 
     var isPaused: Bool {
         get { state.settings.isPaused }
@@ -87,9 +94,15 @@ final class AppModel {
     var dragActivationDelayMs: Int {
         get { state.settings.dragActivationDelayMs }
         set {
-            state.settings.dragActivationDelayMs = min(max(newValue, 0), 500)
-            persist()
+            setDragActivationDelayMs(newValue, deferPersist: false)
         }
+    }
+
+    func setDragActivationDelayMs(_ value: Int, deferPersist: Bool = false) {
+        let clamped = min(max(value, 0), 500)
+        guard state.settings.dragActivationDelayMs != clamped else { return }
+        state.settings.dragActivationDelayMs = clamped
+        persist(deferred: deferPersist)
     }
 
     var showVisualFeedback: Bool {
@@ -103,9 +116,15 @@ final class AppModel {
     var overlayOpacity: Double {
         get { state.settings.overlayOpacity }
         set {
-            state.settings.overlayOpacity = newValue.isFinite ? min(max(newValue, 0.4), 1.0) : 1.0
-            persist()
+            setOverlayOpacity(newValue, deferPersist: false)
         }
+    }
+
+    func setOverlayOpacity(_ value: Double, deferPersist: Bool = false) {
+        let clamped = value.isFinite ? min(max(value, 0.4), 1.0) : 1.0
+        guard abs(state.settings.overlayOpacity - clamped) > 0.0001 else { return }
+        state.settings.overlayOpacity = clamped
+        persist(deferred: deferPersist)
     }
 
     var autoRealignOnDisplayChange: Bool {
@@ -183,6 +202,17 @@ final class AppModel {
 
         self.hasAccessibilityAccess = AccessibilityPermissions.isTrusted
         self.cachedActiveDisplayID = displayManager.primaryDisplay?.id
+        self.excludedBundleIDs = Set(self.state.settings.excludedBundleIdentifiers)
+
+        self.willTerminateObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.flushPendingPersist()
+            }
+        }
 
         // Sync Launch at Login flag with actual system state on startup
         self.state.settings.launchAtLogin = LaunchAtLoginManager.isEnabled
@@ -239,6 +269,7 @@ final class AppModel {
             return DragMonitorConfiguration(
                 isEnabled: self.isDragToSnapEnabled && !self.isGridEditorOpen && !self.state.settings.isPaused,
                 settings: self.state.settings,
+                excludedBundleIDs: self.excludedBundleIDs,
                 layoutForDisplay: { [weak self] displayID in
                     self?.activeLayout(forDisplayID: displayID) ?? .defaultTwoByFour()
                 },
@@ -331,6 +362,10 @@ final class AppModel {
 
     deinit {
         permissionPollTask?.cancel()
+        persistDebounceTask?.cancel()
+        if let willTerminateObserver {
+            NotificationCenter.default.removeObserver(willTerminateObserver)
+        }
     }
 
     // MARK: - Active Context
@@ -368,22 +403,29 @@ final class AppModel {
         return displayManager.primaryDisplay
     }
 
+    /// Updates `cachedActiveDisplayID` only when the value actually changes to avoid redundant `@Observable` invalidations.
+    private func setCachedActiveDisplayID(_ newID: String?) {
+        if cachedActiveDisplayID != newID {
+            cachedActiveDisplayID = newID
+        }
+    }
+
     /// Queries Accessibility live for the display currently hosting the focused external window.
     private func liveActiveDisplay() -> DisplayInfo? {
         if let window = frontmostWindow(),
            let frame = windowManager.frame(of: window),
            let display = displayManager.display(forAXWindowFrame: frame) {
-            cachedActiveDisplayID = display.id
+            setCachedActiveDisplayID(display.id)
             return display
         }
         let fallback = displayManager.primaryDisplay
-        cachedActiveDisplayID = fallback?.id
+        setCachedActiveDisplayID(fallback?.id)
         return fallback
     }
 
     func refreshCachedActiveDisplay() {
         guard hasAccessibilityAccess else {
-            cachedActiveDisplayID = displayManager.primaryDisplay?.id
+            setCachedActiveDisplayID(displayManager.primaryDisplay?.id)
             return
         }
         _ = liveActiveDisplay()
@@ -631,7 +673,7 @@ final class AppModel {
                     }
 
                     if followed {
-                        self.cachedActiveDisplayID = targetDisplay.id
+                        self.setCachedActiveDisplayID(targetDisplay.id)
                     }
 
                     if showFeedback && self.state.settings.showVisualFeedback {
@@ -832,10 +874,6 @@ final class AppModel {
         activeLayout(forDisplayID: activeDisplayID)
     }
 
-    var excludedBundleIDs: Set<String> {
-        Set(state.settings.excludedBundleIdentifiers)
-    }
-
     var excludedBundleIdentifierList: [String] {
         state.settings.excludedBundleIdentifiers
     }
@@ -878,9 +916,15 @@ final class AppModel {
     var dividerSpanThreshold: Double {
         get { state.settings.dividerSpanThreshold }
         set {
-            state.settings.dividerSpanThreshold = max(0, newValue)
-            persist()
+            setDividerSpanThreshold(newValue, deferPersist: false)
         }
+    }
+
+    func setDividerSpanThreshold(_ value: Double, deferPersist: Bool = false) {
+        let clamped = max(0, value)
+        guard abs(state.settings.dividerSpanThreshold - clamped) > 0.0001 else { return }
+        state.settings.dividerSpanThreshold = clamped
+        persist(deferred: deferPersist)
     }
 
     var enableDividerAutoSpan: Bool {
@@ -938,7 +982,7 @@ final class AppModel {
             return
         }
 
-        cachedActiveDisplayID = display.id
+        setCachedActiveDisplayID(display.id)
         let spaceID = activeSpaceID(forDisplayID: display.id)
         let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         let clamped = layout.clamped(target)
@@ -1011,7 +1055,7 @@ final class AppModel {
             return
         }
 
-        cachedActiveDisplayID = display.id
+        setCachedActiveDisplayID(display.id)
         let spaceID = activeSpaceID(forDisplayID: display.id)
         let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         let initialTarget = FrameCalculator.nearestTarget(
@@ -1056,7 +1100,7 @@ final class AppModel {
               let display = displayForWindow(window) else {
             return
         }
-        cachedActiveDisplayID = display.id
+        setCachedActiveDisplayID(display.id)
         let layout = activeLayout(forDisplayID: display.id)
         let success = windowManager.center(window, on: display, outerMargin: layout.outerMargin)
         if success && showFeedback && state.settings.showVisualFeedback {
@@ -1096,7 +1140,7 @@ final class AppModel {
             return false
         }
 
-        cachedActiveDisplayID = display.id
+        setCachedActiveDisplayID(display.id)
         let spaceID = activeSpaceID(forDisplayID: display.id)
         let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         guard let destinationTarget = windowManager.swap(
@@ -1124,7 +1168,7 @@ final class AppModel {
             return 0
         }
 
-        cachedActiveDisplayID = display.id
+        setCachedActiveDisplayID(display.id)
         let spaceID = activeSpaceID(forDisplayID: display.id)
         let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         let windows = windowManager.visibleStandardWindows(on: display, excludingBundleIDs: excludedBundleIDs)
@@ -1275,7 +1319,7 @@ final class AppModel {
             )
         }
 
-        cachedActiveDisplayID = destinationDisplay.id
+        setCachedActiveDisplayID(destinationDisplay.id)
         let success = windowManager.snap(
             window,
             to: destinationTarget,
@@ -1296,7 +1340,7 @@ final class AppModel {
         }
         let restored = windowManager.undoLastSnap(for: window)
         if restored && showFeedback && state.settings.showVisualFeedback, let display = displayForWindow(window) {
-            cachedActiveDisplayID = display.id
+            setCachedActiveDisplayID(display.id)
             overlayController.flashToast(
                 on: display,
                 title: String(localized: "Restored Window", comment: "Toast title after undoing the last snap"),
@@ -1659,11 +1703,25 @@ final class AppModel {
             spaceBindings: state.spaceShortcuts,
             spaceMoveBindings: state.spaceMoveShortcuts
         )
-        failedShortcutActions = hotkeyManager.failedActions
-        failedWorkspaceShortcutIDs = hotkeyManager.failedWorkspaceIDs
-        failedWorkspaceMoveShortcutIDs = hotkeyManager.failedWorkspaceMoveIDs
-        failedSpaceShortcutIDs = hotkeyManager.failedSpaceIDs
-        failedSpaceMoveShortcutIDs = hotkeyManager.failedSpaceMoveIDs
+        syncFailedShortcutState()
+    }
+
+    private func syncFailedShortcutState() {
+        if failedShortcutActions != hotkeyManager.failedActions {
+            failedShortcutActions = hotkeyManager.failedActions
+        }
+        if failedWorkspaceShortcutIDs != hotkeyManager.failedWorkspaceIDs {
+            failedWorkspaceShortcutIDs = hotkeyManager.failedWorkspaceIDs
+        }
+        if failedWorkspaceMoveShortcutIDs != hotkeyManager.failedWorkspaceMoveIDs {
+            failedWorkspaceMoveShortcutIDs = hotkeyManager.failedWorkspaceMoveIDs
+        }
+        if failedSpaceShortcutIDs != hotkeyManager.failedSpaceIDs {
+            failedSpaceShortcutIDs = hotkeyManager.failedSpaceIDs
+        }
+        if failedSpaceMoveShortcutIDs != hotkeyManager.failedSpaceMoveIDs {
+            failedSpaceMoveShortcutIDs = hotkeyManager.failedSpaceMoveIDs
+        }
     }
 
     /// Resets all user preferences (General, Drag-to-Snap & Resizing, Startup, Shortcuts, Excluded Apps)
@@ -1685,6 +1743,7 @@ final class AppModel {
         }
 
         state.settings = defaults
+        excludedBundleIDs = Set(defaults.excludedBundleIdentifiers)
         deduplicateDefaultShortcutsFromWorkspacesAndSpaces()
         persist()
         hotkeyManager.setAppPaused(defaults.isPaused)
@@ -1705,11 +1764,7 @@ final class AppModel {
     func setHotkeysPaused(_ paused: Bool) {
         hotkeyManager.setPaused(paused)
         if !paused {
-            failedShortcutActions = hotkeyManager.failedActions
-            failedWorkspaceShortcutIDs = hotkeyManager.failedWorkspaceIDs
-            failedWorkspaceMoveShortcutIDs = hotkeyManager.failedWorkspaceMoveIDs
-            failedSpaceShortcutIDs = hotkeyManager.failedSpaceIDs
-            failedSpaceMoveShortcutIDs = hotkeyManager.failedSpaceMoveIDs
+            syncFailedShortcutState()
         }
     }
 
@@ -1787,18 +1842,21 @@ final class AppModel {
 
     func addExcludedBundleID(_ raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !state.settings.excludedBundleIdentifiers.contains(trimmed) else {
+        guard !trimmed.isEmpty, !excludedBundleIDs.contains(trimmed) else {
             return
         }
         state.settings.excludedBundleIdentifiers.append(trimmed)
         state.settings.excludedBundleIdentifiers.sort()
+        excludedBundleIDs.insert(trimmed)
         windowManager.removeTrackedWindows(forBundleID: trimmed)
         persist()
         syncObservedWindowRules()
     }
 
     func removeExcludedBundleID(_ bundleID: String) {
+        guard excludedBundleIDs.contains(bundleID) else { return }
         state.settings.excludedBundleIdentifiers.removeAll { $0 == bundleID }
+        excludedBundleIDs.remove(bundleID)
         persist()
         syncObservedWindowRules()
     }
@@ -1879,16 +1937,26 @@ final class AppModel {
         }
     }
 
-    func setWindowGap(_ gap: Double, for display: DisplayInfo? = nil, scope: LayoutAssignmentScope = .activeWorkspace) {
+    func setWindowGap(
+        _ gap: Double,
+        for display: DisplayInfo? = nil,
+        scope: LayoutAssignmentScope = .activeWorkspace,
+        deferPersist: Bool = false
+    ) {
         let clamped = min(max(gap, 0), 48)
-        mutateLayout(for: display, scope: scope) { layout in
+        mutateLayout(for: display, scope: scope, deferPersist: deferPersist) { layout in
             layout.cellGap = clamped
         }
     }
 
-    func setOuterMargin(_ margin: Double, for display: DisplayInfo? = nil, scope: LayoutAssignmentScope = .activeWorkspace) {
+    func setOuterMargin(
+        _ margin: Double,
+        for display: DisplayInfo? = nil,
+        scope: LayoutAssignmentScope = .activeWorkspace,
+        deferPersist: Bool = false
+    ) {
         let clamped = min(max(margin, 0), 48)
-        mutateLayout(for: display, scope: scope) { layout in
+        mutateLayout(for: display, scope: scope, deferPersist: deferPersist) { layout in
             layout.outerMargin = clamped
         }
     }
@@ -2098,7 +2166,7 @@ final class AppModel {
             return
         }
 
-        cachedActiveDisplayID = display.id
+        setCachedActiveDisplayID(display.id)
         let spaceID = activeSpaceID(forDisplayID: display.id)
         let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         let currentTarget = FrameCalculator.nearestTarget(
@@ -2131,6 +2199,7 @@ final class AppModel {
     private func mutateLayout(
         for display: DisplayInfo?,
         scope: LayoutAssignmentScope = .activeWorkspace,
+        deferPersist: Bool = false,
         _ edit: (inout GridLayout) -> Void
     ) {
         let targetDisplay = display ?? liveActiveDisplay() ?? displayManager.primaryDisplay
@@ -2161,7 +2230,7 @@ final class AppModel {
             finalLayout = editedLayout
             state.upsertLayout(finalLayout)
         }
-        persist()
+        persist(deferred: deferPersist)
 
         if let targetDisplay {
             if targetSpaceID == nil || targetSpaceID == activeSpaceID(forDisplayID: targetDisplay.id) {
@@ -2211,7 +2280,33 @@ final class AppModel {
         }
     }
 
-    private func persist() {
+    /// Flushes any pending debounced state save immediately (e.g., when releasing a Settings slider or quitting).
+    func flushPendingPersist() {
+        persistDebounceTask?.cancel()
+        persistDebounceTask = nil
+        guard hasPendingDeferredPersist else { return }
+        hasPendingDeferredPersist = false
+        saveStateToDisk()
+    }
+
+    private func persist(deferred: Bool = false) {
+        if deferred {
+            hasPendingDeferredPersist = true
+            persistDebounceTask?.cancel()
+            persistDebounceTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(150))
+                guard let self, !Task.isCancelled else { return }
+                self.flushPendingPersist()
+            }
+            return
+        }
+        persistDebounceTask?.cancel()
+        persistDebounceTask = nil
+        hasPendingDeferredPersist = false
+        saveStateToDisk()
+    }
+
+    private func saveStateToDisk() {
         do {
             try store.save(state)
         } catch {

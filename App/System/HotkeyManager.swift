@@ -1,6 +1,7 @@
 import Carbon.HIToolbox
 import Foundation
 import GridCore
+import os
 import OSLog
 
 private let tesserGridHotKeySignature: OSType = 0x54475244 // "TGRD"
@@ -44,6 +45,7 @@ private func carbonHotKeyHandler(
 
 /// Translates macOS virtual key codes into localized character labels for the user's current keyboard layout
 /// (AZERTY, QWERTZ, Dvorak, ABNT2, etc.), falling back to `ShortcutBinding.keyLabel(for:)` for special keys.
+/// Caches translated key labels per active input source and invalidates automatically on keyboard layout switch.
 enum KeyboardLayoutTranslator {
     /// Virtual key codes whose canonical symbol/name should always come from `ShortcutBinding.keyLabel(for:)`.
     private static let nonCharacterKeyCodes: Set<UInt32> = [
@@ -53,6 +55,34 @@ enum KeyboardLayoutTranslator {
         120, 121, 122, 123, 124, 125, 126
     ]
 
+    private final class CacheState: @unchecked Sendable {
+        let lock = OSAllocatedUnfairLock()
+        var labelsByKeyCode: [UInt32: String] = [:]
+        var observer: NSObjectProtocol?
+
+        init() {
+            observer = DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+                object: nil,
+                queue: nil
+            ) { [weak self] _ in
+                self?.clear()
+            }
+        }
+
+        func clear() {
+            lock.lock()
+            labelsByKeyCode.removeAll(keepingCapacity: true)
+            lock.unlock()
+        }
+    }
+
+    private static let cache = CacheState()
+
+    static func invalidateCache() {
+        cache.clear()
+    }
+
     static func displayString(for binding: ShortcutBinding) -> String {
         binding.displayString(usingKeyLabel: keyLabel(for:))
     }
@@ -61,10 +91,19 @@ enum KeyboardLayoutTranslator {
         if nonCharacterKeyCodes.contains(keyCode) {
             return ShortcutBinding.keyLabel(for: keyCode)
         }
-        if let translated = translateWithCurrentLayout(keyCode: UInt16(keyCode)), !translated.isEmpty {
-            return translated
+        if let cached = cache.lock.withLock({ cache.labelsByKeyCode[keyCode] }) {
+            return cached
         }
-        return ShortcutBinding.keyLabel(for: keyCode)
+        let resolved: String
+        if let translated = translateWithCurrentLayout(keyCode: UInt16(keyCode)), !translated.isEmpty {
+            resolved = translated
+        } else {
+            resolved = ShortcutBinding.keyLabel(for: keyCode)
+        }
+        cache.lock.withLock {
+            cache.labelsByKeyCode[keyCode] = resolved
+        }
+        return resolved
     }
 
     private static func translateWithCurrentLayout(keyCode: UInt16) -> String? {
