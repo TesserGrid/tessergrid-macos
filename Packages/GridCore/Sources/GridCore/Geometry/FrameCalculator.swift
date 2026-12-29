@@ -651,6 +651,25 @@ public enum FrameCalculator {
         }
     }
 
+    /// Frames use Accessibility coordinates and front-to-back order to break ties.
+    public static func neighborIndex(from origin: CGRect, direction: GridDirection, frames: [CGRect]) -> Int? {
+        frames.indices.filter { index in
+            let frame = frames[index]
+            switch direction {
+            case .left: return frame.midX < origin.minX + 2
+            case .right: return frame.midX > origin.maxX - 2
+            case .up: return frame.midY < origin.minY + 2
+            case .down: return frame.midY > origin.maxY - 2
+            }
+        }.min {
+            let lhsOverlaps = origin.intersects(frames[$0]) && !origin.intersection(frames[$0]).isEmpty
+            let rhsOverlaps = origin.intersects(frames[$1]) && !origin.intersection(frames[$1]).isEmpty
+            if lhsOverlaps != rhsOverlaps { return !lhsOverlaps }
+            return directionalScore(from: origin, to: frames[$0], direction: direction)
+                < directionalScore(from: origin, to: frames[$1], direction: direction)
+        }
+    }
+
     private static func bestDirectionalTile(
         from rect: CGRect,
         direction: GridDirection,

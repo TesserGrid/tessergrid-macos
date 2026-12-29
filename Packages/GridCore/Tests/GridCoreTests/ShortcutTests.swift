@@ -4,6 +4,25 @@ import Testing
 
 @Suite("ShortcutBinding & Settings Migration")
 struct ShortcutTests {
+    @Test("Directional focus skips empty space, preserves frontmost ties and leaves shortcuts unbound")
+    func directionalFocus() {
+        let origin = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let frames = [origin.offsetBy(dx: -110, dy: 0), origin.offsetBy(dx: 110, dy: 0),
+                      origin.offsetBy(dx: 0, dy: -110), origin.offsetBy(dx: 0, dy: 110)]
+        for (index, direction) in [GridDirection.left, .right, .up, .down].enumerated() {
+            #expect(FrameCalculator.neighborIndex(from: origin, direction: direction, frames: frames + frames) == index)
+            #expect(FrameCalculator.neighborIndex(from: origin, direction: direction, frames: [origin]) == nil)
+        }
+        let overlapping = CGRect(x: 10, y: 0, width: 200, height: 100)
+        #expect(FrameCalculator.neighborIndex(from: origin, direction: .right, frames: [overlapping, frames[1]]) == 1)
+        let distant = origin.offsetBy(dx: 220, dy: 0)
+        #expect(FrameCalculator.neighborIndex(from: origin, direction: .right, frames: [frames[0], distant]) == 1)
+        for action in [ShortcutAction.focusLeft, .focusRight, .focusUp, .focusDown] {
+            #expect(action.category == .focus)
+            #expect(ShortcutBinding.defaults[action] == nil)
+        }
+    }
+
     @Test("Default shortcuts cover core actions with readable macOS display strings")
     func defaultShortcutsAndFormatting() {
         let requiredDefaults: [ShortcutAction] = [

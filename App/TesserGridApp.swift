@@ -430,6 +430,12 @@ private struct MenuBarContentView: View {
 
             moveWindowToDesktopOrWorkspaceMenu
 
+            Menu("Focus Window") {
+                Button(menuLabel("Focus Left", action: .focusLeft)) { model.focusNeighbor(.left) }
+                Button(menuLabel("Focus Right", action: .focusRight)) { model.focusNeighbor(.right) }
+                Button(menuLabel("Focus Up", action: .focusUp)) { model.focusNeighbor(.up) }
+                Button(menuLabel("Focus Down", action: .focusDown)) { model.focusNeighbor(.down) }
+            }
             Menu("Swap Window") {
                 Button(menuLabel("Swap Left", action: .swapLeft)) { _ = model.swapFrontWindow(.left, showFeedback: true) }
                 Button(menuLabel("Swap Right", action: .swapRight)) { _ = model.swapFrontWindow(.right, showFeedback: true) }
