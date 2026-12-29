@@ -1215,4 +1215,43 @@ struct TesserGridAppTests {
         #expect(ShortcutAction.swapDown.category == .move)
         #expect(ShortcutAction.tileAllWindows.category == .quickSnap)
     }
+
+    @Test("Localized GridCore labels, String Catalog plurals, and pt-BR bundle resources resolve cleanly")
+    func localizationCoverageAndBundleResolution() throws {
+        // Every GridCore enum display label resolves via App localization helpers
+        for action in ShortcutAction.allCases {
+            #expect(!action.localizedTitle.isEmpty)
+        }
+        for category in ShortcutCategory.allCases {
+            #expect(!category.localizedTitle.isEmpty)
+        }
+        for trigger in DragTriggerModifier.allCases {
+            #expect(!trigger.localizedDisplayName.isEmpty)
+        }
+        for sweep in SweepModifier.allCases {
+            #expect(!sweep.localizedDisplayName.isEmpty)
+        }
+        for symbol in LogicalWorkspace.recommendedSymbols {
+            #expect(!LogicalWorkspace.localizedSymbolDisplayName(for: symbol).isEmpty)
+        }
+
+        // Dynamic mosaic pluralized summaryLabel resolves singular and plural cleanly
+        let singleTile = GridLayout.mosaic(name: "Single", root: .leaf(id: UUID()))
+        let multiTile = GridLayout.mosaic(name: "Multi", root: .focusAndStack())
+        #expect(singleTile.localizedSummaryLabel == "1 tile")
+        #expect(multiTile.localizedSummaryLabel == "3 tiles")
+
+        // Compiled pt-BR localization bundle ships inside TesserGrid.app and translates UI/alert/GridCore keys
+        let ptBundlePath = try #require(Bundle.main.path(forResource: "pt-BR", ofType: "lproj"))
+        let ptBundle = try #require(Bundle(path: ptBundlePath))
+        #expect(ptBundle.localizedString(forKey: "Unsaved Grid Editor Changes", value: nil, table: nil) == "Alterações Não Salvas no Editor da Grade")
+        #expect(ptBundle.localizedString(forKey: "Could Not Install Update", value: nil, table: nil) == "Não Foi Possível Instalar a Atualização")
+        #expect(ptBundle.localizedString(forKey: "Move Window Left", value: nil, table: nil) == "Mover Janela à Esquerda")
+        #expect(ptBundle.localizedString(forKey: "None (Always on Drag)", value: nil, table: nil) == "Nenhuma (Sempre ao Arrastar)")
+
+        // Pluralized stringsdict resolves both singular and plural in pt-BR
+        let ptTiledFmt = ptBundle.localizedString(forKey: "Tiled %lld Windows", value: nil, table: nil)
+        #expect(String(format: ptTiledFmt, locale: Locale(identifier: "pt_BR"), 1) == "1 Janela Organizada")
+        #expect(String(format: ptTiledFmt, locale: Locale(identifier: "pt_BR"), 4) == "4 Janelas Organizadas")
+    }
 }

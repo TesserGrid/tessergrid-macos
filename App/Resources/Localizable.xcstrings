@@ -1,929 +1,6523 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "About" : {
-      "comment" : "Settings toolbar tab title",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sobre"
+  "sourceLanguage": "en",
+  "strings": {
+    "": {
+      "shouldTranslate": false
+    },
+    "%@": {
+      "shouldTranslate": false
+    },
+    "%@ (%@)": {
+      "shouldTranslate": false
+    },
+    "%@ is active": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ está ativo"
+          }
+        }
+      }
+    },
+    "%@ shortcut": {
+      "comment": "Accessibility label for shortcut recorder button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atalho para %@"
+          }
+        }
+      }
+    },
+    "%@ — %@": {
+      "shouldTranslate": false
+    },
+    "%@%@": {
+      "shouldTranslate": false
+    },
+    "%@, opens %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, abre %@"
+          }
+        }
+      }
+    },
+    "%lld": {
+      "shouldTranslate": false
+    },
+    "%lld apps": {
+      "comment": "App count shown in workspace activation toast",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld app"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld apps"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld app"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld apps"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld columns": {
+      "comment": "Accessibility label for column count",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld column"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld columns"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld coluna"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld colunas"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld milliseconds": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld millisecond"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld milliseconds"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld milissegundo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld milissegundos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld ms": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ms"
+          }
+        }
+      }
+    },
+    "%lld percent": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld por cento"
+          }
+        }
+      }
+    },
+    "%lld points": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld point"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld points"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ponto"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pontos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pt": {
+      "comment": "Spacing value in points",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pt"
+          }
+        }
+      }
+    },
+    "%lld rows": {
+      "comment": "Accessibility label for row count",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld row"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rows"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld linha"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld linhas"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rows × %lld columns": {
+      "comment": "Toast subtitle for a regular grid layout",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@rows@ × %#@columns@"
+          },
+          "substitutions": {
+            "rows": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg row"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg rows"
+                    }
+                  }
+                }
+              }
+            },
+            "columns": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg column"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg columns"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@rows@ × %#@columns@"
+          },
+          "substitutions": {
+            "rows": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg linha"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg linhas"
+                    }
+                  }
+                }
+              }
+            },
+            "columns": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg coluna"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg colunas"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld saved overrides belong to removed Spaces.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved override belongs to a removed Space."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved overrides belong to removed Spaces."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld substituição salva pertence a um Espaço removido."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld substituições salvas pertencem a Espaços removidos."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tiles": {
+      "comment": "Dynamic mosaic grid tile count summary",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tile"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tiles"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bloco"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld blocos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld × %lld": {
+      "shouldTranslate": false
+    },
+    "%lld × %lld Span  (R%lld–%lld · C%lld–%lld)": {
+      "comment": "Multi-cell regular grid span badge in snap overlay",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Área %1$lld × %2$lld  (L%3$lld–%4$lld · C%5$lld–%6$lld)"
+          }
+        }
+      }
+    },
+    "%lld × %lld px": {
+      "shouldTranslate": false
+    },
+    "%lld%%": {
+      "shouldTranslate": false
+    },
+    "%lld%% / %lld%%": {
+      "shouldTranslate": false
+    },
+    "%lld%% left, %lld%% right": {
+      "comment": "Accessibility value for vertical divider percentages",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld%% à esquerda, %2$lld%% à direita"
+          }
+        }
+      }
+    },
+    "%lld%% top, %lld%% bottom": {
+      "comment": "Accessibility value for horizontal divider percentages",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld%% acima, %2$lld%% abaixo"
+          }
+        }
+      }
+    },
+    "%lld%% wide by %lld%% tall": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld%% de largura por %2$lld%% de altura"
+          }
+        }
+      }
+    },
+    "%lld%% | %lld%%": {
+      "shouldTranslate": false
+    },
+    "%lld%% × %lld%%": {
+      "shouldTranslate": false
+    },
+    "0 pt (Flush)": {
+      "comment": "Zero screen margin menu option",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0 pt (Sem Margem)"
+          }
+        }
+      }
+    },
+    "0 pt (No Gap)": {
+      "comment": "Zero window gap menu option",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0 pt (Sem Espaço)"
+          }
+        }
+      }
+    },
+    "5% SNAP": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AJUSTE 5%"
+          }
+        }
+      }
+    },
+    "About": {
+      "comment": "Settings toolbar tab title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobre"
+          }
+        }
+      }
+    },
+    "About TesserGrid": {
+      "comment": "Menu bar item opening the About tab",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobre o TesserGrid"
+          }
+        }
+      }
+    },
+    "Accessibility Permission Granted": {
+      "comment": "Status title in Settings > General",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissão de Acessibilidade Concedida"
+          }
+        }
+      }
+    },
+    "Accessibility Permission Needed": {
+      "comment": "Warning title in Settings > General",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissão de Acessibilidade Necessária"
+          }
+        }
+      }
+    },
+    "Activate to record a keyboard shortcut": {
+      "comment": "Accessibility hint for shortcut recorder button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ative para gravar um atalho de teclado"
+          }
+        }
+      }
+    },
+    "Activating an app workspace applies its grid layout and instantly raises its assigned apps (optionally hiding other apps) with zero macOS Space animation delay.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar um espaço de apps aplica seu layout de grade e traz seus apps atribuídos para frente instantaneamente (opcionalmente ocultando outros apps), sem atraso de animação do macOS."
+          }
+        }
+      }
+    },
+    "Activation Key": {
+      "comment": "Picker label for drag-to-snap trigger modifier",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tecla de Ativação"
+          }
+        }
+      }
+    },
+    "Active": {
+      "comment": "Badge showing the currently active Desktop or App Workspace",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativo"
+          }
+        }
+      }
+    },
+    "Active Grid": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grade Ativa"
+          }
+        }
+      }
+    },
+    "Active Monitor": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor Ativo"
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar"
+          }
+        }
+      }
+    },
+    "Add Column (%lld → %lld)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar Coluna (%1$lld → %2$lld)"
+          }
+        }
+      }
+    },
+    "Add Row (%lld → %lld)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar Linha (%1$lld → %2$lld)"
+          }
+        }
+      }
+    },
+    "Add Rule": {
+      "comment": "Button to add a per-app auto-snap rule",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar Regra"
+          }
+        }
+      }
+    },
+    "Add Running App…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar App Aberto…"
+          }
+        }
+      }
+    },
+    "Add column": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar coluna"
+          }
+        }
+      }
+    },
+    "Add row": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar linha"
+          }
+        }
+      }
+    },
+    "Add “Comms” (⌥C)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar “Comms” (⌥C)"
+          }
+        }
+      }
+    },
+    "Add “Work” (⌥W)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar “Trabalho” (⌥W)"
+          }
+        }
+      }
+    },
+    "Adjust Rows & Columns": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar Linhas e Colunas"
+          }
+        }
+      }
+    },
+    "Adjust to move the column divider in 5% increments": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste para mover a divisória de coluna em incrementos de 5%"
+          }
+        }
+      }
+    },
+    "Adjust to move the row divider in 5% increments": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste para mover a divisória de linha em incrementos de 5%"
+          }
+        }
+      }
+    },
+    "Adjust to move the split divider in 5% increments": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste para mover a divisória em incrementos de 5%"
+          }
+        }
+      }
+    },
+    "All Workspaces (Monitor Default)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os Espaços (Padrão do Monitor)"
+          }
+        }
+      }
+    },
+    "All running apps already assigned": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os apps abertos já foram atribuídos"
+          }
+        }
+      }
+    },
+    "Already active": {
+      "comment": "Toast subtitle when switching to the currently active Desktop",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Já está ativa"
+          }
+        }
+      }
+    },
+    "App Rules": {
+      "comment": "Settings toolbar tab title for per-app auto-snap rules",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regras de Apps"
+          }
+        }
+      }
+    },
+    "App Workspaces": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaços de Apps"
+          }
+        }
+      }
+    },
+    "App Workspaces (Send App)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaços de Apps (Enviar App)"
+          }
+        }
+      }
+    },
+    "Appearance & Feedback": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aparência e Feedback"
+          }
+        }
+      }
+    },
+    "Assign App…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atribuir App…"
+          }
+        }
+      }
+    },
+    "Assign app to %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atribuir app a %@"
+          }
+        }
+      }
+    },
+    "Assigned Grid": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grade Atribuída"
+          }
+        }
+      }
+    },
+    "Auto-Realign Windows on Display / Dock Change": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realinhar Janelas ao Mudar Monitor / Dock"
+          }
+        }
+      }
+    },
+    "Auto-Snap on Launch or New Window": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste Automático ao Abrir App ou Nova Janela"
+          }
+        }
+      }
+    },
+    "Auto-Span Across Dividers & Corners": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir Automaticamente em Divisórias e Cantos"
+          }
+        }
+      }
+    },
+    "Automatic (⌥ / ⇧)": {
+      "comment": "Automatic sweep-span modifier choice",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático (⌥ / ⇧)"
+          }
+        }
+      }
+    },
+    "Automatically aligns the moved window onto the destination Desktop's active grid layout.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alinha automaticamente a janela movida ao layout de grade ativo da Mesa de destino."
+          }
+        }
+      }
+    },
+    "Automatically restores a snapped window's pre-snap size when you drag it away normally.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaura automaticamente o tamanho original de uma janela ajustada ao arrastá-la normalmente."
+          }
+        }
+      }
+    },
+    "Automatically snaps newly opened windows of matching apps into a preferred tile without fighting manual repositions afterward.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajusta automaticamente novas janelas dos apps correspondentes em um bloco preferido sem interferir em reposicionamentos manuais depois."
+          }
+        }
+      }
+    },
+    "Automatically switches focus to the destination Desktop after moving a window there.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muda automaticamente o foco para a Mesa de destino após mover uma janela para lá."
+          }
+        }
+      }
+    },
+    "Backup & Sync": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup e Sincronização"
+          }
+        }
+      }
+    },
+    "Blank Single Tile": {
+      "comment": "Starter mosaic template name in Grid Editor",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloco Único em Branco"
+          }
+        }
+      }
+    },
+    "Blank Workspace": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço em Branco"
+          }
+        }
+      }
+    },
+    "Blocks window resizes and drags from altering grid dividers outside the Grid Editor.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impede que redimensionamentos e arrastes de janelas alterem divisórias da grade fora do Editor da Grade."
+          }
+        }
+      }
+    },
+    "Bottom Half": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metade Inferior"
+          }
+        }
+      }
+    },
+    "Bottom-Left Quarter": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quarto Inferior Esquerdo"
+          }
+        }
+      }
+    },
+    "Bottom-Right Quarter": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quarto Inferior Direito"
+          }
+        }
+      }
+    },
+    "Build (Tools)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compilação (Ferramentas)"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "comment": "Standard cancel button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        }
+      }
+    },
+    "Cancelled recording %@ shortcut": {
+      "comment": "VoiceOver announcement when cancelling shortcut recording",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravação do atalho para %@ cancelada"
+          }
+        }
+      }
+    },
+    "Cannot delete the last remaining layout": {
+      "comment": "Grid Editor tooltip when delete is disabled",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é possível apagar o último layout restante"
+          }
+        }
+      }
+    },
+    "Center Window": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Centralizar Janela"
+          }
+        }
+      }
+    },
+    "Centered Window": {
+      "comment": "Toast title after centering the focused window",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Janela Centralizada"
+          }
+        }
+      }
+    },
+    "Change workspace icon": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alterar ícone do espaço"
+          }
+        }
+      }
+    },
+    "Check GitHub Releases on demand — no background tracking.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica lançamentos no GitHub sob demanda — sem rastreamento em segundo plano."
+          }
+        }
+      }
+    },
+    "Check Now": {
+      "comment": "Button to check for updates immediately",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar Agora"
+          }
+        }
+      }
+    },
+    "Check for Updates Automatically (Daily)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar Atualizações Automaticamente (Diariamente)"
+          }
+        }
+      }
+    },
+    "Check for Updates…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar Atualizações…"
+          }
+        }
+      }
+    },
+    "Checking GitHub Releases…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificando lançamentos no GitHub…"
+          }
+        }
+      }
+    },
+    "Checking for updates": {
+      "comment": "Accessibility label when update check is running",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificando atualizações"
+          }
+        }
+      }
+    },
+    "Choose Application": {
+      "comment": "Open panel title for choosing an application",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolher Aplicativo"
+          }
+        }
+      }
+    },
+    "Choose Application…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolher Aplicativo…"
+          }
+        }
+      }
+    },
+    "Choose App…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolher App…"
+          }
+        }
+      }
+    },
+    "Clear %@ shortcut": {
+      "comment": "Accessibility label for clear shortcut button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar atalho de %@"
+          }
+        }
+      }
+    },
+    "Clear Active": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar Ativo"
+          }
+        }
+      }
+    },
+    "Clear Active App Workspace": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar Espaço de Apps Ativo"
+          }
+        }
+      }
+    },
+    "Clear Unused Overrides": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar Substituições Não Usadas"
+          }
+        }
+      }
+    },
+    "Clear shortcut": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar atalho"
+          }
+        }
+      }
+    },
+    "Cleared %@ shortcut": {
+      "comment": "VoiceOver announcement after clearing a shortcut",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atalho de %@ limpo"
+          }
+        }
+      }
+    },
+    "Click any shortcut to record • Press Esc to cancel • Delete to clear": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clique em qualquer atalho para gravar • Esc para cancelar • Delete para limpar"
+          }
+        }
+      }
+    },
+    "Close Window": {
+      "comment": "Window menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechar Janela"
+          }
+        }
+      }
+    },
+    "Close editor (Esc)": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechar editor (Esc)"
+          }
+        }
+      }
+    },
+    "Close editor (prompts to save or discard changes, Esc)": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechar editor (pergunta se deseja salvar ou descartar alterações, Esc)"
+          }
+        }
+      }
+    },
+    "Code (Terminal)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código (Terminal)"
+          }
+        }
+      }
+    },
+    "Column divider %lld": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Divisória de coluna %lld"
+          }
+        }
+      }
+    },
+    "Columns": {
+      "comment": "Grid Editor column count stepper label",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colunas"
+          }
+        }
+      }
+    },
+    "Command (⌘)": {
+      "comment": "Drag-to-snap activation modifier key",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command (⌘)"
+          }
+        }
+      }
+    },
+    "Comms": {
+      "comment": "Default quick-start App Workspace name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comms"
+          }
+        }
+      }
+    },
+    "Comms (Chat)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comunicação (Chat)"
+          }
+        }
+      }
+    },
+    "Compatibility": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compatibilidade"
+          }
+        }
+      }
+    },
+    "Configure Workspaces…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurar Espaços…"
+          }
+        }
+      }
+    },
+    "Configured App Rules": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regras de Apps Configuradas"
+          }
+        }
+      }
+    },
+    "Control (⌃)": {
+      "comment": "Drag-to-snap activation modifier key",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control (⌃)"
+          }
+        }
+      }
+    },
+    "Convert into a Dynamic Mosaic to split or merge individual tiles": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Converter em Mosaico Dinâmico para dividir ou mesclar blocos individualmente"
+          }
+        }
+      }
+    },
+    "Copied!": {
+      "comment": "Transient confirmation after copying Homebrew command",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiado!"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "comment": "Edit menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar"
+          }
+        }
+      }
+    },
+    "Copy brew Command": {
+      "comment": "Update alert Homebrew copy action",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar Comando brew"
+          }
+        }
+      }
+    },
+    "Copy brew upgrade": {
+      "comment": "Button copying Homebrew upgrade command",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar brew upgrade"
+          }
+        }
+      }
+    },
+    "Could Not Check for Updates": {
+      "comment": "Update check failed alert title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não Foi Possível Verificar Atualizações"
+          }
+        }
+      }
+    },
+    "Could Not Install Update": {
+      "comment": "Update installation failed alert title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não Foi Possível Instalar a Atualização"
+          }
+        }
+      }
+    },
+    "Could not extract update archive: %@": {
+      "comment": "Update installer archive extraction error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível extrair o arquivo de atualização: %@"
+          }
+        }
+      }
+    },
+    "Could not launch the update installer helper: %@": {
+      "comment": "Update installer helper launch error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível iniciar o auxiliar de instalação da atualização: %@"
+          }
+        }
+      }
+    },
+    "Could not parse release metadata from GitHub.": {
+      "comment": "Update check JSON parse error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível interpretar os metadados de lançamento do GitHub."
+          }
+        }
+      }
+    },
+    "Could not update Launch at Login: %@": {
+      "comment": "Error shown when toggling Launch at Login fails",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível atualizar Abrir no Início da Sessão: %@"
+          }
+        }
+      }
+    },
+    "Create a new Regular or Dynamic Mosaic layout": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criar um novo layout Regular ou Mosaico Dinâmico"
+          }
+        }
+      }
+    },
+    "Create named app workspaces (like Work, Comms, or Personal) with a grid layout, optional assigned apps, and a 1-keystroke shortcut like ⌥W.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crie espaços de apps nomeados (como Trabalho, Comms ou Pessoal) com um layout de grade, apps atribuídos opcionais e um atalho rápido como ⌥W."
+          }
+        }
+      }
+    },
+    "Custom": {
+      "comment": "Badge indicating a custom workspace grid override",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personalizadas"
+          }
+        }
+      }
+    },
+    "Custom Name": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome Personalizado"
+          }
+        }
+      }
+    },
+    "Custom name for %@": {
+      "comment": "Accessibility label for custom Desktop name field",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome personalizado para %@"
+          }
+        }
+      }
+    },
+    "Cut": {
+      "comment": "Edit menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cortar"
+          }
+        }
+      }
+    },
+    "Cycle Next Grid Layout": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avançar para o Próximo Layout da Grade"
+          }
+        }
+      }
+    },
+    "Cycle Previous Grid Layout": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voltar para o Layout Anterior da Grade"
+          }
+        }
+      }
+    },
+    "Dashboard 1 + 3": {
+      "comment": "Starter mosaic template name in Grid Editor",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Painel 1 + 3"
+          }
+        }
+      }
+    },
+    "Dashboard 1 + 3 (4 tiles)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Painel 1 + 3 (4 blocos)"
+          }
+        }
+      }
+    },
+    "Decrease Columns": {
+      "comment": "Accessibility label for remove column button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diminuir Colunas"
+          }
+        }
+      }
+    },
+    "Decrease Gap (−2 pt)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diminuir Espaço (−2 pt)"
+          }
+        }
+      }
+    },
+    "Decrease Rows": {
+      "comment": "Accessibility label for remove row button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diminuir Linhas"
+          }
+        }
+      }
+    },
+    "Default": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Padrão"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar"
+          }
+        }
+      }
+    },
+    "Delete Grid?": {
+      "comment": "Delete confirmation alert title when grid name is blank",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar Grade?"
+          }
+        }
+      }
+    },
+    "Delete Layout": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar Layout"
+          }
+        }
+      }
+    },
+    "Delete current layout": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar layout atual"
+          }
+        }
+      }
+    },
+    "Delete rule for %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar regra para %@"
+          }
+        }
+      }
+    },
+    "Delete workspace %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar espaço %@"
+          }
+        }
+      }
+    },
+    "Delete “%@”?": {
+      "comment": "Delete confirmation alert title with grid name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar “%@”?"
+          }
+        }
+      }
+    },
+    "Design (Brush)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design (Pincel)"
+          }
+        }
+      }
+    },
+    "Desktop": {
+      "comment": "Fallback macOS Space name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesa"
+          }
+        }
+      }
+    },
+    "Desktop %lld": {
+      "comment": "Default macOS Space name with 1-based desktop number",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesa %lld"
+          }
+        }
+      }
+    },
+    "Desktops": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesas"
+          }
+        }
+      }
+    },
+    "Discard & Apply": {
+      "comment": "Alert button discarding edits before applying another preset",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar e Aplicar"
+          }
+        }
+      }
+    },
+    "Discard & Close": {
+      "comment": "Alert button discarding edits before closing Grid Editor",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar e Fechar"
+          }
+        }
+      }
+    },
+    "Discard & Create": {
+      "comment": "Alert button discarding edits before creating a new grid",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar e Criar"
+          }
+        }
+      }
+    },
+    "Discard & Switch": {
+      "comment": "Alert button discarding edits before switching monitors",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar e Trocar"
+          }
+        }
+      }
+    },
+    "Display": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor"
+          }
+        }
+      }
+    },
+    "Display, Workspace & Preset": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor, Espaço e Predefinição"
+          }
+        }
+      }
+    },
+    "Displays brief snap zone flashes and Liquid Glass confirmation pills for keyboard actions.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exibe flashes breves na área de ajuste e avisos Liquid Glass de confirmação para ações de teclado."
+          }
+        }
+      }
+    },
+    "Displays the active App Workspace or Desktop names (e.g. “Work · Docs” across multiple monitors) next to TesserGrid's menu bar icon.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exibe o Espaço de Apps ativo ou os nomes das Mesas (ex.: “Trabalho · Docs” em vários monitores) ao lado do ícone do TesserGrid na barra de menus."
+          }
+        }
+      }
+    },
+    "Divider Span Sensitivity": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sensibilidade de Expansão nas Divisórias"
+          }
+        }
+      }
+    },
+    "Dividers protected from accidental resize": {
+      "comment": "Toast subtitle when grid layout is locked",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Divisórias protegidas contra redimensionamento acidental"
+          }
+        }
+      }
+    },
+    "Download failed with HTTP %lld.": {
+      "comment": "Update installer HTTP status error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falha no download (HTTP %lld)."
+          }
+        }
+      }
+    },
+    "Downloaded update failed SHA-256 checksum verification. Please download manually from GitHub Releases.": {
+      "comment": "Update installer checksum error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A atualização baixada falhou na verificação SHA-256. Faça o download manualmente pelo GitHub Releases."
+          }
+        }
+      }
+    },
+    "Downloading %@…": {
+      "comment": "Indeterminate update download progress",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixando %@…"
+          }
+        }
+      }
+    },
+    "Downloading %@… %@": {
+      "comment": "Update download progress with bytes",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixando %1$@… %2$@"
+          }
+        }
+      }
+    },
+    "Downloading %@… %@ of %@ (%lld%%)": {
+      "comment": "Update download progress with bytes and percentage",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixando %1$@… %2$@ de %3$@ (%4$lld%%)"
+          }
+        }
+      }
+    },
+    "Downloading %@… %lld%%": {
+      "comment": "Update download progress with percentage",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixando %1$@… %2$lld%%"
+          }
+        }
+      }
+    },
+    "Downloading TesserGrid %@": {
+      "comment": "VoiceOver announcement when update download starts",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixando TesserGrid %@"
+          }
+        }
+      }
+    },
+    "Downloading update": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixando atualização"
+          }
+        }
+      }
+    },
+    "Drag Monitor Inactive — Retry": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor de Arraste Inativo — Tentar Novamente"
+          }
+        }
+      }
+    },
+    "Drag Trigger: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gatilho de Arraste: %@"
+          }
+        }
+      }
+    },
+    "Drag a window to the top screen edge to reveal the grid overlay, or to the left/right edges to snap to halves without holding a modifier key.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arraste uma janela até a borda superior da tela para revelar a grade, ou até as bordas esquerda/direita para ajustar em metades sem segurar uma tecla modificadora."
+          }
+        }
+      }
+    },
+    "Drag or Tab + Arrow keys on dividers • Hold ⇧ for 5% snap • ⌘Z undo • ⇧⌘Z redo • ⌘↩ save": {
+      "comment": "Grid Editor bottom keyboard instructions for Regular Grid",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arraste ou use Tab + Setas nas divisórias • Segure ⇧ para passo de 5% • ⌘Z desfazer • ⇧⌘Z refazer • ⌘↩ salvar"
+          }
+        }
+      }
+    },
+    "Drag-to-Edge Snapping": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste ao Arrastar para as Bordas"
+          }
+        }
+      }
+    },
+    "Drag-to-Snap & Resizing": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastar para Ajustar e Redimensionar"
+          }
+        }
+      }
+    },
+    "Drag-to-Snap Overlay": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobreposição Arrastar para Ajustar"
+          }
+        }
+      }
+    },
+    "Drag-to-snap and shortcuts paused": {
+      "comment": "Toast subtitle when TesserGrid is paused",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastar para ajustar e atalhos pausados"
+          }
+        }
+      }
+    },
+    "Duplicate Layout": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicar Layout"
+          }
+        }
+      }
+    },
+    "Duplicate current layout as a Custom grid": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicar o layout atual como uma grade Personalizada"
+          }
+        }
+      }
+    },
+    "Dynamic Mosaic": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mosaico Dinâmico"
+          }
+        }
+      }
+    },
+    "Dynamic Mosaic (%@)": {
+      "comment": "Grid Editor mode badge tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mosaico Dinâmico (%@)"
+          }
+        }
+      }
+    },
+    "Dynamic Mosaic (%@) • Unsaved changes": {
+      "comment": "Grid Editor mode badge tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mosaico Dinâmico (%@) • Alterações não salvas"
+          }
+        }
+      }
+    },
+    "Dynamic Mosaic • %@": {
+      "comment": "Toast subtitle for a dynamic mosaic layout",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mosaico Dinâmico • %@"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "comment": "Standard Edit menu title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar"
+          }
+        }
+      }
+    },
+    "Edit Grid Layout…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar Layout da Grade…"
+          }
+        }
+      }
+    },
+    "Enable Drag-to-Snap Overlay": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar Sobreposição Arrastar para Ajustar"
+          }
+        }
+      }
+    },
+    "Enable auto-snap rule for %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ativar regra de ajuste automático para %@"
+          }
+        }
+      }
+    },
+    "Enable “Switch to Desktop %lld”": {
+      "comment": "Toast prompting user to enable macOS Mission Control Desktop shortcut",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ative “Mudar para a Mesa %lld”"
+          }
+        }
+      }
+    },
+    "Equalize": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equalizar"
+          }
+        }
+      }
+    },
+    "Equalize All Splits": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equalizar Todas as Divisões"
+          }
+        }
+      }
+    },
+    "Equalize Columns": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equalizar Colunas"
+          }
+        }
+      }
+    },
+    "Equalize Columns & Rows": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equalizar Colunas e Linhas"
+          }
+        }
+      }
+    },
+    "Equalize Dynamic Splits": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equalizar Divisões Dinâmicas"
+          }
+        }
+      }
+    },
+    "Equalize Rows": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equalizar Linhas"
+          }
+        }
+      }
+    },
+    "Equalize Splits": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equalizar Divisões"
+          }
+        }
+      }
+    },
+    "Excluded": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorado"
+          }
+        }
+      }
+    },
+    "Excluded Applications": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplicativos Ignorados"
+          }
+        }
+      }
+    },
+    "Excluded Apps": {
+      "comment": "Settings toolbar tab title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps Ignorados"
+          }
+        }
+      }
+    },
+    "Excluded apps are skipped by drag-to-snap, linked resizing, and global keyboard shortcuts.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ignorados não são afetados por arrastar para ajustar, redimensionamento vinculado e atalhos globais."
+          }
+        }
+      }
+    },
+    "Expand Down": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir Abaixo"
+          }
+        }
+      }
+    },
+    "Expand Left": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir à Esquerda"
+          }
+        }
+      }
+    },
+    "Expand Right": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir à Direita"
+          }
+        }
+      }
+    },
+    "Expand Span": {
+      "comment": "Shortcuts settings section header",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir Área"
+          }
+        }
+      }
+    },
+    "Expand Span Down": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir Área Abaixo"
+          }
+        }
+      }
+    },
+    "Expand Span Left": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir Área à Esquerda"
+          }
+        }
+      }
+    },
+    "Expand Span Right": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir Área à Direita"
+          }
+        }
+      }
+    },
+    "Expand Span Up": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir Área Acima"
+          }
+        }
+      }
+    },
+    "Expand Up": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandir Acima"
+          }
+        }
+      }
+    },
+    "Export Layouts…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar Layouts…"
+          }
+        }
+      }
+    },
+    "Export TesserGrid Layouts": {
+      "comment": "Save panel title for exporting layouts",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar Layouts do TesserGrid"
+          }
+        }
+      }
+    },
+    "Export failed: %@": {
+      "comment": "Error message when exporting layouts fails",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falha ao exportar: %@"
+          }
+        }
+      }
+    },
+    "Export or import custom grids as JSON to back up or share layouts across your Macs.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporte ou importe grades personalizadas em JSON para fazer backup ou compartilhar layouts entre seus Macs."
+          }
+        }
+      }
+    },
+    "Exported %lld layouts to %@.": {
+      "comment": "Status message after exporting layouts to JSON",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported %#@layouts@ to %2$@."
+          },
+          "substitutions": {
+            "layouts": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg layout"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg layouts"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@layouts@ para %2$@."
+          },
+          "substitutions": {
+            "layouts": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg layout exportado"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg layouts exportados"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Focus (Sparkles)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foco (Brilhos)"
+          }
+        }
+      }
+    },
+    "Focus + Stack": {
+      "comment": "Starter mosaic template name in Grid Editor",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foco + Pilha"
+          }
+        }
+      }
+    },
+    "Focus + Stack (3 tiles)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foco + Pilha (3 blocos)"
+          }
+        }
+      }
+    },
+    "Follow window when moving to another Desktop": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acompanhar janela ao mover para outra Mesa"
+          }
+        }
+      }
+    },
+    "For direct 1-hop jumps across monitors, enable “Switch to %@” in System Settings → Keyboard → Keyboard Shortcuts → Mission Control.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para saltos diretos entre monitores, ative “Mudar para %@” em Ajustes do Sistema → Teclado → Atalhos de Teclado → Mission Control."
+          }
+        }
+      }
+    },
+    "Full Grid": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grade Completa"
+          }
+        }
+      }
+    },
+    "Full-Screen Space": {
+      "comment": "Label for a macOS full-screen Space",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço em Tela Cheia"
+          }
+        }
+      }
+    },
+    "GNU General Public License v3.0 (GPL-3.0)": {
+      "shouldTranslate": false
+    },
+    "GNU General Public License v3.0 (GPL-3.0), opens license on GitHub": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GNU General Public License v3.0 (GPL-3.0), abre a licença no GitHub"
+          }
+        }
+      }
+    },
+    "General": {
+      "comment": "Settings toolbar tab title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geral"
+          }
+        }
+      }
+    },
+    "GitHub Repository": {
+      "comment": "About tab link title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repositório GitHub"
+          }
+        }
+      }
+    },
+    "GitHub returned HTTP %lld.": {
+      "comment": "Update check HTTP error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O GitHub retornou HTTP %lld."
+          }
+        }
+      }
+    },
+    "Grant Accessibility Permission…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conceder Permissão de Acessibilidade…"
+          }
+        }
+      }
+    },
+    "Grant Accessibility access in System Settings to enable window snapping.": {
+      "comment": "Status subtitle when Accessibility permission is missing",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conceda acesso de Acessibilidade nos Ajustes do Sistema para ativar o ajuste de janelas."
+          }
+        }
+      }
+    },
+    "Grant Access…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conceder Acesso…"
+          }
+        }
+      }
+    },
+    "Grid": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grade"
+          }
+        }
+      }
+    },
+    "Grid & Spacing": {
+      "comment": "Settings toolbar tab title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grade e Espaçamento"
+          }
+        }
+      }
+    },
+    "Grid Layout Locked": {
+      "comment": "Toast title when grid layout is locked",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layout da Grade Bloqueado"
+          }
+        }
+      }
+    },
+    "Grid Layout Unlocked": {
+      "comment": "Toast title when grid layout is unlocked",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layout da Grade Desbloqueado"
+          }
+        }
+      }
+    },
+    "Grid dividers are locked. Drag-to-snap and sweeping continue to work, while linked window resizing is paused.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As divisórias da grade estão bloqueadas. Arrastar para ajustar e varredura continuam funcionando, enquanto o redimensionamento vinculado fica pausado."
+          }
+        }
+      }
+    },
+    "Grid layout for %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layout de grade para %@"
+          }
+        }
+      }
+    },
+    "Grid layout locked": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layout da grade bloqueado"
+          }
+        }
+      }
+    },
+    "Grid preview: %@, %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pré-visualização da grade: %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Halves & Quarters": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metades e Quartos"
+          }
+        }
+      }
+    },
+    "Hide other apps when switching to %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar outros apps ao mudar para %@"
+          }
+        }
+      }
+    },
+    "Hide other regular applications when switching to this workspace.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oculta outros aplicativos comuns ao mudar para este espaço."
+          }
+        }
+      }
+    },
+    "Hide others": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar outros"
+          }
+        }
+      }
+    },
+    "Hold this key while dragging with the snap overlay open to sweep across multiple tiles.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segure esta tecla ao arrastar com a grade aberta para abranger vários blocos."
+          }
+        }
+      }
+    },
+    "Homebrew Tap": {
+      "comment": "About tab link title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew Tap"
+          }
+        }
+      }
+    },
+    "Horizontal split divider": {
+      "comment": "Accessibility label for mosaic split divider",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Divisória horizontal"
+          }
+        }
+      }
+    },
+    "Ignore Applications": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorar Aplicativos"
+          }
+        }
+      }
+    },
+    "Import Layouts…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar Layouts…"
+          }
+        }
+      }
+    },
+    "Import TesserGrid Layouts": {
+      "comment": "Open panel title for importing layouts",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar Layouts do TesserGrid"
+          }
+        }
+      }
+    },
+    "Import failed: %@": {
+      "comment": "Error message when importing layouts fails",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falha ao importar: %@"
+          }
+        }
+      }
+    },
+    "Imported %lld layouts from %@.": {
+      "comment": "Status message after importing layouts from JSON",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported %#@layouts@ from %2$@."
+          },
+          "substitutions": {
+            "layouts": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg layout"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg layouts"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@layouts@ de %2$@."
+          },
+          "substitutions": {
+            "layouts": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg layout importado"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg layouts importados"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Increase Columns": {
+      "comment": "Accessibility label for add column button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aumentar Colunas"
+          }
+        }
+      }
+    },
+    "Increase Gap (+2 pt)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aumentar Espaço (+2 pt)"
+          }
+        }
+      }
+    },
+    "Increase Rows": {
+      "comment": "Accessibility label for add row button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aumentar Linhas"
+          }
+        }
+      }
+    },
+    "Information & Legal": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informações e Legal"
+          }
+        }
+      }
+    },
+    "Inheriting this monitor's default grid.": {
+      "comment": "Hint shown when a Space uses the monitor default grid",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herdando a grade padrão deste monitor."
+          }
+        }
+      }
+    },
+    "Install %@…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalar %@…"
+          }
+        }
+      }
+    },
+    "Install & Relaunch": {
+      "comment": "Update alert primary action",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalar e Reiniciar"
+          }
+        }
+      }
+    },
+    "Install Update (%@) & Relaunch": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalar Atualização (%@) e Reiniciar"
+          }
+        }
+      }
+    },
+    "Installing %@…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalando %@…"
+          }
+        }
+      }
+    },
+    "Installing Update…": {
+      "comment": "Update progress dialog heading",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalando Atualização…"
+          }
+        }
+      }
+    },
+    "Installing update": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalando atualização"
+          }
+        }
+      }
+    },
+    "Keep Current Grid": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manter Grade Atual"
+          }
+        }
+      }
+    },
+    "Keyboard Shortcuts…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atalhos de Teclado…"
+          }
+        }
+      }
+    },
+    "Later": {
+      "comment": "Update alert dismiss button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depois"
+          }
+        }
+      }
+    },
+    "Launch TesserGrid at Login": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir TesserGrid no Início da Sessão"
+          }
+        }
+      }
+    },
+    "Layout Name": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome do Layout"
+          }
+        }
+      }
+    },
+    "Layout-only": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Somente layout"
+          }
+        }
+      }
+    },
+    "Left Half": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metade Esquerda"
+          }
+        }
+      }
+    },
+    "License": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licença"
+          }
+        }
+      }
+    },
+    "Linked Window Resizing": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redimensionamento Vinculado"
+          }
+        }
+      }
+    },
+    "Linked window resizing resumed": {
+      "comment": "Toast subtitle when grid layout is unlocked",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redimensionamento vinculado retomado"
+          }
+        }
+      }
+    },
+    "Links": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links"
+          }
+        }
+      }
+    },
+    "Lock Grid Layout": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloquear Layout da Grade"
+          }
+        }
+      }
+    },
+    "Make Dynamic": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tornar Dinâmica"
+          }
+        }
+      }
+    },
+    "Manage Workspaces…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerenciar Espaços…"
+          }
+        }
+      }
+    },
+    "Margin between the grid and screen edges": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margem entre a grade e as bordas da tela"
+          }
+        }
+      }
+    },
+    "Media (Music)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mídia (Música)"
+          }
+        }
+      }
+    },
+    "Menu Bar Indicator": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indicador na Barra de Menus"
+          }
+        }
+      }
+    },
+    "Minimize": {
+      "comment": "Window menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimizar"
+          }
+        }
+      }
+    },
+    "Minimum 1 column": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mínimo de 1 coluna"
+          }
+        }
+      }
+    },
+    "Minimum 1 row": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mínimo de 1 linha"
+          }
+        }
+      }
+    },
+    "Monitor": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitor"
+          }
+        }
+      }
+    },
+    "Monitor Default": {
+      "comment": "Badge showing Grid Editor is editing the monitor default grid",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Padrão do Monitor"
+          }
+        }
+      }
+    },
+    "Monitors": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitores"
+          }
+        }
+      }
+    },
+    "Move Down": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Abaixo"
+          }
+        }
+      }
+    },
+    "Move Left": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover à Esquerda"
+          }
+        }
+      }
+    },
+    "Move Right": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover à Direita"
+          }
+        }
+      }
+    },
+    "Move TesserGrid.app into /Applications (or another writable folder) to enable one-click in-app updates.": {
+      "comment": "Update installer error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mova TesserGrid.app para /Applications (ou outra pasta gravável) para ativar atualizações em um clique."
+          }
+        }
+      }
+    },
+    "Move Toolbar to Bottom": {
+      "comment": "Accessibility label for HUD position toggle",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Barra para a Parte Inferior"
+          }
+        }
+      }
+    },
+    "Move Toolbar to Top": {
+      "comment": "Accessibility label for HUD position toggle",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Barra para a Parte Superior"
+          }
+        }
+      }
+    },
+    "Move Up": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Acima"
+          }
+        }
+      }
+    },
+    "Move Window": {
+      "comment": "Shortcuts settings section header",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela"
+          }
+        }
+      }
+    },
+    "Move Window Down": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela Abaixo"
+          }
+        }
+      }
+    },
+    "Move Window Left": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela à Esquerda"
+          }
+        }
+      }
+    },
+    "Move Window Right": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela à Direita"
+          }
+        }
+      }
+    },
+    "Move Window Up": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela Acima"
+          }
+        }
+      }
+    },
+    "Move Window to %@": {
+      "comment": "Shortcut action description for moving focused window to a Desktop",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela para %@"
+          }
+        }
+      }
+    },
+    "Move Window to Next Desktop": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela para a Próxima Mesa"
+          }
+        }
+      }
+    },
+    "Move Window to Next Display": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela para o Próximo Monitor"
+          }
+        }
+      }
+    },
+    "Move Window to Previous Desktop": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela para a Mesa Anterior"
+          }
+        }
+      }
+    },
+    "Move Window to Previous Display": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janela para o Monitor Anterior"
+          }
+        }
+      }
+    },
+    "Move to Desktop / Workspace": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover para Mesa / Espaço"
+          }
+        }
+      }
+    },
+    "Move to Next Desktop": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover para a Próxima Mesa"
+          }
+        }
+      }
+    },
+    "Move to Next Display": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover para o Próximo Monitor"
+          }
+        }
+      }
+    },
+    "Move to Previous Desktop": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover para a Mesa Anterior"
+          }
+        }
+      }
+    },
+    "Move to Previous Display": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover para o Monitor Anterior"
+          }
+        }
+      }
+    },
+    "Move toolbar to bottom of screen": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover barra de ferramentas para a parte inferior da tela"
+          }
+        }
+      }
+    },
+    "Move toolbar to top of screen": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover barra de ferramentas para a parte superior da tela"
+          }
+        }
+      }
+    },
+    "Move window shortcut conflict for %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflito no atalho de mover janela para %@"
+          }
+        }
+      }
+    },
+    "Moved to %@": {
+      "comment": "Toast title after moving a window to another Desktop",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movida para %@"
+          }
+        }
+      }
+    },
+    "Moving Windows Between Desktops": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover Janelas Entre Mesas"
+          }
+        }
+      }
+    },
+    "Name for workspace %@": {
+      "comment": "Accessibility label for App Workspace name field",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome do espaço %@"
+          }
+        }
+      }
+    },
+    "Native macOS menu bar window manager for regular and dynamic mosaic grids.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerenciador nativo de janelas na barra de menus do macOS para grades regulares e mosaicos dinâmicos."
+          }
+        }
+      }
+    },
+    "New App Workspace": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo Espaço de Apps"
+          }
+        }
+      }
+    },
+    "New Layout": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo Layout"
+          }
+        }
+      }
+    },
+    "New Workspace": {
+      "comment": "Default name for a blank App Workspace",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo Espaço"
+          }
+        }
+      }
+    },
+    "No Windows to Tile": {
+      "comment": "Toast title when no eligible windows exist to tile",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma Janela para Organizar"
+          }
+        }
+      }
+    },
+    "No auto-snap rules yet. Add an application above to snap its windows automatically.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma regra de ajuste automático ainda. Adicione um aplicativo acima para ajustar suas janelas automaticamente."
+          }
+        }
+      }
+    },
+    "No excluded apps.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum aplicativo ignorado."
+          }
+        }
+      }
+    },
+    "No macOS Desktops detected.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma Mesa do macOS detectada."
+          }
+        }
+      }
+    },
+    "No other running apps found": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum outro aplicativo aberto encontrado"
+          }
+        }
+      }
+    },
+    "None (Always on Drag)": {
+      "comment": "Drag-to-snap activation mode with no modifier key",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma (Sempre ao Arrastar)"
+          }
+        }
+      }
+    },
+    "Not Set": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não Definido"
+          }
+        }
+      }
+    },
+    "Not set": {
+      "comment": "Accessibility value when no shortcut is assigned",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não definido"
+          }
+        }
+      }
+    },
+    "Nothing to redo": {
+      "comment": "Grid Editor tooltip when redo is unavailable",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada para refazer"
+          }
+        }
+      }
+    },
+    "Nothing to undo": {
+      "comment": "Grid Editor tooltip when undo is unavailable",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada para desfazer"
+          }
+        }
+      }
+    },
+    "OK": {
+      "comment": "Standard alert confirmation button",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "One or more Desktop shortcuts conflicted with macOS or another app. Record a different key combination to resolve.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um ou mais atalhos de Mesa entraram em conflito com o macOS ou outro app. Grave outra combinação de teclas para resolver."
+          }
+        }
+      }
+    },
+    "One or more workspace shortcuts conflicted with macOS or another app. Record a different key combination to resolve.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um ou mais atalhos de espaço entraram em conflito com o macOS ou outro app. Grave outra combinação de teclas para resolver."
+          }
+        }
+      }
+    },
+    "Open Grid Layout Editor": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Editor de Layout da Grade"
+          }
+        }
+      }
+    },
+    "Open Interactive Grid Editor…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Editor Interativo da Grade…"
+          }
+        }
+      }
+    },
+    "Open Release Page": {
+      "comment": "Update alert secondary action",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Página do Lançamento"
+          }
+        }
+      }
+    },
+    "Option (⌥)": {
+      "comment": "Drag-to-snap activation modifier key",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Option (⌥)"
+          }
+        }
+      }
+    },
+    "Optional (matches any window if empty)": {
+      "comment": "Placeholder for per-app window title filter",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opcional (corresponde a qualquer janela se vazio)"
+          }
+        }
+      }
+    },
+    "Overlay Activation Delay": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atraso de Ativação da Sobreposição"
+          }
+        }
+      }
+    },
+    "Overlay Opacity": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opacidade da Sobreposição"
+          }
+        }
+      }
+    },
+    "Paste": {
+      "comment": "Edit menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colar"
+          }
+        }
+      }
+    },
+    "Pause / Resume TesserGrid": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar / Retomar TesserGrid"
+          }
+        }
+      }
+    },
+    "Pause TesserGrid": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar TesserGrid"
+          }
+        }
+      }
+    },
+    "Paused": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado"
+          }
+        }
+      }
+    },
+    "Permissions": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissões"
+          }
+        }
+      }
+    },
+    "Personal (Home)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pessoal (Casa)"
+          }
+        }
+      }
+    },
+    "Preset": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Predefinição"
+          }
+        }
+      }
+    },
+    "Press 1–%@ or click a tile · ⇧+Key/Arrows to span · ↩ snap · Esc cancel": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pressione 1–%@ ou clique em um bloco · ⇧+Tecla/Setas para expandir · ↩ ajustar · Esc cancelar"
+          }
+        }
+      }
+    },
+    "Press Shortcut…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pressione o Atalho…"
+          }
+        }
+      }
+    },
+    "Press a modifier key combination, Escape to cancel, or Delete to clear": {
+      "comment": "Accessibility hint while recording a shortcut",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pressione uma combinação com tecla modificadora, Esc para cancelar ou Delete para limpar"
+          }
+        }
+      }
+    },
+    "Quarters": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quartos"
+          }
+        }
+      }
+    },
+    "Quick Snap": {
+      "comment": "Shortcuts settings section header",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste Rápido"
+          }
+        }
+      }
+    },
+    "Quick Snap Overlay": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobreposição de Ajuste Rápido"
+          }
+        }
+      }
+    },
+    "Quick Snap Overlay open for %@. Press a tile key, arrow keys and Return, or Escape to cancel.": {
+      "comment": "VoiceOver announcement when Quick Snap Overlay opens",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobreposição de Ajuste Rápido aberta para %@. Pressione a tecla de um bloco, setas e Return, ou Esc para cancelar."
+          }
+        }
+      }
+    },
+    "Quick Snap Overlay…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobreposição de Ajuste Rápido…"
+          }
+        }
+      }
+    },
+    "Quit TesserGrid": {
+      "comment": "Application menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encerrar TesserGrid"
+          }
+        }
+      }
+    },
+    "R%lld · C%lld": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L%1$lld · C%2$lld"
+          }
+        }
+      }
+    },
+    "Re-snap window to destination Desktop's grid": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reajustar janela na grade da Mesa de destino"
+          }
+        }
+      }
+    },
+    "Reading (Book)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leitura (Livro)"
+          }
+        }
+      }
+    },
+    "Realigns tracked snapped windows automatically when screen resolution, monitor arrangement, or Dock visibility changes.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realinha automaticamente janelas ajustadas quando a resolução, o arranjo de monitores ou a visibilidade do Dock mudam."
+          }
+        }
+      }
+    },
+    "Rebalance split ratios proportionally across tiles": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reequilibrar proporcionalmente as divisões entre blocos"
+          }
+        }
+      }
+    },
+    "Recheck Permission": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar Permissão Novamente"
+          }
+        }
+      }
+    },
+    "Recording shortcut": {
+      "comment": "Accessibility value when recording a shortcut",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravando atalho"
+          }
+        }
+      }
+    },
+    "Recording shortcut for %@. Press a modifier key combination, Escape to cancel, or Delete to clear.": {
+      "comment": "VoiceOver announcement when starting shortcut recording",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravando atalho para %@. Pressione uma combinação com tecla modificadora, Esc para cancelar ou Delete para limpar."
+          }
+        }
+      }
+    },
+    "Redo": {
+      "comment": "Edit menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refazer"
+          }
+        }
+      }
+    },
+    "Redo last undone edit (⇧⌘Z)": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refazer última alteração desfeita (⇧⌘Z)"
+          }
+        }
+      }
+    },
+    "Regular Grid (%@)": {
+      "comment": "Grid Editor mode badge tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grade Regular (%@)"
+          }
+        }
+      }
+    },
+    "Regular Grid (%@) • Unsaved changes": {
+      "comment": "Grid Editor mode badge tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grade Regular (%@) • Alterações não salvas"
+          }
+        }
+      }
+    },
+    "Regular Grid (2 × 4)": {
+      "comment": "Starter grid template name in Grid Editor",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grade Regular (2 × 4)"
+          }
+        }
+      }
+    },
+    "Relaunching TesserGrid": {
+      "comment": "VoiceOver announcement when relaunching after update",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiniciando TesserGrid"
+          }
+        }
+      }
+    },
+    "Relaunching TesserGrid…": {
+      "comment": "Update relaunch progress",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiniciando TesserGrid…"
+          }
+        }
+      }
+    },
+    "Release Notes": {
+      "comment": "About tab link title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notas de Lançamento"
+          }
+        }
+      }
+    },
+    "Release mouse to snap · Hold %@ to sweep · Esc or release ⇧ to cancel": {
+      "comment": "Drag-to-snap overlay hint for Shift trigger",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solte o mouse para ajustar · Segure %@ para abranger blocos · Esc ou solte ⇧ para cancelar"
+          }
+        }
+      }
+    },
+    "Release mouse to snap · Hold %@ to sweep · Esc or release ⌃ to cancel": {
+      "comment": "Drag-to-snap overlay hint for Control trigger",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solte o mouse para ajustar · Segure %@ para abranger blocos · Esc ou solte ⌃ para cancelar"
+          }
+        }
+      }
+    },
+    "Release mouse to snap · Hold %@ to sweep · Esc or release ⌘ to cancel": {
+      "comment": "Drag-to-snap overlay hint for Command trigger",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solte o mouse para ajustar · Segure %@ para abranger blocos · Esc ou solte ⌘ para cancelar"
+          }
+        }
+      }
+    },
+    "Release mouse to snap · Hold %@ to sweep · Esc or release ⌥ to cancel": {
+      "comment": "Drag-to-snap overlay hint for Option trigger",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solte o mouse para ajustar · Segure %@ para abranger blocos · Esc ou solte ⌥ para cancelar"
+          }
+        }
+      }
+    },
+    "Release to snap · Hold %@ to sweep · Esc or Right-click to cancel": {
+      "comment": "Drag-to-snap overlay hint when no activation modifier is required",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solte para ajustar · Segure %@ para abranger blocos · Esc ou clique direito para cancelar"
+          }
+        }
+      }
+    },
+    "Remove %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover %@"
+          }
+        }
+      }
+    },
+    "Remove %@ from %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover %1$@ de %2$@"
+          }
+        }
+      }
+    },
+    "Remove Column": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover Coluna"
+          }
+        }
+      }
+    },
+    "Remove Column Divider": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover Divisória de Coluna"
+          }
+        }
+      }
+    },
+    "Remove Row": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover Linha"
+          }
+        }
+      }
+    },
+    "Remove Row Divider": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover Divisória de Linha"
+          }
+        }
+      }
+    },
+    "Remove Tile %lld": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover Bloco %lld"
+          }
+        }
+      }
+    },
+    "Remove column": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover coluna"
+          }
+        }
+      }
+    },
+    "Remove row": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover linha"
+          }
+        }
+      }
+    },
+    "Remove tile & merge with neighbor": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover bloco e mesclar com o vizinho"
+          }
+        }
+      }
+    },
+    "Rename the current grid layout": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renomear o layout da grade atual"
+          }
+        }
+      }
+    },
+    "Rename your macOS desktops and assign optional shortcuts to jump straight to them. Custom names replace “Desktop 1 / Desktop 2” across the Menu Bar, Drag-to-Snap HUD, Grid Editor, and Settings.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renomeie suas mesas do macOS e atribua atalhos opcionais para ir direto a elas. Nomes personalizados substituem “Mesa 1 / Mesa 2” na Barra de Menus, Sobreposição, Editor da Grade e Ajustes."
+          }
+        }
+      }
+    },
+    "Report an Issue": {
+      "comment": "About tab link title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relatar um Problema"
+          }
+        }
+      }
+    },
+    "Reset": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir"
+          }
+        }
+      }
+    },
+    "Reset All Grids": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir Todas as Grades"
+          }
+        }
+      }
+    },
+    "Reset All Grids to Defaults": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir Todas as Grades para os Padrões"
+          }
+        }
+      }
+    },
+    "Reset All Grids to Defaults?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir Todas as Grades para os Padrões?"
+          }
+        }
+      }
+    },
+    "Reset All Options to Defaults": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir Todas as Opções para os Padrões"
+          }
+        }
+      }
+    },
+    "Reset All Options to Defaults?": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir Todas as Opções para os Padrões?"
+          }
+        }
+      }
+    },
+    "Reset Options": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir Opções"
+          }
+        }
+      }
+    },
+    "Reset Options…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir Opções…"
+          }
+        }
+      }
+    },
+    "Reset all columns and rows to equal widths and heights": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir todas as colunas e linhas para larguras e alturas iguais"
+          }
+        }
+      }
+    },
+    "Reset all grids to factory defaults": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redefinir todas as grades para os padrões de fábrica"
+          }
+        }
+      }
+    },
+    "Reset custom name for %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurar nome padrão de %@"
+          }
+        }
+      }
+    },
+    "Reset to %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurar para %@"
+          }
+        }
+      }
+    },
+    "Reset to Defaults": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurar Padrões"
+          }
+        }
+      }
+    },
+    "Resizing an interior edge of a snapped window automatically realigns neighboring snapped windows.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redimensionar uma borda interna de uma janela ajustada realinha automaticamente as janelas vizinhas."
+          }
+        }
+      }
+    },
+    "Restore General preferences, Drag-to-Snap options, shortcuts, and excluded apps to defaults.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaura preferências Gerais, opções de Arrastar para Ajustar, atalhos e apps ignorados para os padrões."
+          }
+        }
+      }
+    },
+    "Restore Original Window Size on Drag (Unsnap)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurar Tamanho Original ao Arrastar"
+          }
+        }
+      }
+    },
+    "Restored Window": {
+      "comment": "Toast title after undoing the last snap",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Janela Restaurada"
+          }
+        }
+      }
+    },
+    "Right Half": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metade Direita"
+          }
+        }
+      }
+    },
+    "Row %lld": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linha %lld"
+          }
+        }
+      }
+    },
+    "Row %lld · Col %lld": {
+      "comment": "Single regular grid cell badge in snap overlay",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linha %1$lld · Col %2$lld"
+          }
+        }
+      }
+    },
+    "Row %lld, Col %lld": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linha %1$lld, Col %2$lld"
+          }
+        }
+      }
+    },
+    "Row %lld, Column %lld": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linha %1$lld, Coluna %2$lld"
+          }
+        }
+      }
+    },
+    "Row divider %lld": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Divisória de linha %lld"
+          }
+        }
+      }
+    },
+    "Rows": {
+      "comment": "Grid Editor row count stepper label",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linhas"
+          }
+        }
+      }
+    },
+    "Save & Apply": {
+      "comment": "Alert button saving edits before applying another preset",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar e Aplicar"
+          }
+        }
+      }
+    },
+    "Save & Close": {
+      "comment": "Alert button saving edits before closing Grid Editor",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar e Fechar"
+          }
+        }
+      }
+    },
+    "Save & Create": {
+      "comment": "Alert button saving edits before creating a new grid",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar e Criar"
+          }
+        }
+      }
+    },
+    "Save & Switch": {
+      "comment": "Alert button saving edits before switching monitors",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar e Trocar"
+          }
+        }
+      }
+    },
+    "Save as a new Custom grid and apply (⌘↩)": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar como uma nova grade Personalizada e aplicar (⌘↩)"
+          }
+        }
+      }
+    },
+    "Save changes and apply this grid (⌘↩)": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar alterações e aplicar esta grade (⌘↩)"
+          }
+        }
+      }
+    },
+    "Screen Margin": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margem da Tela"
+          }
+        }
+      }
+    },
+    "Screen Margin: %lld pt": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margem da Tela: %lld pt"
+          }
+        }
+      }
+    },
+    "Select All": {
+      "comment": "Edit menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecionar Tudo"
+          }
+        }
+      }
+    },
+    "Select a saved grid layout": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecionar um layout de grade salvo"
+          }
+        }
+      }
+    },
+    "Send App to %@": {
+      "comment": "Shortcut action description for sending focused app to an App Workspace",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar App para %@"
+          }
+        }
+      }
+    },
+    "Send App:": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar App:"
+          }
+        }
+      }
+    },
+    "Send Front App to Workspace": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar App Ativo para Espaço"
+          }
+        }
+      }
+    },
+    "Send app shortcut conflict for %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflito no atalho de enviar app para %@"
+          }
+        }
+      }
+    },
+    "Send-app shortcut conflict with macOS or another app.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O atalho de enviar app conflita com o macOS ou outro app."
+          }
+        }
+      }
+    },
+    "Sent to %@": {
+      "comment": "Toast title after sending an application to an App Workspace",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviado para %@"
+          }
+        }
+      }
+    },
+    "Set %@ shortcut to %@": {
+      "comment": "VoiceOver announcement after assigning a shortcut",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atalho de %1$@ definido para %2$@"
+          }
+        }
+      }
+    },
+    "Set Current Layout as Monitor Default": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Definir Layout Atual como Padrão do Monitor"
+          }
+        }
+      }
+    },
+    "Settings…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes…"
+          }
+        }
+      }
+    },
+    "Shift (⇧)": {
+      "comment": "Drag-to-snap activation modifier key",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift (⇧)"
+          }
+        }
+      }
+    },
+    "Shortcut conflict warning": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aviso de conflito de atalho"
+          }
+        }
+      }
+    },
+    "Shortcuts": {
+      "comment": "Settings toolbar tab title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atalhos"
+          }
+        }
+      }
+    },
+    "Show Active Workspace Name in Menu Bar": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar Nome do Espaço Ativo na Barra de Menus"
+          }
+        }
+      }
+    },
+    "Show Snap Flash & Toast HUDs": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar Avisos e Flash Visual de Ajuste"
+          }
+        }
+      }
+    },
+    "Shrink Span": {
+      "comment": "Shortcuts settings section header",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduzir Área"
+          }
+        }
+      }
+    },
+    "Shrink Span from Bottom": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduzir Área pela Base"
+          }
+        }
+      }
+    },
+    "Shrink Span from Left": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduzir Área pela Esquerda"
+          }
+        }
+      }
+    },
+    "Shrink Span from Right": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduzir Área pela Direita"
+          }
+        }
+      }
+    },
+    "Shrink Span from Top": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduzir Área pelo Topo"
+          }
+        }
+      }
+    },
+    "Shrink from Bottom": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduzir pela Base"
+          }
+        }
+      }
+    },
+    "Shrink from Left": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduzir pela Esquerda"
+          }
+        }
+      }
+    },
+    "Shrink from Right": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduzir pela Direita"
+          }
+        }
+      }
+    },
+    "Shrink from Top": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduzir pelo Topo"
+          }
+        }
+      }
+    },
+    "Signing team identifier mismatch.": {
+      "comment": "Update code signature team mismatch error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incompatibilidade no identificador da equipe de assinatura."
+          }
+        }
+      }
+    },
+    "Silently checks GitHub Releases at most once per day on launch without interrupting your work.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica silenciosamente o GitHub Releases no máximo uma vez por dia ao iniciar, sem interromper seu trabalho."
+          }
+        }
+      }
+    },
+    "Snap Front Window": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar Janela Ativa"
+          }
+        }
+      }
+    },
+    "Snap to Bottom Half": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar na Metade Inferior"
+          }
+        }
+      }
+    },
+    "Snap to Bottom-Left Quarter": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar no Quarto Inferior Esquerdo"
+          }
+        }
+      }
+    },
+    "Snap to Bottom-Right Quarter": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar no Quarto Inferior Direito"
+          }
+        }
+      }
+    },
+    "Snap to Full Grid": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar na Grade Completa"
+          }
+        }
+      }
+    },
+    "Snap to Left Half": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar na Metade Esquerda"
+          }
+        }
+      }
+    },
+    "Snap to Right Half": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar na Metade Direita"
+          }
+        }
+      }
+    },
+    "Snap to Top Half": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar na Metade Superior"
+          }
+        }
+      }
+    },
+    "Snap to Top-Left Quarter": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar no Quarto Superior Esquerdo"
+          }
+        }
+      }
+    },
+    "Snap to Top-Right Quarter": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar no Quarto Superior Direito"
+          }
+        }
+      }
+    },
+    "Snapped across %lld tiles": {
+      "comment": "VoiceOver announcement after snapping across multiple mosaic tiles",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Snapped to %lld tile"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Snapped across %lld tiles"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ajustada em %lld bloco"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ajustada em %lld blocos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Snapped to Row %lld, Column %lld": {
+      "comment": "VoiceOver announcement after snapping to a single regular grid cell",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustada na Linha %1$lld, Coluna %2$lld"
+          }
+        }
+      }
+    },
+    "Snapped to Tile %lld": {
+      "comment": "VoiceOver announcement after snapping to a mosaic tile",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustada no Bloco %lld"
+          }
+        }
+      }
+    },
+    "Snapped to rows %lld to %lld, columns %lld to %lld": {
+      "comment": "VoiceOver announcement after snapping across multiple regular grid cells",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustada nas linhas %1$lld a %2$lld, colunas %3$lld a %4$lld"
+          }
+        }
+      }
+    },
+    "Software Updates": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizações de Software"
           }
         }
       }
     },
-    "About TesserGrid" : {
-      "comment" : "Menu bar item opening the About tab",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sobre o TesserGrid"
+    "Some shortcuts could not be registered because macOS or another app is already using them. Record a different key combination to resolve conflicts.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguns atalhos não puderam ser registrados porque o macOS ou outro app já os está usando. Grave outra combinação de teclas para resolver os conflitos."
           }
         }
       }
     },
-    "Accessibility Permission Granted" : {
-      "comment" : "Status title in Settings > General",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permissão de Acessibilidade Concedida"
+    "Space between adjacent snapped windows": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço entre janelas ajustadas adjacentes"
           }
         }
       }
     },
-    "Accessibility Permission Needed" : {
-      "comment" : "Warning title in Settings > General",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permissão de Acessibilidade Necessária"
+    "Spacing": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaçamento"
           }
         }
       }
     },
-    "Activation Key" : {
-      "comment" : "Picker label for drag-to-snap trigger modifier",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tecla de Ativação"
+    "Spanning %lld Tiles": {
+      "comment": "Multi-tile mosaic span badge in snap overlay",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spanning %lld Tile"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Spanning %lld Tiles"
+                }
+              }
+            }
           }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Abrangendo %lld Bloco"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Abrangendo %lld Blocos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Split Tile %lld Left and Right": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividir Bloco %lld à Esquerda e à Direita"
+          }
+        }
+      }
+    },
+    "Split Tile %lld Top and Bottom": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividir Bloco %lld Acima e Abaixo"
+          }
+        }
+      }
+    },
+    "Split or merge individual tiles independently": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividir ou mesclar blocos individualmente"
+          }
+        }
+      }
+    },
+    "Split tile Left / Right": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividir bloco Esquerda / Direita"
+          }
+        }
+      }
+    },
+    "Split tile Top / Bottom": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividir bloco Acima / Abaixo"
+          }
+        }
+      }
+    },
+    "Split/merge tiles via buttons • Drag or Tab + Arrow keys on dividers • ⌘Z undo • ⇧⌘Z redo • ⌘↩ save": {
+      "comment": "Grid Editor bottom keyboard instructions for Dynamic Mosaic",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Divida/mescle blocos pelos botões • Arraste ou use Tab + Setas nas divisórias • ⌘Z desfazer • ⇧⌘Z refazer • ⌘↩ salvar"
+          }
+        }
+      }
+    },
+    "Startup": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicialização"
+          }
+        }
+      }
+    },
+    "Swap Down": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar Abaixo"
+          }
+        }
+      }
+    },
+    "Swap Left": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar à Esquerda"
+          }
+        }
+      }
+    },
+    "Swap Right": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar à Direita"
+          }
+        }
+      }
+    },
+    "Swap Up": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar Acima"
+          }
+        }
+      }
+    },
+    "Swap Window": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar Janela"
+          }
+        }
+      }
+    },
+    "Swap Window Down": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar Janela Abaixo"
+          }
+        }
+      }
+    },
+    "Swap Window Left": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar Janela à Esquerda"
+          }
+        }
+      }
+    },
+    "Swap Window Right": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar Janela à Direita"
+          }
+        }
+      }
+    },
+    "Swap Window Up": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar Janela Acima"
+          }
+        }
+      }
+    },
+    "Sweep across tiles · Release mouse to snap": {
+      "comment": "Drag-to-snap overlay hint while sweeping across tiles",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passe pelos blocos · Solte o mouse para ajustar"
+          }
+        }
+      }
+    },
+    "Sweep-Span Key": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tecla de Varredura"
+          }
+        }
+      }
+    },
+    "Switch": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternar"
+          }
+        }
+      }
+    },
+    "Switch Layout": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trocar Layout"
+          }
+        }
+      }
+    },
+    "Switch shortcut conflict for %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflito no atalho de alternar para %@"
+          }
+        }
+      }
+    },
+    "Switch shortcut conflict with macOS or another app.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O atalho de alternar conflita com o macOS ou outro app."
+          }
+        }
+      }
+    },
+    "Switch target monitor": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternar monitor de destino"
+          }
+        }
+      }
+    },
+    "Switch to %@": {
+      "comment": "Shortcut action description for switching to a Desktop",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternar para %@"
+          }
+        }
+      }
+    },
+    "Switch:": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternar:"
+          }
+        }
+      }
+    },
+    "System Settings → Keyboard → Keyboard Shortcuts → Mission Control": {
+      "comment": "macOS System Settings path for Mission Control shortcuts",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes do Sistema → Teclado → Atalhos de Teclado → Mission Control"
+          }
+        }
+      }
+    },
+    "Target workspace: %@": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço de destino: %@"
+          }
+        }
+      }
+    },
+    "Temporarily suspends drag-to-snap, linked resizing, and global shortcuts (except Pause / Resume).": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suspende temporariamente arrastar para ajustar, redimensionamento vinculado e atalhos globais (exceto Pausar / Retomar)."
+          }
+        }
+      }
+    },
+    "TesserGrid": {
+      "comment": "Menu bar icon accessibility label",
+      "shouldTranslate": false
+    },
+    "TesserGrid %@": {
+      "shouldTranslate": false
+    },
+    "TesserGrid %@ is Available": {
+      "comment": "Update available alert title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TesserGrid %@ está Disponível"
+          }
+        }
+      }
+    },
+    "TesserGrid Paused": {
+      "comment": "Toast title when TesserGrid is paused",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TesserGrid Pausado"
+          }
+        }
+      }
+    },
+    "TesserGrid Resumed": {
+      "comment": "Toast title when TesserGrid is resumed",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TesserGrid Retomado"
+          }
         }
       }
     },
-    "Active" : {
-      "comment" : "Badge showing the currently active Desktop or App Workspace",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ativo"
+    "TesserGrid can monitor drags, resize linked windows, and snap windows across displays.": {
+      "comment": "Status subtitle when Accessibility permission is granted",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O TesserGrid pode monitorar arrastes, redimensionar janelas vinculadas e ajustar janelas entre monitores."
           }
         }
       }
     },
-    "Add" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionar"
+    "TesserGrid is Up to Date": {
+      "comment": "Up-to-date alert title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O TesserGrid está Atualizado"
           }
         }
       }
     },
-    "Add Rule" : {
-      "comment" : "Button to add a per-app auto-snap rule",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionar Regra"
+    "TesserGrid — %@": {
+      "comment": "Menu bar icon accessibility label with active workspace",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TesserGrid — %@"
           }
         }
       }
     },
-    "Add Running App…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionar App Aberto…"
+    "TesserGrid — Accessibility Permission Required": {
+      "comment": "Menu bar icon accessibility label without permission",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TesserGrid — Permissão de Acessibilidade Necessária"
           }
         }
       }
     },
-    "Adjust Rows & Columns" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajustar Linhas e Colunas"
+    "TesserGrid — Paused": {
+      "comment": "Menu bar icon accessibility label when paused",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TesserGrid — Pausado"
           }
         }
       }
     },
-    "App Rules" : {
-      "comment" : "Settings toolbar tab title for per-app auto-snap rules",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regras de Apps"
+    "The current grid has unsaved edits. Save and apply them before closing, or discard your changes?": {
+      "comment": "Unsaved changes prompt when closing the Grid Editor",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A grade atual tem edições não salvas. Deseja salvar e aplicar antes de fechar, ou descartar as alterações?"
           }
         }
       }
     },
-    "App Workspaces" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espaços de Apps"
+    "The current grid has unsaved edits. Save them before applying “%@”, or discard your changes?": {
+      "comment": "Unsaved changes prompt when switching presets",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A grade atual tem edições não salvas. Deseja salvar antes de aplicar “%@”, ou descartar as alterações?"
           }
         }
       }
     },
-    "Appearance & Feedback" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aparência e Feedback"
+    "The current grid has unsaved edits. Save them before creating a new “%@” grid, or discard your changes?": {
+      "comment": "Unsaved changes prompt when creating a new grid",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A grade atual tem edições não salvas. Deseja salvar antes de criar uma nova grade “%@”, ou descartar as alterações?"
           }
         }
       }
     },
-    "Assigned Grid" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grade Atribuída"
+    "The current grid has unsaved edits. Save them before switching to %@’s grid, or discard your changes?": {
+      "comment": "Unsaved changes prompt when switching monitors",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A grade atual tem edições não salvas. Deseja salvar antes de mudar para a grade de %@, ou descartar as alterações?"
           }
         }
       }
     },
-    "Auto-Realign Windows on Display / Dock Change" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Realinhar Janelas ao Mudar Monitor / Dock"
+    "The downloaded app failed code signature verification: %@": {
+      "comment": "Update installer code signature error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O aplicativo baixado falhou na verificação de assinatura de código: %@"
           }
         }
       }
     },
-    "Auto-Snap on Launch or New Window" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajuste Automático ao Abrir App ou Nova Janela"
+    "The downloaded archive did not contain a valid TesserGrid.app bundle.": {
+      "comment": "Update installer invalid bundle error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O arquivo baixado não continha um pacote TesserGrid.app válido."
           }
         }
       }
     },
-    "Auto-Span Across Dividers & Corners" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Expandir Automaticamente em Divisórias e Cantos"
+    "The update download URL is not from the official TesserGrid GitHub repository.": {
+      "comment": "Update installer error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A URL de download da atualização não é do repositório oficial do TesserGrid no GitHub."
           }
         }
       }
     },
-    "Backup & Sync" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backup e Sincronização"
+    "This app is currently in Excluded Apps, which takes precedence over auto-snap rules.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este aplicativo está em Apps Ignorados, que tem prioridade sobre as regras de ajuste automático."
           }
         }
       }
     },
-    "Bottom Half" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metade Inferior"
+    "This grid layout will be permanently deleted. Monitors or workspaces using it will revert to the default grid.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este layout de grade será apagado permanentemente. Monitores ou espaços que o utilizam voltarão para a grade padrão."
           }
         }
       }
     },
-    "Cancel" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancelar"
+    "This move-window shortcut conflicts with macOS or another application and could not be registered.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este atalho de mover janela conflita com o macOS ou outro aplicativo e não pôde ser registrado."
           }
         }
       }
     },
-    "Center Window" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Centralizar Janela"
+    "This resets General preferences, Drag-to-Snap & Resizing options, Launch at Login, keyboard shortcuts, and excluded apps to their defaults. Your custom grids will not be affected.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isso redefine preferências Gerais, opções de Arrastar para Ajustar e Redimensionar, Abrir no Início da Sessão, atalhos de teclado e apps ignorados para os padrões. Suas grades personalizadas não serão afetadas."
           }
         }
       }
     },
-    "Check for Updates Automatically (Daily)" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verificar Atualizações Automaticamente (Diariamente)"
+    "This shortcut conflicts with macOS or another application and could not be registered.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este atalho conflita com o macOS ou outro aplicativo e não pôde ser registrado."
           }
         }
       }
     },
-    "Check for Updates…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verificar Atualizações…"
+    "This switch shortcut conflicts with macOS or another application and could not be registered.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este atalho de alternar conflita com o macOS ou outro aplicativo e não pôde ser registrado."
           }
         }
       }
     },
-    "Check Now" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verificar Agora"
+    "This will remove all custom grids, restore all default grids to their factory layouts, and reset monitor and workspace grid assignments.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isso removerá todas as grades personalizadas, restaurará todas as grades padrão aos layouts de fábrica e redefinirá as atribuições de monitores e espaços."
           }
         }
       }
     },
-    "Choose App…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolher App…"
+    "Tile": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloco"
           }
         }
       }
     },
-    "Configured App Rules" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regras de Apps Configuradas"
+    "Tile %lld": {
+      "comment": "Single mosaic tile badge in snap overlay",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloco %lld"
           }
         }
       }
     },
-    "Custom" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Personalizadas"
+    "Tile All Open Windows": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organizar Todas as Janelas Abertas"
           }
         }
       }
     },
-    "Default" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Padrão"
+    "Tiled %lld Windows": {
+      "comment": "Toast title reporting how many windows were tiled",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tiled %lld Window"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tiled %lld Windows"
+                }
+              }
+            }
           }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Janela Organizada"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Janelas Organizadas"
+                }
+              }
+            }
+          }
         }
       }
     },
-    "Desktops" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mesas"
+    "Title Filter:": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtro de Título:"
           }
         }
       }
     },
-    "Drag-to-Edge Snapping" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajuste ao Arrastar para as Bordas"
+    "Toggle Lock Grid Layout": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternar Bloqueio do Layout da Grade"
           }
         }
       }
     },
-    "Drag-to-Snap & Resizing" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arrastar para Ajustar e Redimensionar"
+    "Top Half": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metade Superior"
           }
         }
       }
     },
-    "Drag-to-Snap Overlay" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sobreposição Arrastar para Ajustar"
+    "Top-Left Quarter": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quarto Superior Esquerdo"
           }
         }
       }
     },
-    "Edit Grid Layout…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Editar Layout da Grade…"
+    "Top-Right Quarter": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quarto Superior Direito"
           }
         }
       }
     },
-    "Enable Drag-to-Snap Overlay" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ativar Sobreposição Arrastar para Ajustar"
+    "Ultrawide Bento": {
+      "comment": "Starter mosaic template name in Grid Editor",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bento Ultrawide"
           }
         }
       }
     },
-    "Excluded Applications" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aplicativos Ignorados"
+    "Ultrawide Bento (5 tiles)": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bento Ultrawide (5 blocos)"
           }
         }
       }
     },
-    "Excluded Apps" : {
-      "comment" : "Settings toolbar tab title",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apps Ignorados"
+    "Undo": {
+      "comment": "Edit menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desfazer"
           }
         }
       }
     },
-    "Expand Span" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Expandir Área"
+    "Undo Last Snap": {
+      "comment": "Global shortcut action name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desfazer Último Ajuste"
           }
         }
       }
     },
-    "Export Layouts…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportar Layouts…"
+    "Undo last edit (⌘Z)": {
+      "comment": "Grid Editor tooltip",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desfazer última alteração (⌘Z)"
           }
         }
       }
     },
-    "Follow window when moving to another Desktop" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acompanhar janela ao mover para outra Mesa"
+    "Unexpected server response.": {
+      "comment": "Update check error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resposta inesperada do servidor."
           }
         }
       }
     },
-    "Full Grid" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grade Completa"
+    "Unsaved Changes to “%@”": {
+      "comment": "Unsaved changes alert title with grid name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alterações Não Salvas em “%@”"
           }
         }
       }
     },
-    "General" : {
-      "comment" : "Settings toolbar tab title",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geral"
+    "Unsaved Grid Changes": {
+      "comment": "Unsaved changes alert title when grid name is blank",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alterações Não Salvas na Grade"
           }
         }
       }
     },
-    "Grant Accessibility Permission…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conceder Permissão de Acessibilidade…"
+    "Unsaved Grid Editor Changes": {
+      "comment": "Alert title when switching grids with unsaved editor edits",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alterações Não Salvas no Editor da Grade"
           }
         }
       }
     },
-    "Grid & Spacing" : {
-      "comment" : "Settings toolbar tab title",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grade e Espaçamento"
+    "Unsaved changes": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alterações não salvas"
           }
         }
       }
     },
-    "Halves & Quarters" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metades e Quartos"
+    "Update Available (%@)…": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualização Disponível (%@)…"
           }
         }
       }
     },
-    "Import Layouts…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Importar Layouts…"
+    "Update archive exceeds the maximum allowed size (%@).": {
+      "comment": "Update installer error with byte limit",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O arquivo de atualização excede o tamanho máximo permitido (%@)."
           }
         }
       }
     },
-    "Launch TesserGrid at Login" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir TesserGrid no Início da Sessão"
+    "Update available: %@ • Ready to install or update via Homebrew.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualização disponível: %@ • Pronta para instalar ou atualizar via Homebrew."
           }
         }
       }
     },
-    "Left Half" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metade Esquerda"
+    "Update download cancelled.": {
+      "comment": "Update installer error",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download da atualização cancelado."
           }
         }
       }
     },
-    "Linked Window Resizing" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Redimensionamento Vinculado"
+    "Update download progress": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progresso do download da atualização"
           }
         }
       }
     },
-    "Lock Grid Layout" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bloquear Layout da Grade"
+    "Update failed: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falha na atualização: %@"
           }
         }
       }
     },
-    "Monitors" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monitores"
+    "Update progress": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progresso da atualização"
           }
         }
       }
     },
-    "Move to Desktop / Workspace" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mover para Mesa / Espaço"
+    "Updates": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizações"
           }
         }
       }
     },
-    "Move Window" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mover Janela"
+    "Updating TesserGrid": {
+      "comment": "Update progress window title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizando TesserGrid"
           }
         }
       }
     },
-    "Moving Windows Between Desktops" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mover Janelas Entre Mesas"
+    "Updating TesserGrid…": {
+      "comment": "Update progress dialog heading",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizando TesserGrid…"
           }
         }
       }
     },
-    "No Windows to Tile" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nenhuma Janela para Organizar"
+    "Use Monitor Default": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar Padrão do Monitor"
           }
         }
       }
     },
-    "Open Interactive Grid Editor…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir Editor Interativo da Grade…"
+    "Use Monitor Default on %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar Padrão do Monitor em %@"
           }
         }
       }
     },
-    "Overlay Opacity" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opacidade da Sobreposição"
+    "Using a custom grid for this workspace.": {
+      "comment": "Hint shown when a Space has a custom grid override",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usando uma grade personalizada para este espaço."
           }
         }
       }
     },
-    "Pause TesserGrid" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pausar TesserGrid"
+    "Verifying & installing %@…": {
+      "comment": "Update verification and installation progress",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificando e instalando %@…"
           }
         }
       }
     },
-    "Paused" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pausado"
+    "Verifying and installing TesserGrid %@": {
+      "comment": "VoiceOver announcement when update installation starts",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificando e instalando TesserGrid %@"
           }
         }
       }
     },
-    "Permissions" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permissões"
+    "Version %@": {
+      "comment": "App version in About tab",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versão %@"
           }
         }
       }
     },
-    "Quarters" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quartos"
+    "Version %@ (%@)": {
+      "comment": "App version and build number in About tab",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versão %1$@ (%2$@)"
           }
         }
       }
     },
-    "Quick Snap Overlay…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sobreposição de Ajuste Rápido…"
+    "Vertical split divider": {
+      "comment": "Accessibility label for mosaic split divider",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Divisória vertical"
           }
         }
       }
     },
-    "Quit TesserGrid" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encerrar TesserGrid"
+    "Wait before showing the grid overlay on unmodified drags so quick drags aren't interrupted.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aguarda antes de exibir a grade em arrastes sem tecla modificadora para não interromper arrastes rápidos."
           }
         }
       }
     },
-    "Re-snap window to destination Desktop's grid" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reajustar janela na grade da Mesa de destino"
+    "Web (Globe)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web (Globo)"
           }
         }
       }
     },
-    "Reset Options…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Redefinir Opções…"
+    "Website": {
+      "comment": "About tab link title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site"
           }
         }
       }
     },
-    "Reset to Defaults" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restaurar Padrões"
+    "Window": {
+      "comment": "Standard Window menu title",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Janela"
           }
         }
       }
     },
-    "Restore Original Window Size on Drag (Unsnap)" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restaurar Tamanho Original ao Arrastar"
+    "Window Gap": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço entre Janelas"
           }
         }
       }
     },
-    "Right Half" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metade Direita"
+    "Window Gap and Screen Margin are saved per grid preset (“%@”) and apply to every monitor or workspace using it.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço entre Janelas e Margem da Tela são salvos por predefinição de grade (“%@”) e se aplicam a todos os monitores ou espaços que a usam."
           }
         }
       }
     },
-    "Save & Apply" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salvar e Aplicar"
+    "Window Gap: %lld pt": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço entre Janelas: %lld pt"
           }
         }
       }
     },
-    "Screen Margin" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Margem da Tela"
+    "Window is already on %@": {
+      "comment": "Toast subtitle when moving a window to its current Desktop",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A janela já está em %@"
           }
         }
       }
     },
-    "Settings…" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajustes…"
+    "Window snapping active": {
+      "comment": "Toast subtitle when TesserGrid is resumed",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuste de janelas ativo"
           }
         }
       }
     },
-    "Shortcuts" : {
-      "comment" : "Settings toolbar tab title",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Atalhos"
+    "Window title filter for %@": {
+      "comment": "Accessibility label for window title filter field",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtro de título da janela para %@"
           }
         }
       }
     },
-    "Show Snap Flash & Toast HUDs" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar Avisos e Flash Visual de Ajuste"
+    "Work": {
+      "comment": "Default quick-start App Workspace name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trabalho"
           }
         }
       }
     },
-    "Shrink Span" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reduzir Área"
+    "Work (Briefcase)": {
+      "comment": "App Workspace icon menu item",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trabalho (Pasta)"
           }
         }
       }
     },
-    "Snap Front Window" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajustar Janela Ativa"
+    "Workspace": {
+      "comment": "Fallback workspace name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço"
           }
         }
       }
     },
-    "Spacing" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espaçamento"
+    "Workspace %lld": {
+      "comment": "Default numbered App Workspace name",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço %lld"
           }
         }
       }
     },
-    "Startup" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inicialização"
+    "Workspace & Editor": {
+      "comment": "Shortcuts settings section header",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço e Editor"
           }
         }
       }
     },
-    "Swap Down" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trocar Abaixo"
+    "Workspace Name": {
+      "comment": "Placeholder for App Workspace name field",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome do Espaço"
           }
         }
       }
     },
-    "Swap Left" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trocar à Esquerda"
+    "Workspace icon for %@: %@": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ícone do espaço %1$@: %2$@"
           }
         }
       }
     },
-    "Swap Right" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trocar à Direita"
+    "Workspace: %@": {
+      "comment": "Menu bar Workspaces submenu label when a workspace is active",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaço: %@"
           }
         }
       }
     },
-    "Swap Up" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trocar Acima"
+    "Workspaces": {
+      "comment": "Menu bar Workspaces submenu label",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaços"
           }
         }
       }
     },
-    "Swap Window" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trocar Janela"
+    "You're running the latest version (v%@).": {
+      "comment": "Up-to-date alert body",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você está usando a versão mais recente (v%@)."
           }
         }
       }
     },
-    "Sweep-Span Key" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tecla de Varredura"
+    "You're running v%@.\n\nClick Install & Relaunch to download, verify, and update TesserGrid automatically.": {
+      "comment": "Update available alert body for direct install",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você está usando a v%@.\n\nClique em Instalar e Reiniciar para baixar, verificar e atualizar o TesserGrid automaticamente."
           }
         }
       }
     },
-    "Switch Layout" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trocar Layout"
+    "You're running v%@.\n\nIf you installed via Homebrew, update with:\n%@": {
+      "comment": "Update available alert body for Homebrew/manual install",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você está usando a v%1$@.\n\nSe você instalou via Homebrew, atualize com:\n%2$@"
           }
         }
       }
     },
-    "Tile All Open Windows" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Organizar Todas as Janelas Abertas"
+    "You're up to date (v%@).": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você está atualizado (v%@)."
           }
         }
       }
     },
-    "Tiled %lld Windows" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld Janelas Organizadas"
+    "e.g. Work": {
+      "comment": "Placeholder for custom Desktop name text field",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ex.: Trabalho"
           }
         }
       }
     },
-    "Tiled 1 Window" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 Janela Organizada"
+    "macOS 15.0+ • Universal Apple Silicon & Intel": {
+      "comment": "Compatibility label in About tab",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 15.0+ • Universal Apple Silicon e Intel"
           }
         }
       }
     },
-    "Top Half" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metade Superior"
+    "or enter bundle ID": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ou digite o bundle ID"
           }
         }
       }
     },
-    "Undo Last Snap" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desfazer Último Ajuste"
+    "the current grid": {
+      "comment": "Fallback grid name in unsaved changes alert",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a grade atual"
           }
         }
       }
     },
-    "Updates" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Atualizações"
+    "the selected grid": {
+      "comment": "Fallback grid name in unsaved changes alert",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a grade selecionada"
           }
         }
       }
     },
-    "Window Gap" : {
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espaço entre Janelas"
+    "“%@” has unsaved edits in the Interactive Grid Editor. Applying “%@” will discard those unsaved changes.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” tem edições não salvas no Editor Interativo da Grade. Aplicar “%2$@” descartará essas alterações não salvas."
           }
         }
       }
     },
-    "Workspaces" : {
-      "comment" : "Settings toolbar tab title",
-      "localizations" : {
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espaços"
+    "“%@” has unsaved edits in the Interactive Grid Editor. Switching to “%@” will discard those unsaved changes.": {
+      "comment": "Alert message when switching grids with unsaved editor edits",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” tem edições não salvas no Editor Interativo da Grade. Mudar para “%2$@” descartará essas alterações não salvas."
           }
         }
       }
+    },
+    "•": {
+      "shouldTranslate": false
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

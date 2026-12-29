@@ -26,6 +26,7 @@
 		A10000190000000000000001 /* UpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000210000000000000001 /* UpdateChecker.swift */; };
 		A10000220000000000000001 /* SpaceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000240000000000000001 /* SpaceManager.swift */; };
 		A10000230000000000000001 /* LiquidGlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000250000000000000001 /* LiquidGlassStyle.swift */; };
+		A10000250000000000000001 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000270000000000000001 /* Localization.swift */; };
 		A10000180000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000200000000000000001 /* Assets.xcassets */; };
 		A10000240000000000000001 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A20000260000000000000001 /* Localizable.xcstrings */; };
 		A10000040000000000000001 /* GridCore in Frameworks */ = {isa = PBXBuildFile; productRef = A80000010000000000000001 /* GridCore */; };
@@ -63,6 +64,7 @@
 		A20000210000000000000001 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		A20000240000000000000001 /* SpaceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceManager.swift; sourceTree = "<group>"; };
 		A20000250000000000000001 /* LiquidGlassStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassStyle.swift; sourceTree = "<group>"; };
+		A20000270000000000000001 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		A20000040000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000050000000000000001 /* TesserGrid.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TesserGrid.entitlements; sourceTree = "<group>"; };
 		A20000200000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -136,6 +138,7 @@
 				A20000210000000000000001 /* UpdateChecker.swift */,
 				A20000240000000000000001 /* SpaceManager.swift */,
 				A20000250000000000000001 /* LiquidGlassStyle.swift */,
+				A20000270000000000000001 /* Localization.swift */,
 			);
 			path = System;
 			sourceTree = "<group>";
@@ -325,6 +328,7 @@
 				A10000190000000000000001 /* UpdateChecker.swift in Sources */,
 				A10000220000000000000001 /* SpaceManager.swift in Sources */,
 				A10000230000000000000001 /* LiquidGlassStyle.swift in Sources */,
+				A10000250000000000000001 /* Localization.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -407,8 +411,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.2.1;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tessergrid.app;
 				PRODUCT_NAME = TesserGrid;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Debug;
 		};
@@ -429,8 +435,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.2.1;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tessergrid.app;
 				PRODUCT_NAME = TesserGrid;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Release;
 		};

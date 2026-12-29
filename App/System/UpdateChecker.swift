@@ -98,25 +98,25 @@ private enum UpdateInstallError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidDownloadURL:
-            "The update download URL is not from the official TesserGrid GitHub repository."
+            String(localized: "The update download URL is not from the official TesserGrid GitHub repository.", comment: "Update installer error")
         case .nonWritableLocation:
-            "Move TesserGrid.app into /Applications (or another writable folder) to enable one-click in-app updates."
+            String(localized: "Move TesserGrid.app into /Applications (or another writable folder) to enable one-click in-app updates.", comment: "Update installer error")
         case .cancelled:
-            "Update download cancelled."
+            String(localized: "Update download cancelled.", comment: "Update installer error")
         case .downloadTooLarge(let limit):
-            "Update archive exceeds the maximum allowed size (\(UpdateChecker.formatByteCount(limit)))."
+            String(localized: "Update archive exceeds the maximum allowed size (\(UpdateChecker.formatByteCount(limit))).", comment: "Update installer error with byte limit")
         case .httpError(let code):
-            "Download failed with HTTP \(code)."
+            String(localized: "Download failed with HTTP \(code).", comment: "Update installer HTTP status error")
         case .checksumMismatch:
-            "Downloaded update failed SHA-256 checksum verification. Please download manually from GitHub Releases."
+            String(localized: "Downloaded update failed SHA-256 checksum verification. Please download manually from GitHub Releases.", comment: "Update installer checksum error")
         case .extractionFailed(let detail):
-            "Could not extract update archive: \(detail)"
+            String(localized: "Could not extract update archive: \(detail)", comment: "Update installer archive extraction error")
         case .invalidAppBundle:
-            "The downloaded archive did not contain a valid TesserGrid.app bundle."
+            String(localized: "The downloaded archive did not contain a valid TesserGrid.app bundle.", comment: "Update installer invalid bundle error")
         case .invalidCodeSignature(let detail):
-            "The downloaded app failed code signature verification: \(detail)"
+            String(localized: "The downloaded app failed code signature verification: \(detail)", comment: "Update installer code signature error")
         case .helperLaunchFailed(let detail):
-            "Could not launch the update installer helper: \(detail)"
+            String(localized: "Could not launch the update installer helper: \(detail)", comment: "Update installer helper launch error")
         }
     }
 }
@@ -207,12 +207,12 @@ final class UpdateChecker {
         do {
             let (data, response) = try await urlSession.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                status = .failed("Unexpected server response.")
+                status = .failed(String(localized: "Unexpected server response.", comment: "Update check error"))
                 if presentAlert { showResultAlert() }
                 return
             }
             guard (200...299).contains(http.statusCode) else {
-                status = .failed("GitHub returned HTTP \(http.statusCode).")
+                status = .failed(String(localized: "GitHub returned HTTP \(http.statusCode).", comment: "Update check HTTP error"))
                 if presentAlert { showResultAlert() }
                 return
             }
@@ -325,7 +325,7 @@ final class UpdateChecker {
               decoded.draft != true,
               let remoteVersion = SemanticVersion(string: decoded.tagName),
               let url = URL(string: decoded.htmlUrl) else {
-            return .failed("Could not parse release metadata from GitHub.")
+            return .failed(String(localized: "Could not parse release metadata from GitHub.", comment: "Update check JSON parse error"))
         }
 
         let currentVersion = SemanticVersion(string: currentVersionString) ?? SemanticVersion(major: 0, minor: 1, patch: 0)
@@ -397,19 +397,23 @@ final class UpdateChecker {
         case .downloading(let release, let progress, let downloadedBytes, let totalBytes):
             if let totalBytes, totalBytes > 0 {
                 let pct = Int(((progress ?? min(1.0, Double(downloadedBytes) / Double(totalBytes))) * 100).rounded())
-                return "Downloading \(release.tagName)… \(formatByteCount(downloadedBytes)) of \(formatByteCount(totalBytes)) (\(pct)%)"
+                let downloaded = formatByteCount(downloadedBytes)
+                let total = formatByteCount(totalBytes)
+                return String(localized: "Downloading \(release.tagName)… \(downloaded) of \(total) (\(pct)%)", comment: "Update download progress with bytes and percentage")
             }
             if downloadedBytes > 0 {
-                return "Downloading \(release.tagName)… \(formatByteCount(downloadedBytes))"
+                let downloaded = formatByteCount(downloadedBytes)
+                return String(localized: "Downloading \(release.tagName)… \(downloaded)", comment: "Update download progress with bytes")
             }
             if let progress {
-                return "Downloading \(release.tagName)… \(Int((progress * 100).rounded()))%"
+                let pct = Int((progress * 100).rounded())
+                return String(localized: "Downloading \(release.tagName)… \(pct)%", comment: "Update download progress with percentage")
             }
-            return "Downloading \(release.tagName)…"
+            return String(localized: "Downloading \(release.tagName)…", comment: "Indeterminate update download progress")
         case .installing(let release):
-            return "Verifying & installing \(release.tagName)…"
+            return String(localized: "Verifying & installing \(release.tagName)…", comment: "Update verification and installation progress")
         case .relaunching:
-            return "Relaunching TesserGrid…"
+            return String(localized: "Relaunching TesserGrid…", comment: "Update relaunch progress")
         default:
             return ""
         }
@@ -560,7 +564,9 @@ final class UpdateChecker {
         if let currentTeamID = teamIdentifier(ofAppAt: currentAppURL) {
             let candidateTeamID = teamIdentifier(ofAppAt: candidateApp)
             guard candidateTeamID == currentTeamID else {
-                throw UpdateInstallError.invalidCodeSignature("Signing team identifier mismatch.")
+                throw UpdateInstallError.invalidCodeSignature(
+                    String(localized: "Signing team identifier mismatch.", comment: "Update code signature team mismatch error")
+                )
             }
         }
 
@@ -640,12 +646,12 @@ final class UpdateChecker {
 
         switch status {
         case .available(let release):
-            alert.messageText = "TesserGrid \(release.tagName) is Available"
+            alert.messageText = String(localized: "TesserGrid \(release.tagName) is Available", comment: "Update available alert title")
             if release.canInstallDirectly && canInstallInPlace {
-                alert.informativeText = "You're running v\(currentVersionString).\n\nClick Install & Relaunch to download, verify, and update TesserGrid automatically."
-                alert.addButton(withTitle: "Install & Relaunch")
-                alert.addButton(withTitle: "Open Release Page")
-                alert.addButton(withTitle: "Later")
+                alert.informativeText = String(localized: "You're running v\(currentVersionString).\n\nClick Install & Relaunch to download, verify, and update TesserGrid automatically.", comment: "Update available alert body for direct install")
+                alert.addButton(withTitle: String(localized: "Install & Relaunch", comment: "Update alert primary action"))
+                alert.addButton(withTitle: String(localized: "Open Release Page", comment: "Update alert secondary action"))
+                alert.addButton(withTitle: String(localized: "Later", comment: "Update alert dismiss button"))
 
                 let response = alert.runModal()
                 if response == .alertFirstButtonReturn {
@@ -656,10 +662,10 @@ final class UpdateChecker {
                     openReleasePage()
                 }
             } else {
-                alert.informativeText = "You're running v\(currentVersionString).\n\nIf you installed via Homebrew, update with:\n\(Self.brewUpgradeCommand)"
-                alert.addButton(withTitle: "Open Release Page")
-                alert.addButton(withTitle: "Copy brew Command")
-                alert.addButton(withTitle: "Later")
+                alert.informativeText = String(localized: "You're running v\(currentVersionString).\n\nIf you installed via Homebrew, update with:\n\(Self.brewUpgradeCommand)", comment: "Update available alert body for Homebrew/manual install")
+                alert.addButton(withTitle: String(localized: "Open Release Page", comment: "Update alert secondary action"))
+                alert.addButton(withTitle: String(localized: "Copy brew Command", comment: "Update alert Homebrew copy action"))
+                alert.addButton(withTitle: String(localized: "Later", comment: "Update alert dismiss button"))
 
                 let response = alert.runModal()
                 if response == .alertFirstButtonReturn {
@@ -670,16 +676,16 @@ final class UpdateChecker {
             }
 
         case .upToDate(let current):
-            alert.messageText = "TesserGrid is Up to Date"
-            alert.informativeText = "You're running the latest version (v\(current))."
-            alert.addButton(withTitle: "OK")
+            alert.messageText = String(localized: "TesserGrid is Up to Date", comment: "Up-to-date alert title")
+            alert.informativeText = String(localized: "You're running the latest version (v\(current)).", comment: "Up-to-date alert body")
+            alert.addButton(withTitle: String(localized: "OK", comment: "Standard alert confirmation button"))
             alert.runModal()
 
         case .failed(let message):
             alert.alertStyle = .warning
-            alert.messageText = "Could Not Check for Updates"
+            alert.messageText = String(localized: "Could Not Check for Updates", comment: "Update check failed alert title")
             alert.informativeText = message
-            alert.addButton(withTitle: "OK")
+            alert.addButton(withTitle: String(localized: "OK", comment: "Standard alert confirmation button"))
             alert.runModal()
 
         case .idle, .checking, .downloading, .installing, .relaunching:
@@ -691,10 +697,10 @@ final class UpdateChecker {
         NSApp.activate()
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Could Not Install Update"
+        alert.messageText = String(localized: "Could Not Install Update", comment: "Update installation failed alert title")
         alert.informativeText = message
-        alert.addButton(withTitle: "Open Release Page")
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: String(localized: "Open Release Page", comment: "Update alert secondary action"))
+        alert.addButton(withTitle: String(localized: "OK", comment: "Standard alert confirmation button"))
         if alert.runModal() == .alertFirstButtonReturn {
             openReleasePage()
         }
@@ -905,7 +911,7 @@ private final class UpdateProgressWindowController {
         hostingController.sizingOptions = .intrinsicContentSize
 
         let panel = NSWindow(contentViewController: hostingController)
-        panel.title = "Updating TesserGrid"
+        panel.title = String(localized: "Updating TesserGrid", comment: "Update progress window title")
         panel.styleMask = [.titled]
         panel.isReleasedWhenClosed = false
         panel.level = .floating
@@ -934,11 +940,11 @@ private final class UpdateProgressWindowController {
         let phase: String
         switch status {
         case .downloading(let release, _, _, _):
-            phase = "Downloading TesserGrid \(release.tagName)"
+            phase = String(localized: "Downloading TesserGrid \(release.tagName)", comment: "VoiceOver announcement when update download starts")
         case .installing(let release):
-            phase = "Verifying and installing TesserGrid \(release.tagName)"
+            phase = String(localized: "Verifying and installing TesserGrid \(release.tagName)", comment: "VoiceOver announcement when update installation starts")
         case .relaunching:
-            phase = "Relaunching TesserGrid"
+            phase = String(localized: "Relaunching TesserGrid", comment: "VoiceOver announcement when relaunching after update")
         default:
             return
         }
@@ -1016,11 +1022,11 @@ private struct UpdateProgressView: View {
     private var headingText: String {
         switch model.status {
         case .relaunching:
-            "Relaunching TesserGrid…"
+            String(localized: "Relaunching TesserGrid…", comment: "Update progress dialog heading")
         case .installing:
-            "Installing Update…"
+            String(localized: "Installing Update…", comment: "Update progress dialog heading")
         default:
-            "Updating TesserGrid…"
+            String(localized: "Updating TesserGrid…", comment: "Update progress dialog heading")
         }
     }
 

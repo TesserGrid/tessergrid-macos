@@ -131,7 +131,8 @@ struct SettingsView: View {
                 assignedGridPickerResetToken &+= 1
             }
         } message: { pending in
-            let currentName = model.unsavedGridEditorLayoutName ?? "the current grid"
+            let currentName = model.unsavedGridEditorLayoutName
+                ?? String(localized: "the current grid", comment: "Fallback grid name in unsaved changes alert")
             Text("“\(currentName)” has unsaved edits in the Interactive Grid Editor. Applying “\(pending.layout.name)” will discard those unsaved changes.")
         }
     }
@@ -169,12 +170,16 @@ struct SettingsView: View {
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(model.hasAccessibilityAccess ? "Accessibility Permission Granted" : "Accessibility Permission Needed")
-                            .fontWeight(.medium)
                         Text(
                             model.hasAccessibilityAccess
-                                ? "TesserGrid can monitor drags, resize linked windows, and snap windows across displays."
-                                : "Grant Accessibility access in System Settings to enable window snapping."
+                                ? String(localized: "Accessibility Permission Granted", comment: "Status title in Settings > General")
+                                : String(localized: "Accessibility Permission Needed", comment: "Warning title in Settings > General")
+                        )
+                        .fontWeight(.medium)
+                        Text(
+                            model.hasAccessibilityAccess
+                                ? String(localized: "TesserGrid can monitor drags, resize linked windows, and snap windows across displays.", comment: "Status subtitle when Accessibility permission is granted")
+                                : String(localized: "Grant Accessibility access in System Settings to enable window snapping.", comment: "Status subtitle when Accessibility permission is missing")
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -201,7 +206,7 @@ struct SettingsView: View {
 
                 Picker("Activation Key", selection: $model.dragTrigger) {
                     ForEach(DragTriggerModifier.allCases, id: \.self) { trigger in
-                        Text(trigger.displayName).tag(trigger)
+                        Text(trigger.localizedDisplayName).tag(trigger)
                     }
                 }
 
@@ -237,7 +242,7 @@ struct SettingsView: View {
 
                 Picker("Sweep-Span Key", selection: $model.sweepModifier) {
                     ForEach(SweepModifier.allCases, id: \.self) { modifier in
-                        Text(modifier.displayName).tag(modifier)
+                        Text(modifier.localizedDisplayName).tag(modifier)
                     }
                 }
                 .help("Hold this key while dragging with the snap overlay open to sweep across multiple tiles.")
@@ -338,7 +343,11 @@ struct SettingsView: View {
                             Text("Check Now")
                         }
                     }
-                    .accessibilityLabel(model.updateChecker.isBusy ? "Checking for updates" : "Check Now")
+                    .accessibilityLabel(
+                        model.updateChecker.isBusy
+                            ? String(localized: "Checking for updates", comment: "Accessibility label when update check is running")
+                            : String(localized: "Check Now", comment: "Button to check for updates immediately")
+                    )
                     .disabled(model.updateChecker.isBusy)
                 }
 
@@ -375,7 +384,11 @@ struct SettingsView: View {
                             .buttonStyle(.borderedProminent)
                         }
 
-                        Button(copiedBrewCommand ? "Copied!" : "Copy brew upgrade") {
+                        Button(
+                            copiedBrewCommand
+                                ? String(localized: "Copied!", comment: "Transient confirmation after copying Homebrew command")
+                                : String(localized: "Copy brew upgrade", comment: "Button copying Homebrew upgrade command")
+                        ) {
                             model.updateChecker.copyBrewUpgradeCommand()
                             copiedBrewCommand = true
                             Task { @MainActor in
@@ -465,10 +478,10 @@ struct SettingsView: View {
                 }
 
                 ForEach(ShortcutCategory.allCases) { category in
-                    Section(category.rawValue) {
+                    Section(category.localizedTitle) {
                         ForEach(category.actions) { action in
                             HStack(spacing: 8) {
-                                Text(action.title)
+                                Text(action.localizedTitle)
                                 Spacer()
                                 if model.failedShortcutActions.contains(action) {
                                     Image(systemName: "exclamationmark.triangle.fill")
@@ -477,7 +490,7 @@ struct SettingsView: View {
                                         .accessibilityLabel("Shortcut conflict warning")
                                 }
                                 ShortcutRecorderButton(
-                                    actionTitle: action.title,
+                                    actionTitle: action.localizedTitle,
                                     binding: model.shortcutBinding(for: action),
                                     isRecording: navigation.recordingAction == action,
                                     onStartRecording: {
@@ -566,8 +579,8 @@ struct SettingsView: View {
                             let labelName = model.displayName(for: space)
                             let suffix = [
                                 labelName != space.displayName ? space.displayName : nil,
-                                isCurrent ? "Active" : nil,
-                                hasCustom ? "Custom" : nil
+                                isCurrent ? String(localized: "Active", comment: "Badge showing the currently active Desktop or App Workspace") : nil,
+                                hasCustom ? String(localized: "Custom", comment: "Badge indicating a custom workspace grid override") : nil
                             ].compactMap { $0 }.joined(separator: " • ")
                             Text(suffix.isEmpty ? labelName : "\(labelName) (\(suffix))")
                                 .tag(space.id)
@@ -598,7 +611,7 @@ struct SettingsView: View {
                     if !defaultLayouts.isEmpty {
                         Section("Default") {
                             ForEach(defaultLayouts) { preset in
-                                Text("\(preset.name) (\(preset.summaryLabel))")
+                                Text("\(preset.name) (\(preset.localizedSummaryLabel))")
                                     .tag(preset.id)
                             }
                         }
@@ -606,7 +619,7 @@ struct SettingsView: View {
                     if !customLayouts.isEmpty {
                         Section("Custom") {
                             ForEach(customLayouts) { preset in
-                                Text("\(preset.name) (\(preset.summaryLabel))")
+                                Text("\(preset.name) (\(preset.localizedSummaryLabel))")
                                     .tag(preset.id)
                             }
                         }
@@ -618,8 +631,8 @@ struct SettingsView: View {
                     HStack {
                         Text(
                             hasWorkspaceOverride
-                                ? "Using a custom grid for this workspace."
-                                : "Inheriting this monitor's default grid."
+                                ? String(localized: "Using a custom grid for this workspace.", comment: "Hint shown when a Space has a custom grid override")
+                                : String(localized: "Inheriting this monitor's default grid.", comment: "Hint shown when a Space uses the monitor default grid")
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -637,7 +650,7 @@ struct SettingsView: View {
 
                 if model.unusedWorkspaceAssignmentCount > 0 {
                     HStack {
-                        Text("\(model.unusedWorkspaceAssignmentCount) saved override(s) belong to removed Spaces.")
+                        Text("\(model.unusedWorkspaceAssignmentCount) saved overrides belong to removed Spaces.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -752,17 +765,19 @@ struct SettingsView: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "TesserGrid-Layouts.json"
-        panel.title = "Export TesserGrid Layouts"
+        panel.title = String(localized: "Export TesserGrid Layouts", comment: "Save panel title for exporting layouts")
         panel.canCreateDirectories = true
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try model.exportLayouts(to: url)
             transferStatusIsError = false
-            transferStatusMessage = "Exported \(model.layouts.count) layout(s) to \(url.lastPathComponent)."
+            let count = model.layouts.count
+            let filename = url.lastPathComponent
+            transferStatusMessage = String(localized: "Exported \(count) layouts to \(filename).", comment: "Status message after exporting layouts to JSON")
         } catch {
             transferStatusIsError = true
-            transferStatusMessage = "Export failed: \(error.localizedDescription)"
+            transferStatusMessage = String(localized: "Export failed: \(error.localizedDescription)", comment: "Error message when exporting layouts fails")
         }
     }
 
@@ -771,16 +786,17 @@ struct SettingsView: View {
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.title = "Import TesserGrid Layouts"
+        panel.title = String(localized: "Import TesserGrid Layouts", comment: "Open panel title for importing layouts")
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let count = try model.importLayouts(from: url)
             transferStatusIsError = false
-            transferStatusMessage = "Imported \(count) layout(s) from \(url.lastPathComponent)."
+            let filename = url.lastPathComponent
+            transferStatusMessage = String(localized: "Imported \(count) layouts from \(filename).", comment: "Status message after importing layouts from JSON")
         } catch {
             transferStatusIsError = true
-            transferStatusMessage = "Import failed: \(error.localizedDescription)"
+            transferStatusMessage = String(localized: "Import failed: \(error.localizedDescription)", comment: "Error message when importing layouts fails")
         }
     }
 
@@ -834,7 +850,7 @@ struct SettingsView: View {
                         HStack(spacing: 8) {
                             Button {
                                 _ = model.createLogicalWorkspace(
-                                    name: "Work",
+                                    name: String(localized: "Work", comment: "Default quick-start App Workspace name"),
                                     symbolName: "briefcase.fill",
                                     layoutID: model.activeLayout.id,
                                     shortcut: ShortcutBinding(keyCode: 13, modifiers: ShortcutModifiers(option: true))
@@ -846,7 +862,7 @@ struct SettingsView: View {
 
                             Button {
                                 _ = model.createLogicalWorkspace(
-                                    name: "Comms",
+                                    name: String(localized: "Comms", comment: "Default quick-start App Workspace name"),
                                     symbolName: "bubble.left.and.bubble.right.fill",
                                     layoutID: model.activeLayout.id,
                                     shortcut: ShortcutBinding(keyCode: 8, modifiers: ShortcutModifiers(option: true))
@@ -856,7 +872,9 @@ struct SettingsView: View {
                             }
 
                             Button {
-                                _ = model.createLogicalWorkspace(name: "New Workspace")
+                                _ = model.createLogicalWorkspace(
+                                    name: String(localized: "New Workspace", comment: "Default name for a blank App Workspace")
+                                )
                             } label: {
                                 Label("Blank Workspace", systemImage: "plus")
                             }
@@ -870,8 +888,9 @@ struct SettingsView: View {
 
                     HStack {
                         Button {
+                            let nextIndex = model.logicalWorkspaces.count + 1
                             _ = model.createLogicalWorkspace(
-                                name: "Workspace \(model.logicalWorkspaces.count + 1)",
+                                name: String(localized: "Workspace \(nextIndex)", comment: "Default numbered App Workspace name"),
                                 layoutID: model.activeLayout.id
                             )
                         } label: {
@@ -976,8 +995,8 @@ struct SettingsView: View {
                             HStack(spacing: 6) {
                                 BufferedTextField(
                                     persistedText: model.customSpaceName(forSpaceID: space.id),
-                                    prompt: "e.g. Work",
-                                    accessibilityLabel: "Custom name for \(space.displayName)",
+                                    prompt: String(localized: "e.g. Work", comment: "Placeholder for custom Desktop name text field"),
+                                    accessibilityLabel: String(localized: "Custom name for \(space.displayName)", comment: "Accessibility label for custom Desktop name field"),
                                     onCommit: { newName in
                                         model.setCustomSpaceName(newName, forSpaceID: space.id)
                                     }
@@ -1005,8 +1024,9 @@ struct SettingsView: View {
                                         .accessibilityLabel("Switch shortcut conflict for \(model.displayName(for: space))")
                                 }
 
+                                let spaceLabel = model.displayName(for: space)
                                 ShortcutRecorderButton(
-                                    actionTitle: "Switch to \(model.displayName(for: space))",
+                                    actionTitle: String(localized: "Switch to \(spaceLabel)", comment: "Shortcut action description for switching to a Desktop"),
                                     binding: model.shortcutBinding(forSpaceID: space.id),
                                     isRecording: navigation.recordingSpaceID == space.id,
                                     onStartRecording: {
@@ -1034,8 +1054,9 @@ struct SettingsView: View {
                                         .accessibilityLabel("Move window shortcut conflict for \(model.displayName(for: space))")
                                 }
 
+                                let spaceLabel = model.displayName(for: space)
                                 ShortcutRecorderButton(
-                                    actionTitle: "Move Window to \(model.displayName(for: space))",
+                                    actionTitle: String(localized: "Move Window to \(spaceLabel)", comment: "Shortcut action description for moving focused window to a Desktop"),
                                     binding: model.moveShortcutBinding(forSpaceID: space.id),
                                     isRecording: navigation.recordingSpaceMoveID == space.id,
                                     onStartRecording: {
@@ -1058,7 +1079,9 @@ struct SettingsView: View {
                     }
 
                     if !needingMissionControl.isEmpty {
-                        let numbersLabel = needingMissionControl.map { "Desktop \($0)" }.joined(separator: ", ")
+                        let numbersLabel = needingMissionControl
+                            .map { String(localized: "Desktop \($0)", comment: "Default macOS Space name with 1-based desktop number") }
+                            .joined(separator: ", ")
                         HStack(alignment: .center, spacing: 10) {
                             Image(systemName: "info.circle.fill")
                                 .foregroundStyle(.secondary)
@@ -1091,6 +1114,8 @@ struct SettingsView: View {
         let isActive = model.activeLogicalWorkspace?.id == workspace.id
         let hasShortcutConflict = model.failedWorkspaceShortcutIDs.contains(workspace.id)
         let hasMoveShortcutConflict = model.failedWorkspaceMoveShortcutIDs.contains(workspace.id)
+        let workspaceName = workspace.localizedDisplayName
+        let iconLabel = LogicalWorkspace.localizedSymbolDisplayName(for: workspace.symbolName)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -1101,7 +1126,7 @@ struct SettingsView: View {
                             updated.symbolName = symbol
                             model.updateLogicalWorkspace(updated)
                         } label: {
-                            Label(LogicalWorkspace.symbolDisplayName(for: symbol), systemImage: symbol)
+                            Label(LogicalWorkspace.localizedSymbolDisplayName(for: symbol), systemImage: symbol)
                         }
                     }
                 } label: {
@@ -1111,12 +1136,12 @@ struct SettingsView: View {
                 .menuStyle(.borderlessButton)
                 .frame(width: 30)
                 .help("Change workspace icon")
-                .accessibilityLabel("Workspace icon for \(workspace.displayName): \(LogicalWorkspace.symbolDisplayName(for: workspace.symbolName))")
+                .accessibilityLabel("Workspace icon for \(workspaceName): \(iconLabel)")
 
                 BufferedTextField(
                     persistedText: workspace.name,
-                    prompt: "Workspace Name",
-                    accessibilityLabel: "Name for workspace \(workspace.displayName)",
+                    prompt: String(localized: "Workspace Name", comment: "Placeholder for App Workspace name field"),
+                    accessibilityLabel: String(localized: "Name for workspace \(workspaceName)", comment: "Accessibility label for App Workspace name field"),
                     onCommit: { newName in
                         var updated = workspace
                         updated.name = newName
@@ -1131,13 +1156,13 @@ struct SettingsView: View {
                     Label("Active", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.green)
-                        .accessibilityLabel("\(workspace.displayName) is active")
+                        .accessibilityLabel("\(workspaceName) is active")
                 } else {
                     Button("Switch") {
                         model.activateLogicalWorkspace(id: workspace.id, showFeedback: true)
                     }
                     .controlSize(.small)
-                    .accessibilityLabel("Switch to \(workspace.displayName)")
+                    .accessibilityLabel("Switch to \(workspaceName)")
                 }
 
                 Button(role: .destructive) {
@@ -1152,8 +1177,8 @@ struct SettingsView: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.borderless)
-                .help("Delete workspace \(workspace.displayName)")
-                .accessibilityLabel("Delete workspace \(workspace.displayName)")
+                .help("Delete workspace \(workspaceName)")
+                .accessibilityLabel("Delete workspace \(workspaceName)")
             }
 
             HStack(spacing: 12) {
@@ -1167,11 +1192,11 @@ struct SettingsView: View {
                 )) {
                     Text("Keep Current Grid").tag("")
                     ForEach(model.layouts) { preset in
-                        Text("\(preset.name) (\(preset.summaryLabel))").tag(preset.id.uuidString)
+                        Text("\(preset.name) (\(preset.localizedSummaryLabel))").tag(preset.id.uuidString)
                     }
                 }
                 .frame(maxWidth: 240)
-                .accessibilityLabel("Grid layout for \(workspace.displayName)")
+                .accessibilityLabel("Grid layout for \(workspaceName)")
 
                 Spacer()
 
@@ -1183,10 +1208,10 @@ struct SettingsView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                             .help("Switch shortcut conflict with macOS or another app.")
-                            .accessibilityLabel("Switch shortcut conflict for \(workspace.displayName)")
+                            .accessibilityLabel("Switch shortcut conflict for \(workspaceName)")
                     }
                     ShortcutRecorderButton(
-                        actionTitle: "Switch to \(workspace.displayName)",
+                        actionTitle: String(localized: "Switch to \(workspaceName)", comment: "Shortcut action description for switching to an App Workspace"),
                         binding: workspace.shortcut,
                         isRecording: navigation.recordingWorkspaceID == workspace.id,
                         onStartRecording: {
@@ -1233,7 +1258,7 @@ struct SettingsView: View {
                 }
                 .controlSize(.small)
                 .frame(width: 125)
-                .accessibilityLabel("Assign app to \(workspace.displayName)")
+                .accessibilityLabel("Assign app to \(workspaceName)")
 
                 if !workspace.assignedBundleIdentifiers.isEmpty {
                     Toggle("Hide others", isOn: Binding(
@@ -1247,7 +1272,7 @@ struct SettingsView: View {
                     .controlSize(.small)
                     .font(.caption)
                     .help("Hide other regular applications when switching to this workspace.")
-                    .accessibilityLabel("Hide other apps when switching to \(workspace.displayName)")
+                    .accessibilityLabel("Hide other apps when switching to \(workspaceName)")
                 } else {
                     Text("Layout-only")
                         .font(.caption)
@@ -1264,10 +1289,10 @@ struct SettingsView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                             .help("Send-app shortcut conflict with macOS or another app.")
-                            .accessibilityLabel("Send app shortcut conflict for \(workspace.displayName)")
+                            .accessibilityLabel("Send app shortcut conflict for \(workspaceName)")
                     }
                     ShortcutRecorderButton(
-                        actionTitle: "Send App to \(workspace.displayName)",
+                        actionTitle: String(localized: "Send App to \(workspaceName)", comment: "Shortcut action description for sending focused app to an App Workspace"),
                         binding: workspace.moveWindowShortcut,
                         isRecording: navigation.recordingWorkspaceMoveID == workspace.id,
                         onStartRecording: {
@@ -1305,7 +1330,7 @@ struct SettingsView: View {
                                         .contentShape(Circle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Remove \(appTitle) from \(workspace.displayName)")
+                                .accessibilityLabel("Remove \(appTitle) from \(workspaceName)")
                             }
                             .padding(.leading, 8)
                             .padding(.trailing, 4)
@@ -1541,8 +1566,8 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 BufferedTextField(
                     persistedText: rule.windowTitleContains ?? "",
-                    prompt: "Optional (matches any window if empty)",
-                    accessibilityLabel: "Window title filter for \(appName)",
+                    prompt: String(localized: "Optional (matches any window if empty)", comment: "Placeholder for per-app window title filter"),
+                    accessibilityLabel: String(localized: "Window title filter for \(appName)", comment: "Accessibility label for window title filter field"),
                     onCommit: { newFilter in
                         var updated = rule
                         let trimmed = newFilter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1645,7 +1670,7 @@ struct SettingsView: View {
 
     private func pickApplicationBundleIdentifier() -> String? {
         let panel = NSOpenPanel()
-        panel.title = "Choose Application"
+        panel.title = String(localized: "Choose Application", comment: "Open panel title for choosing an application")
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -1690,9 +1715,9 @@ struct SettingsView: View {
         let info = Bundle.main.infoDictionary
         let shortVersion = info?["CFBundleShortVersionString"] as? String ?? "0.1.0"
         if let build = info?["CFBundleVersion"] as? String, !build.isEmpty {
-            return "Version \(shortVersion) (\(build))"
+            return String(localized: "Version \(shortVersion) (\(build))", comment: "App version and build number in About tab")
         }
-        return "Version \(shortVersion)"
+        return String(localized: "Version \(shortVersion)", comment: "App version in About tab")
     }
 
     private var aboutTab: some View {
@@ -1728,31 +1753,31 @@ struct SettingsView: View {
 
             Section("Links") {
                 aboutLinkRow(
-                    title: "Website",
+                    title: String(localized: "Website", comment: "About tab link title"),
                     displayURL: "tessergrid.app",
                     systemImage: "globe",
                     urlString: "https://tessergrid.app/"
                 )
                 aboutLinkRow(
-                    title: "GitHub Repository",
+                    title: String(localized: "GitHub Repository", comment: "About tab link title"),
                     displayURL: "TesserGrid/tessergrid-macos",
                     systemImage: "chevron.left.forwardslash.chevron.right",
                     urlString: "https://github.com/TesserGrid/tessergrid-macos"
                 )
                 aboutLinkRow(
-                    title: "Release Notes",
+                    title: String(localized: "Release Notes", comment: "About tab link title"),
                     displayURL: "GitHub Releases",
                     systemImage: "doc.text",
                     urlString: "https://github.com/TesserGrid/tessergrid-macos/releases"
                 )
                 aboutLinkRow(
-                    title: "Report an Issue",
+                    title: String(localized: "Report an Issue", comment: "About tab link title"),
                     displayURL: "GitHub Issues",
                     systemImage: "exclamationmark.bubble",
                     urlString: "https://github.com/TesserGrid/tessergrid-macos/issues"
                 )
                 aboutLinkRow(
-                    title: "Homebrew Tap",
+                    title: String(localized: "Homebrew Tap", comment: "About tab link title"),
                     displayURL: "TesserGrid/homebrew-tap",
                     systemImage: "shippingbox",
                     urlString: "https://github.com/TesserGrid/homebrew-tap"
@@ -1776,7 +1801,10 @@ struct SettingsView: View {
                     }
                 }
 
-                LabeledContent("Compatibility", value: "macOS 15.0+ • Universal Apple Silicon & Intel")
+                LabeledContent(
+                    "Compatibility",
+                    value: String(localized: "macOS 15.0+ • Universal Apple Silicon & Intel", comment: "Compatibility label in About tab")
+                )
 
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -1921,6 +1949,6 @@ private struct GridMiniPreview: View {
             .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.84), value: layout)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Grid preview: \(layout.name), \(layout.summaryLabel)")
+        .accessibilityLabel("Grid preview: \(layout.name), \(layout.localizedSummaryLabel)")
     }
 }

@@ -23,11 +23,16 @@ enum NewLayoutTemplate: Equatable {
 
     var displayName: String {
         switch self {
-        case .regularTwoByFour: "Regular Grid (2 × 4)"
-        case .mosaicFocusAndStack: "Focus + Stack"
-        case .mosaicUltrawideBento: "Ultrawide Bento"
-        case .mosaicDashboard: "Dashboard 1 + 3"
-        case .mosaicSingleTile: "Blank Single Tile"
+        case .regularTwoByFour:
+            String(localized: "Regular Grid (2 × 4)", comment: "Starter grid template name in Grid Editor")
+        case .mosaicFocusAndStack:
+            String(localized: "Focus + Stack", comment: "Starter mosaic template name in Grid Editor")
+        case .mosaicUltrawideBento:
+            String(localized: "Ultrawide Bento", comment: "Starter mosaic template name in Grid Editor")
+        case .mosaicDashboard:
+            String(localized: "Dashboard 1 + 3", comment: "Starter mosaic template name in Grid Editor")
+        case .mosaicSingleTile:
+            String(localized: "Blank Single Tile", comment: "Starter mosaic template name in Grid Editor")
         }
     }
 }
@@ -308,30 +313,32 @@ final class GridEditorViewModel {
     ) {
         switch action {
         case .selectPreset(let id):
-            let name = allLayouts.first(where: { $0.id == id })?.name ?? "the selected grid"
+            let name = allLayouts.first(where: { $0.id == id })?.name
+                ?? String(localized: "the selected grid", comment: "Fallback grid name in unsaved changes alert")
             return (
-                "The current grid has unsaved edits. Save them before applying “\(name)”, or discard your changes?",
-                "Save & Apply",
-                "Discard & Apply"
+                String(localized: "The current grid has unsaved edits. Save them before applying “\(name)”, or discard your changes?", comment: "Unsaved changes prompt when switching presets"),
+                String(localized: "Save & Apply", comment: "Alert button saving edits before applying another preset"),
+                String(localized: "Discard & Apply", comment: "Alert button discarding edits before applying another preset")
             )
         case .selectDisplay(let display):
             let name = display.disambiguatedName(in: displays)
             return (
-                "The current grid has unsaved edits. Save them before switching to \(name)’s grid, or discard your changes?",
-                "Save & Switch",
-                "Discard & Switch"
+                String(localized: "The current grid has unsaved edits. Save them before switching to \(name)’s grid, or discard your changes?", comment: "Unsaved changes prompt when switching monitors"),
+                String(localized: "Save & Switch", comment: "Alert button saving edits before switching monitors"),
+                String(localized: "Discard & Switch", comment: "Alert button discarding edits before switching monitors")
             )
         case .createNewPreset(let template):
+            let templateName = template.displayName
             return (
-                "The current grid has unsaved edits. Save them before creating a new “\(template.displayName)” grid, or discard your changes?",
-                "Save & Create",
-                "Discard & Create"
+                String(localized: "The current grid has unsaved edits. Save them before creating a new “\(templateName)” grid, or discard your changes?", comment: "Unsaved changes prompt when creating a new grid"),
+                String(localized: "Save & Create", comment: "Alert button saving edits before creating a new grid"),
+                String(localized: "Discard & Create", comment: "Alert button discarding edits before creating a new grid")
             )
         case .cancelEditor:
             return (
-                "The current grid has unsaved edits. Save and apply them before closing, or discard your changes?",
-                "Save & Close",
-                "Discard & Close"
+                String(localized: "The current grid has unsaved edits. Save and apply them before closing, or discard your changes?", comment: "Unsaved changes prompt when closing the Grid Editor"),
+                String(localized: "Save & Close", comment: "Alert button saving edits before closing Grid Editor"),
+                String(localized: "Discard & Close", comment: "Alert button discarding edits before closing Grid Editor")
             )
         }
     }
@@ -838,12 +845,16 @@ struct GridEditorView: View {
 
     private var deleteAlertTitle: String {
         let trimmed = viewModel.draftLayout.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Delete Grid?" : "Delete “\(trimmed)”?"
+        return trimmed.isEmpty
+            ? String(localized: "Delete Grid?", comment: "Delete confirmation alert title when grid name is blank")
+            : String(localized: "Delete “\(trimmed)”?", comment: "Delete confirmation alert title with grid name")
     }
 
     private var unsavedAlertTitle: String {
         let trimmed = viewModel.draftLayout.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Unsaved Grid Changes" : "Unsaved Changes to “\(trimmed)”"
+        return trimmed.isEmpty
+            ? String(localized: "Unsaved Grid Changes", comment: "Unsaved changes alert title when grid name is blank")
+            : String(localized: "Unsaved Changes to “\(trimmed)”", comment: "Unsaved changes alert title with grid name")
     }
 
     private func handleTooltipHover(_ target: EditorTooltipTarget?, sourceID: UUID) {
@@ -977,7 +988,7 @@ struct GridEditorView: View {
                                     .controlSize(.small)
                                     .accessibilityLabel("Split Tile \(tile.displayIndex) Left and Right")
                                     .modifier(EditorTooltipModifier(
-                                        text: "Split tile Left / Right",
+                                        text: String(localized: "Split tile Left / Right", comment: "Grid Editor tooltip"),
                                         onHoverChange: handleTooltipHover
                                     ))
 
@@ -992,7 +1003,7 @@ struct GridEditorView: View {
                                     .controlSize(.small)
                                     .accessibilityLabel("Split Tile \(tile.displayIndex) Top and Bottom")
                                     .modifier(EditorTooltipModifier(
-                                        text: "Split tile Top / Bottom",
+                                        text: String(localized: "Split tile Top / Bottom", comment: "Grid Editor tooltip"),
                                         onHoverChange: handleTooltipHover
                                     ))
 
@@ -1008,7 +1019,7 @@ struct GridEditorView: View {
                                         .controlSize(.small)
                                         .accessibilityLabel("Remove Tile \(tile.displayIndex)")
                                         .modifier(EditorTooltipModifier(
-                                            text: "Remove tile & merge with neighbor",
+                                            text: String(localized: "Remove tile & merge with neighbor", comment: "Grid Editor tooltip"),
                                             onHoverChange: handleTooltipHover
                                         ))
                                     }
@@ -1158,11 +1169,15 @@ struct GridEditorView: View {
             return .ignored
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isVerticalLine ? "Vertical split divider" : "Horizontal split divider")
+        .accessibilityLabel(
+            isVerticalLine
+                ? String(localized: "Vertical split divider", comment: "Accessibility label for mosaic split divider")
+                : String(localized: "Horizontal split divider", comment: "Accessibility label for mosaic split divider")
+        )
         .accessibilityValue(
             isVerticalLine
-                ? "\(divider.firstPercent)% left, \(divider.secondPercent)% right"
-                : "\(divider.firstPercent)% top, \(divider.secondPercent)% bottom"
+                ? String(localized: "\(divider.firstPercent)% left, \(divider.secondPercent)% right", comment: "Accessibility value for vertical divider percentages")
+                : String(localized: "\(divider.firstPercent)% top, \(divider.secondPercent)% bottom", comment: "Accessibility value for horizontal divider percentages")
         )
         .accessibilityHint("Adjust to move the split divider in 5% increments")
         .accessibilityAdjustableAction { direction in
@@ -1612,6 +1627,7 @@ struct GridEditorView: View {
         let isMosaic = viewModel.draftLayout.isMosaic
         let defaultLayouts = viewModel.defaultLayouts
         let customLayouts = viewModel.customLayouts
+        let summaryLabel = viewModel.draftLayout.localizedSummaryLabel
 
         return VStack(spacing: 12) {
             // Row 1: Mode badge + Preset management + Display switcher + HUD anchor toggle
@@ -1619,7 +1635,7 @@ struct GridEditorView: View {
                 HStack(spacing: 5) {
                     Image(systemName: isMosaic ? "rectangle.3.group.fill" : "square.grid.2x2.fill")
                         .foregroundStyle(accentColor)
-                    Text(viewModel.draftLayout.summaryLabel)
+                    Text(summaryLabel)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .contentTransition(.numericText())
                     if viewModel.hasUnsavedChanges {
@@ -1637,8 +1653,12 @@ struct GridEditorView: View {
                 )
                 .modifier(EditorTooltipModifier(
                     text: viewModel.hasUnsavedChanges
-                        ? (isMosaic ? "Dynamic Mosaic (\(viewModel.draftLayout.summaryLabel)) • Unsaved changes" : "Regular Grid (\(viewModel.draftLayout.summaryLabel)) • Unsaved changes")
-                        : (isMosaic ? "Dynamic Mosaic (\(viewModel.draftLayout.summaryLabel))" : "Regular Grid (\(viewModel.draftLayout.summaryLabel))"),
+                        ? (isMosaic
+                            ? String(localized: "Dynamic Mosaic (\(summaryLabel)) • Unsaved changes", comment: "Grid Editor mode badge tooltip")
+                            : String(localized: "Regular Grid (\(summaryLabel)) • Unsaved changes", comment: "Grid Editor mode badge tooltip"))
+                        : (isMosaic
+                            ? String(localized: "Dynamic Mosaic (\(summaryLabel))", comment: "Grid Editor mode badge tooltip")
+                            : String(localized: "Regular Grid (\(summaryLabel))", comment: "Grid Editor mode badge tooltip")),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1649,7 +1669,7 @@ struct GridEditorView: View {
                     if !defaultLayouts.isEmpty {
                         Section("Default") {
                             ForEach(defaultLayouts) { preset in
-                                Text("\(preset.name) (\(preset.summaryLabel))")
+                                Text("\(preset.name) (\(preset.localizedSummaryLabel))")
                                     .tag(preset.id)
                             }
                         }
@@ -1657,7 +1677,7 @@ struct GridEditorView: View {
                     if !customLayouts.isEmpty {
                         Section("Custom") {
                             ForEach(customLayouts) { preset in
-                                Text("\(preset.name) (\(preset.summaryLabel))")
+                                Text("\(preset.name) (\(preset.localizedSummaryLabel))")
                                     .tag(preset.id)
                             }
                         }
@@ -1667,7 +1687,7 @@ struct GridEditorView: View {
                 .labelsHidden()
                 .frame(width: 205)
                 .modifier(EditorTooltipModifier(
-                    text: "Select a saved grid layout",
+                    text: String(localized: "Select a saved grid layout", comment: "Grid Editor tooltip"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1689,7 +1709,7 @@ struct GridEditorView: View {
                     }
                     .frame(width: 155)
                     .modifier(EditorTooltipModifier(
-                        text: "Rename the current grid layout",
+                        text: String(localized: "Rename the current grid layout", comment: "Grid Editor tooltip"),
                         onHoverChange: handleTooltipHover
                     ))
 
@@ -1719,7 +1739,7 @@ struct GridEditorView: View {
                 .frame(width: 28)
                 .accessibilityLabel("New Layout")
                 .modifier(EditorTooltipModifier(
-                    text: "Create a new Regular or Dynamic Mosaic layout",
+                    text: String(localized: "Create a new Regular or Dynamic Mosaic layout", comment: "Grid Editor tooltip"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1730,7 +1750,7 @@ struct GridEditorView: View {
                 }
                 .accessibilityLabel("Duplicate Layout")
                 .modifier(EditorTooltipModifier(
-                    text: "Duplicate current layout as a Custom grid",
+                    text: String(localized: "Duplicate current layout as a Custom grid", comment: "Grid Editor tooltip"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1744,8 +1764,8 @@ struct GridEditorView: View {
                 .accessibilityLabel("Delete Layout")
                 .modifier(EditorTooltipModifier(
                     text: viewModel.canDeleteCurrentLayout
-                        ? "Delete current layout"
-                        : "Cannot delete the last remaining layout",
+                        ? String(localized: "Delete current layout", comment: "Grid Editor tooltip")
+                        : String(localized: "Cannot delete the last remaining layout", comment: "Grid Editor tooltip when delete is disabled"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1757,7 +1777,7 @@ struct GridEditorView: View {
                 }
                 .accessibilityLabel("Reset All Grids to Defaults")
                 .modifier(EditorTooltipModifier(
-                    text: "Reset all grids to factory defaults",
+                    text: String(localized: "Reset all grids to factory defaults", comment: "Grid Editor tooltip"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1773,7 +1793,9 @@ struct GridEditorView: View {
                 .keyboardShortcut(isEditingLayoutName ? nil : KeyboardShortcut("z", modifiers: .command))
                 .accessibilityLabel("Undo")
                 .modifier(EditorTooltipModifier(
-                    text: viewModel.canUndo ? "Undo last edit (⌘Z)" : "Nothing to undo",
+                    text: viewModel.canUndo
+                        ? String(localized: "Undo last edit (⌘Z)", comment: "Grid Editor tooltip")
+                        : String(localized: "Nothing to undo", comment: "Grid Editor tooltip when undo is unavailable"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1786,7 +1808,9 @@ struct GridEditorView: View {
                 .keyboardShortcut(isEditingLayoutName ? nil : KeyboardShortcut("z", modifiers: [.command, .shift]))
                 .accessibilityLabel("Redo")
                 .modifier(EditorTooltipModifier(
-                    text: viewModel.canRedo ? "Redo last undone edit (⇧⌘Z)" : "Nothing to redo",
+                    text: viewModel.canRedo
+                        ? String(localized: "Redo last undone edit (⇧⌘Z)", comment: "Grid Editor tooltip")
+                        : String(localized: "Nothing to redo", comment: "Grid Editor tooltip when redo is unavailable"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1810,7 +1834,7 @@ struct GridEditorView: View {
                     .labelsHidden()
                     .frame(width: 150)
                     .modifier(EditorTooltipModifier(
-                        text: "Switch target monitor",
+                        text: String(localized: "Switch target monitor", comment: "Grid Editor tooltip"),
                         onHoverChange: handleTooltipHover
                     ))
                 }
@@ -1827,7 +1851,7 @@ struct GridEditorView: View {
                         )
                         .accessibilityLabel("Target workspace: \(workspaceLabel)")
                         .modifier(EditorTooltipModifier(
-                            text: "Target workspace: \(workspaceLabel)",
+                            text: String(localized: "Target workspace: \(workspaceLabel)", comment: "Grid Editor tooltip"),
                             onHoverChange: handleTooltipHover
                         ))
                 }
@@ -1843,9 +1867,15 @@ struct GridEditorView: View {
                 } label: {
                     Image(systemName: viewModel.hudAtTop ? "arrow.down.to.line" : "arrow.up.to.line")
                 }
-                .accessibilityLabel(viewModel.hudAtTop ? "Move Toolbar to Bottom" : "Move Toolbar to Top")
+                .accessibilityLabel(
+                    viewModel.hudAtTop
+                        ? String(localized: "Move Toolbar to Bottom", comment: "Accessibility label for HUD position toggle")
+                        : String(localized: "Move Toolbar to Top", comment: "Accessibility label for HUD position toggle")
+                )
                 .modifier(EditorTooltipModifier(
-                    text: viewModel.hudAtTop ? "Move toolbar to bottom of screen" : "Move toolbar to top of screen",
+                    text: viewModel.hudAtTop
+                        ? String(localized: "Move toolbar to bottom of screen", comment: "Grid Editor tooltip")
+                        : String(localized: "Move toolbar to top of screen", comment: "Grid Editor tooltip"),
                     onHoverChange: handleTooltipHover
                 ))
             }
@@ -1859,7 +1889,7 @@ struct GridEditorView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .modifier(EditorTooltipModifier(
-                            text: "Split or merge individual tiles independently",
+                            text: String(localized: "Split or merge individual tiles independently", comment: "Grid Editor tooltip"),
                             onHoverChange: handleTooltipHover
                         ))
 
@@ -1867,19 +1897,19 @@ struct GridEditorView: View {
                         viewModel.equalize()
                     }
                     .modifier(EditorTooltipModifier(
-                        text: "Rebalance split ratios proportionally across tiles",
+                        text: String(localized: "Rebalance split ratios proportionally across tiles", comment: "Grid Editor tooltip"),
                         onHoverChange: handleTooltipHover
                     ))
                 } else {
                     trackStepper(
-                        label: "Columns",
+                        axis: .column,
                         count: viewModel.draftLayout.columnCount,
                         onDecrement: { viewModel.removeTrack(.column) },
                         onIncrement: { viewModel.addTrack(.column) }
                     )
 
                     trackStepper(
-                        label: "Rows",
+                        axis: .row,
                         count: viewModel.draftLayout.rowCount,
                         onDecrement: { viewModel.removeTrack(.row) },
                         onIncrement: { viewModel.addTrack(.row) }
@@ -1889,7 +1919,7 @@ struct GridEditorView: View {
                         viewModel.equalize()
                     }
                     .modifier(EditorTooltipModifier(
-                        text: "Reset all columns and rows to equal widths and heights",
+                        text: String(localized: "Reset all columns and rows to equal widths and heights", comment: "Grid Editor tooltip"),
                         onHoverChange: handleTooltipHover
                     ))
 
@@ -1897,7 +1927,7 @@ struct GridEditorView: View {
                         viewModel.convertToDynamicMosaic()
                     }
                     .modifier(EditorTooltipModifier(
-                        text: "Convert into a Dynamic Mosaic to split or merge individual tiles",
+                        text: String(localized: "Convert into a Dynamic Mosaic to split or merge individual tiles", comment: "Grid Editor tooltip"),
                         onHoverChange: handleTooltipHover
                     ))
                 }
@@ -1933,7 +1963,7 @@ struct GridEditorView: View {
                         .accessibilityHidden(true)
                 }
                 .modifier(EditorTooltipModifier(
-                    text: "Space between adjacent snapped windows",
+                    text: String(localized: "Space between adjacent snapped windows", comment: "Grid Editor tooltip"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1965,7 +1995,7 @@ struct GridEditorView: View {
                         .accessibilityHidden(true)
                 }
                 .modifier(EditorTooltipModifier(
-                    text: "Margin between the grid and screen edges",
+                    text: String(localized: "Margin between the grid and screen edges", comment: "Grid Editor tooltip"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1979,8 +2009,8 @@ struct GridEditorView: View {
                 .keyboardShortcut(isEditingLayoutName ? nil : KeyboardShortcut(.escape, modifiers: []))
                 .modifier(EditorTooltipModifier(
                     text: viewModel.hasUnsavedChanges
-                        ? "Close editor (prompts to save or discard changes, Esc)"
-                        : "Close editor (Esc)",
+                        ? String(localized: "Close editor (prompts to save or discard changes, Esc)", comment: "Grid Editor tooltip")
+                        : String(localized: "Close editor (Esc)", comment: "Grid Editor tooltip"),
                     onHoverChange: handleTooltipHover
                 ))
 
@@ -1991,16 +2021,16 @@ struct GridEditorView: View {
                 .keyboardShortcut(.return, modifiers: .command)
                 .modifier(EditorTooltipModifier(
                     text: viewModel.savedBaselineLayout.isDefault && viewModel.hasUnsavedChanges
-                        ? "Save as a new Custom grid and apply (⌘↩)"
-                        : "Save changes and apply this grid (⌘↩)",
+                        ? String(localized: "Save as a new Custom grid and apply (⌘↩)", comment: "Grid Editor tooltip")
+                        : String(localized: "Save changes and apply this grid (⌘↩)", comment: "Grid Editor tooltip"),
                     onHoverChange: handleTooltipHover
                 ))
             }
 
             Text(
                 isMosaic
-                    ? "Split/merge tiles via buttons • Drag or Tab + Arrow keys on dividers • ⌘Z undo • ⇧⌘Z redo • ⌘↩ save"
-                    : "Drag or Tab + Arrow keys on dividers • Hold ⇧ for 5% snap • ⌘Z undo • ⇧⌘Z redo • ⌘↩ save"
+                    ? String(localized: "Split/merge tiles via buttons • Drag or Tab + Arrow keys on dividers • ⌘Z undo • ⇧⌘Z redo • ⌘↩ save", comment: "Grid Editor bottom keyboard instructions for Dynamic Mosaic")
+                    : String(localized: "Drag or Tab + Arrow keys on dividers • Hold ⇧ for 5% snap • ⌘Z undo • ⇧⌘Z redo • ⌘↩ save", comment: "Grid Editor bottom keyboard instructions for Regular Grid")
             )
             .font(.caption2)
             .foregroundStyle(.secondary)
@@ -2018,12 +2048,34 @@ struct GridEditorView: View {
     }
 
     private func trackStepper(
-        label: String,
+        axis: TrackAxis,
         count: Int,
         onDecrement: @escaping () -> Void,
         onIncrement: @escaping () -> Void
     ) -> some View {
-        let singular = String(label.dropLast())
+        let label = axis == .column
+            ? String(localized: "Columns", comment: "Grid Editor column count stepper label")
+            : String(localized: "Rows", comment: "Grid Editor row count stepper label")
+        let decreaseA11y = axis == .column
+            ? String(localized: "Decrease Columns", comment: "Accessibility label for remove column button")
+            : String(localized: "Decrease Rows", comment: "Accessibility label for remove row button")
+        let increaseA11y = axis == .column
+            ? String(localized: "Increase Columns", comment: "Accessibility label for add column button")
+            : String(localized: "Increase Rows", comment: "Accessibility label for add row button")
+        let removeTooltip = axis == .column
+            ? (count <= 1
+                ? String(localized: "Minimum 1 column", comment: "Grid Editor tooltip")
+                : String(localized: "Remove column", comment: "Grid Editor tooltip"))
+            : (count <= 1
+                ? String(localized: "Minimum 1 row", comment: "Grid Editor tooltip")
+                : String(localized: "Remove row", comment: "Grid Editor tooltip"))
+        let addTooltip = axis == .column
+            ? String(localized: "Add column", comment: "Grid Editor tooltip")
+            : String(localized: "Add row", comment: "Grid Editor tooltip")
+        let countA11y = axis == .column
+            ? String(localized: "\(count) columns", comment: "Accessibility label for column count")
+            : String(localized: "\(count) rows", comment: "Accessibility label for row count")
+
         return HStack(spacing: 6) {
             Text(label)
                 .font(.caption)
@@ -2036,9 +2088,9 @@ struct GridEditorView: View {
                     .frame(width: 14, height: 14)
             }
             .disabled(count <= 1)
-            .accessibilityLabel("Decrease \(label)")
+            .accessibilityLabel(decreaseA11y)
             .modifier(EditorTooltipModifier(
-                text: count <= 1 ? "Minimum 1 \(singular.lowercased())" : "Remove \(singular.lowercased())",
+                text: removeTooltip,
                 onHoverChange: handleTooltipHover
             ))
 
@@ -2046,7 +2098,7 @@ struct GridEditorView: View {
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .contentTransition(.numericText())
                 .frame(minWidth: 18)
-                .accessibilityLabel("\(count) \(label)")
+                .accessibilityLabel(countA11y)
 
             Button {
                 onIncrement()
@@ -2054,9 +2106,9 @@ struct GridEditorView: View {
                 Image(systemName: "plus")
                     .frame(width: 14, height: 14)
             }
-            .accessibilityLabel("Increase \(label)")
+            .accessibilityLabel(increaseA11y)
             .modifier(EditorTooltipModifier(
-                text: "Add \(singular.lowercased())",
+                text: addTooltip,
                 onHoverChange: handleTooltipHover
             ))
         }

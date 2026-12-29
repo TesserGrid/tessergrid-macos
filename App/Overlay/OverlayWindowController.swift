@@ -228,7 +228,7 @@ final class OverlayWindowController {
         panel.makeKeyAndOrderFront(nil)
 
         installQuickSnapMonitors()
-        announceForVoiceOver("Quick Snap Overlay open for \(layout.name). Press a tile key, arrow keys and Return, or Escape to cancel.")
+        announceForVoiceOver(String(localized: "Quick Snap Overlay open for \(layout.name). Press a tile key, arrow keys and Return, or Escape to cancel.", comment: "VoiceOver announcement when Quick Snap Overlay opens"))
     }
 
     func dismissQuickSnapPicker(invokeCancel: Bool = true) {
@@ -467,15 +467,15 @@ final class OverlayWindowController {
         switch target {
         case .regular(let span):
             if span.isSingleCell {
-                return "Snapped to Row \(span.rowStart + 1), Column \(span.colStart + 1)"
+                return String(localized: "Snapped to Row \(span.rowStart + 1), Column \(span.colStart + 1)", comment: "VoiceOver announcement after snapping to a single regular grid cell")
             }
-            return "Snapped to rows \(span.rowStart + 1) to \(span.rowEnd + 1), columns \(span.colStart + 1) to \(span.colEnd + 1)"
+            return String(localized: "Snapped to rows \(span.rowStart + 1) to \(span.rowEnd + 1), columns \(span.colStart + 1) to \(span.colEnd + 1)", comment: "VoiceOver announcement after snapping across multiple regular grid cells")
         case .mosaic(let ids):
             if ids.count == 1, let onlyID = ids.first, let leafIDs = layout.mosaicRoot?.leafIDs,
                let idx = leafIDs.firstIndex(of: onlyID) {
-                return "Snapped to Tile \(idx + 1)"
+                return String(localized: "Snapped to Tile \(idx + 1)", comment: "VoiceOver announcement after snapping to a mosaic tile")
             }
-            return "Snapped across \(ids.count) tiles"
+            return String(localized: "Snapped across \(ids.count) tiles", comment: "VoiceOver announcement after snapping across multiple mosaic tiles")
         }
     }
 

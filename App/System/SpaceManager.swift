@@ -41,9 +41,11 @@ struct SpaceInfo: Identifiable, Equatable, Hashable, Sendable {
 
     var displayName: String {
         if let desktopIndex {
-            return "Desktop \(desktopIndex)"
+            return String(localized: "Desktop \(desktopIndex)", comment: "Default macOS Space name with 1-based desktop number")
         }
-        return isUserDesktop ? "Desktop" : "Full-Screen Space"
+        return isUserDesktop
+            ? String(localized: "Desktop", comment: "Fallback macOS Space name")
+            : String(localized: "Full-Screen Space", comment: "Label for a macOS full-screen Space")
     }
 }
 

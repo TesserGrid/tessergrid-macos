@@ -65,36 +65,37 @@ struct ShortcutRecorderButton: View {
             }
             .buttonStyle(.plain)
             .focused($isFocused)
-            .accessibilityLabel("\(actionTitle) shortcut")
+            .accessibilityLabel(String(localized: "\(actionTitle) shortcut", comment: "Accessibility label for shortcut recorder button"))
             .accessibilityValue(
                 isRecording
-                    ? "Recording shortcut"
-                    : (binding.map { KeyboardLayoutTranslator.displayString(for: $0) } ?? "Not set")
+                    ? String(localized: "Recording shortcut", comment: "Accessibility value when recording a shortcut")
+                    : (binding.map { KeyboardLayoutTranslator.displayString(for: $0) }
+                        ?? String(localized: "Not set", comment: "Accessibility value when no shortcut is assigned"))
             )
             .accessibilityHint(
                 isRecording
-                    ? "Press a modifier key combination, Escape to cancel, or Delete to clear"
-                    : "Activate to record a keyboard shortcut"
+                    ? String(localized: "Press a modifier key combination, Escape to cancel, or Delete to clear", comment: "Accessibility hint while recording a shortcut")
+                    : String(localized: "Activate to record a keyboard shortcut", comment: "Accessibility hint for shortcut recorder button")
             )
 
             if binding != nil && !isRecording {
                 Button {
                     onSelect(nil)
-                    announce("Cleared \(actionTitle) shortcut")
+                    announce(String(localized: "Cleared \(actionTitle) shortcut", comment: "VoiceOver announcement after clearing a shortcut"))
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Clear \(actionTitle) shortcut")
+                .accessibilityLabel(String(localized: "Clear \(actionTitle) shortcut", comment: "Accessibility label for clear shortcut button"))
                 .help("Clear shortcut")
             }
         }
         .onChange(of: isRecording) { _, nowRecording in
             if nowRecording {
                 installMonitor()
-                announce("Recording shortcut for \(actionTitle). Press a modifier key combination, Escape to cancel, or Delete to clear.")
+                announce(String(localized: "Recording shortcut for \(actionTitle). Press a modifier key combination, Escape to cancel, or Delete to clear.", comment: "VoiceOver announcement when starting shortcut recording"))
             } else {
                 removeMonitor()
             }
@@ -121,7 +122,7 @@ struct ShortcutRecorderButton: View {
 
             // Esc cancels recording
             if code == 53 && modifiers.isEmpty {
-                announce("Cancelled recording \(actionTitle) shortcut")
+                announce(String(localized: "Cancelled recording \(actionTitle) shortcut", comment: "VoiceOver announcement when cancelling shortcut recording"))
                 onStopRecording()
                 return nil
             }
@@ -129,7 +130,7 @@ struct ShortcutRecorderButton: View {
             // Backspace / Forward Delete clears binding
             if (code == 51 || code == 117) && modifiers.isEmpty {
                 onSelect(nil)
-                announce("Cleared \(actionTitle) shortcut")
+                announce(String(localized: "Cleared \(actionTitle) shortcut", comment: "VoiceOver announcement after clearing a shortcut"))
                 onStopRecording()
                 return nil
             }
@@ -142,7 +143,8 @@ struct ShortcutRecorderButton: View {
 
             let newBinding = ShortcutBinding(keyCode: code, modifiers: modifiers)
             onSelect(newBinding)
-            announce("Set \(actionTitle) shortcut to \(KeyboardLayoutTranslator.displayString(for: newBinding))")
+            let shortcutDisplay = KeyboardLayoutTranslator.displayString(for: newBinding)
+            announce(String(localized: "Set \(actionTitle) shortcut to \(shortcutDisplay)", comment: "VoiceOver announcement after assigning a shortcut"))
             onStopRecording()
             return nil
         }

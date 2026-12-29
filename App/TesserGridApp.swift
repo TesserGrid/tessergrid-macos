@@ -16,29 +16,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Application menu
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Quit TesserGrid", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: String(localized: "Quit TesserGrid", comment: "Application menu item"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
 
         // Edit menu (enables Copy/Cut/Paste/Select All/Undo/Redo in Settings & Grid Editor TextFields)
         let editMenuItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        let redoItem = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        let editMenu = NSMenu(title: String(localized: "Edit", comment: "Standard Edit menu title"))
+        editMenu.addItem(withTitle: String(localized: "Undo", comment: "Edit menu item"), action: Selector(("undo:")), keyEquivalent: "z")
+        let redoItem = editMenu.addItem(withTitle: String(localized: "Redo", comment: "Edit menu item"), action: Selector(("redo:")), keyEquivalent: "Z")
         redoItem.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(withTitle: String(localized: "Cut", comment: "Edit menu item"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: String(localized: "Copy", comment: "Edit menu item"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: String(localized: "Paste", comment: "Edit menu item"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: String(localized: "Select All", comment: "Edit menu item"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
         // Window menu (enables ⌘W to close Settings window)
         let windowMenuItem = NSMenuItem()
-        let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        let windowMenu = NSMenu(title: String(localized: "Window", comment: "Standard Window menu title"))
+        windowMenu.addItem(withTitle: String(localized: "Close Window", comment: "Window menu item"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(withTitle: String(localized: "Minimize", comment: "Window menu item"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenuItem.submenu = windowMenu
         mainMenu.addItem(windowMenuItem)
 
@@ -70,10 +70,11 @@ struct TesserGridApp: App {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
                 !model.hasAccessibilityAccess
-                    ? "TesserGrid — Accessibility Permission Required"
+                    ? String(localized: "TesserGrid — Accessibility Permission Required", comment: "Menu bar icon accessibility label without permission")
                     : (model.isPaused
-                        ? "TesserGrid — Paused"
-                        : (workspaceLabel.map { "TesserGrid — \($0)" } ?? "TesserGrid"))
+                        ? String(localized: "TesserGrid — Paused", comment: "Menu bar icon accessibility label when paused")
+                        : (workspaceLabel.map { String(localized: "TesserGrid — \($0)", comment: "Menu bar icon accessibility label with active workspace") }
+                            ?? String(localized: "TesserGrid", comment: "Menu bar icon accessibility label")))
             )
         }
         .menuBarExtraStyle(.menu)
@@ -86,8 +87,8 @@ private struct MenuBarContentView: View {
     var body: some View {
         let active = model.activeLayout
         let activeSpaceName = model.activeWorkspaceDisplayName
-        let sectionTitle = activeSpaceName.map { "\(active.name) (\(active.summaryLabel)) — \($0)" }
-            ?? "\(active.name) (\(active.summaryLabel))"
+        let sectionTitle = activeSpaceName.map { "\(active.name) (\(active.localizedSummaryLabel)) — \($0)" }
+            ?? "\(active.name) (\(active.localizedSummaryLabel))"
 
         if !model.hasAccessibilityAccess {
             Button("Grant Accessibility Permission…") {
@@ -101,7 +102,9 @@ private struct MenuBarContentView: View {
 
         if !model.logicalWorkspaces.isEmpty {
             Menu(
-                model.activeLogicalWorkspace.map { "Workspace: \($0.displayName)" } ?? "Workspaces"
+                model.activeLogicalWorkspace.map {
+                    String(localized: "Workspace: \($0.localizedDisplayName)", comment: "Menu bar Workspaces submenu label when a workspace is active")
+                } ?? String(localized: "Workspaces", comment: "Menu bar Workspaces submenu label")
             ) {
                 ForEach(model.logicalWorkspaces) { workspace in
                     let isActive = model.activeLogicalWorkspace?.id == workspace.id
@@ -110,9 +113,9 @@ private struct MenuBarContentView: View {
                         model.activateLogicalWorkspace(id: workspace.id, showFeedback: true)
                     } label: {
                         if isActive {
-                            Label("\(workspace.displayName)\(shortcutSuffix)", systemImage: "checkmark")
+                            Label("\(workspace.localizedDisplayName)\(shortcutSuffix)", systemImage: "checkmark")
                         } else {
-                            Label("\(workspace.displayName)\(shortcutSuffix)", systemImage: workspace.symbolName)
+                            Label("\(workspace.localizedDisplayName)\(shortcutSuffix)", systemImage: workspace.symbolName)
                         }
                     }
                 }
@@ -126,7 +129,7 @@ private struct MenuBarContentView: View {
                         Button {
                             model.sendFrontWindowAppToLogicalWorkspace(id: workspace.id, showFeedback: true)
                         } label: {
-                            Label("\(workspace.displayName)\(moveHint)", systemImage: workspace.symbolName)
+                            Label("\(workspace.localizedDisplayName)\(moveHint)", systemImage: workspace.symbolName)
                         }
                     }
                 }
@@ -169,9 +172,9 @@ private struct MenuBarContentView: View {
                                 selectLayoutFromMenuBar(layout)
                             } label: {
                                 if layout.id == active.id {
-                                    Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
+                                    Label("\(layout.name) (\(layout.localizedSummaryLabel))", systemImage: "checkmark")
                                 } else {
-                                    Text("\(layout.name) (\(layout.summaryLabel))")
+                                    Text("\(layout.name) (\(layout.localizedSummaryLabel))")
                                 }
                             }
                         }
@@ -185,9 +188,9 @@ private struct MenuBarContentView: View {
                                 selectLayoutFromMenuBar(layout)
                             } label: {
                                 if layout.id == active.id {
-                                    Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
+                                    Label("\(layout.name) (\(layout.localizedSummaryLabel))", systemImage: "checkmark")
                                 } else {
-                                    Text("\(layout.name) (\(layout.summaryLabel))")
+                                    Text("\(layout.name) (\(layout.localizedSummaryLabel))")
                                 }
                             }
                         }
@@ -202,7 +205,8 @@ private struct MenuBarContentView: View {
                     }
 
                     if model.hasExplicitActiveWorkspaceLayout {
-                        Button("Use Monitor Default on \(activeSpaceName ?? "Workspace")") {
+                        let spaceLabel = activeSpaceName ?? String(localized: "Workspace", comment: "Fallback workspace name")
+                        Button("Use Monitor Default on \(spaceLabel)") {
                             model.clearWorkspaceAssignment()
                         }
                     }
@@ -228,9 +232,9 @@ private struct MenuBarContentView: View {
                                             selectLayoutFromMenuBar(layout, for: display)
                                         } label: {
                                             if layout.id == displayLayout.id {
-                                                Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
+                                                Label("\(layout.name) (\(layout.localizedSummaryLabel))", systemImage: "checkmark")
                                             } else {
-                                                Text("\(layout.name) (\(layout.summaryLabel))")
+                                                Text("\(layout.name) (\(layout.localizedSummaryLabel))")
                                             }
                                         }
                                     }
@@ -243,9 +247,9 @@ private struct MenuBarContentView: View {
                                             selectLayoutFromMenuBar(layout, for: display)
                                         } label: {
                                             if layout.id == displayLayout.id {
-                                                Label("\(layout.name) (\(layout.summaryLabel))", systemImage: "checkmark")
+                                                Label("\(layout.name) (\(layout.localizedSummaryLabel))", systemImage: "checkmark")
                                             } else {
-                                                Text("\(layout.name) (\(layout.summaryLabel))")
+                                                Text("\(layout.name) (\(layout.localizedSummaryLabel))")
                                             }
                                         }
                                     }
@@ -261,7 +265,9 @@ private struct MenuBarContentView: View {
                     Button {
                         model.setWindowGap(Double(gap))
                     } label: {
-                        let label = gap == 0 ? "0 pt (No Gap)" : "\(gap) pt"
+                        let label = gap == 0
+                            ? String(localized: "0 pt (No Gap)", comment: "Zero window gap menu option")
+                            : String(localized: "\(gap) pt", comment: "Spacing value in points")
                         if Int(active.cellGap.rounded()) == gap {
                             Label(label, systemImage: "checkmark")
                         } else {
@@ -284,7 +290,9 @@ private struct MenuBarContentView: View {
                     Button {
                         model.setOuterMargin(Double(margin))
                     } label: {
-                        let label = margin == 0 ? "0 pt (Flush)" : "\(margin) pt"
+                        let label = margin == 0
+                            ? String(localized: "0 pt (Flush)", comment: "Zero screen margin menu option")
+                            : String(localized: "\(margin) pt", comment: "Spacing value in points")
                         if Int(active.outerMargin.rounded()) == margin {
                             Label(label, systemImage: "checkmark")
                         } else {
@@ -462,15 +470,15 @@ private struct MenuBarContentView: View {
         Toggle(menuLabel("Lock Grid Layout", action: .toggleLockGridLayout), isOn: $model.lockGridLayout)
             .disabled(!model.hasAccessibilityAccess || model.isPaused)
 
-        Menu("Drag Trigger: \(model.dragTrigger.displayName)") {
+        Menu("Drag Trigger: \(model.dragTrigger.localizedDisplayName)") {
             ForEach(DragTriggerModifier.allCases, id: \.self) { trigger in
                 Button {
                     model.dragTrigger = trigger
                 } label: {
                     if trigger == model.dragTrigger {
-                        Label(trigger.displayName, systemImage: "checkmark")
+                        Label(trigger.localizedDisplayName, systemImage: "checkmark")
                     } else {
-                        Text(trigger.displayName)
+                        Text(trigger.localizedDisplayName)
                     }
                 }
             }
@@ -527,8 +535,8 @@ private struct MenuBarContentView: View {
         .keyboardShortcut("q")
     }
 
-    private func menuLabel(_ title: String, action: ShortcutAction) -> String {
-        let localizedTitle = String(localized: String.LocalizationValue(title))
+    private func menuLabel(_ title: LocalizedStringResource, action: ShortcutAction) -> String {
+        let localizedTitle = String(localized: title)
         guard let binding = model.shortcutBinding(for: action) else {
             return localizedTitle
         }
@@ -592,7 +600,7 @@ private struct MenuBarContentView: View {
                         Button {
                             model.sendFrontWindowAppToLogicalWorkspace(id: workspace.id, showFeedback: true)
                         } label: {
-                            Label("\(workspace.displayName)\(hint)", systemImage: workspace.symbolName)
+                            Label("\(workspace.localizedDisplayName)\(hint)", systemImage: workspace.symbolName)
                         }
                     }
                 }
@@ -606,15 +614,15 @@ private struct MenuBarContentView: View {
             return
         }
 
-        let currentName = model.unsavedGridEditorLayoutName ?? "the current grid"
+        let currentName = model.unsavedGridEditorLayoutName ?? String(localized: "the current grid", comment: "Fallback grid name in unsaved changes alert")
         Task { @MainActor in
             NSApp.activate()
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "Unsaved Grid Editor Changes"
-            alert.informativeText = "“\(currentName)” has unsaved edits in the Interactive Grid Editor. Switching to “\(layout.name)” will discard those unsaved changes."
-            alert.addButton(withTitle: "Discard & Apply")
-            alert.addButton(withTitle: "Cancel")
+            alert.messageText = String(localized: "Unsaved Grid Editor Changes", comment: "Alert title when switching grids with unsaved editor edits")
+            alert.informativeText = String(localized: "“\(currentName)” has unsaved edits in the Interactive Grid Editor. Switching to “\(layout.name)” will discard those unsaved changes.", comment: "Alert message when switching grids with unsaved editor edits")
+            alert.addButton(withTitle: String(localized: "Discard & Apply", comment: "Destructive alert action discarding unsaved grid edits"))
+            alert.addButton(withTitle: String(localized: "Cancel", comment: "Standard cancel button"))
             alert.buttons.first?.hasDestructiveAction = true
             alert.window.level = .modalPanel
             if alert.runModal() == .alertFirstButtonReturn {

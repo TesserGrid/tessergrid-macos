@@ -520,7 +520,8 @@ final class AppModel {
         } ?? currentFocusDisplay ?? displayManager.primaryDisplay
 
         guard let targetDisplay else { return }
-        let desktopTitle = targetSpace.map { displayName(for: $0) } ?? "Desktop"
+        let desktopTitle = targetSpace.map { displayName(for: $0) }
+            ?? String(localized: "Desktop", comment: "Fallback macOS Space name")
 
         switch outcome {
         case .switchedDirectly, .steppedSpaces:
@@ -537,14 +538,14 @@ final class AppModel {
                 overlayController.flashToast(
                     on: targetDisplay,
                     title: desktopTitle,
-                    subtitle: "Already active"
+                    subtitle: String(localized: "Already active", comment: "Toast subtitle when switching to the currently active Desktop")
                 )
             }
         case .needsMissionControlShortcut(let globalIndex):
             overlayController.flashToast(
                 on: targetDisplay,
-                title: "Enable “Switch to Desktop \(globalIndex)”",
-                subtitle: "System Settings → Keyboard → Keyboard Shortcuts → Mission Control"
+                title: String(localized: "Enable “Switch to Desktop \(globalIndex)”", comment: "Toast prompting user to enable macOS Mission Control Desktop shortcut"),
+                subtitle: String(localized: "System Settings → Keyboard → Keyboard Shortcuts → Mission Control", comment: "macOS System Settings path for Mission Control shortcuts")
             )
         case .spaceNotFound:
             break
@@ -600,7 +601,7 @@ final class AppModel {
                         self.overlayController.flashToast(
                             on: targetDisplay,
                             title: desktopTitle,
-                            subtitle: "Window is already on \(desktopTitle)"
+                            subtitle: String(localized: "Window is already on \(desktopTitle)", comment: "Toast subtitle when moving a window to its current Desktop")
                         )
                     }
                 case .movedDirectly(let followed), .movedViaDragAndSwitch(let followed):
@@ -638,7 +639,7 @@ final class AppModel {
                         let subtitle = realignOnDestination ? destLayout.name : (window.appName ?? "")
                         self.overlayController.flashToast(
                             on: toastDisplay,
-                            title: "Moved to \(desktopTitle)",
+                            title: String(localized: "Moved to \(desktopTitle)", comment: "Toast title after moving a window to another Desktop"),
                             subtitle: subtitle
                         )
                     }
@@ -646,8 +647,8 @@ final class AppModel {
                     if showFeedback {
                         self.overlayController.flashToast(
                             on: sourceDisplay,
-                            title: "Enable “Switch to Desktop \(globalIndex)”",
-                            subtitle: "System Settings → Keyboard → Keyboard Shortcuts → Mission Control"
+                            title: String(localized: "Enable “Switch to Desktop \(globalIndex)”", comment: "Toast prompting user to enable macOS Mission Control Desktop shortcut"),
+                            subtitle: String(localized: "System Settings → Keyboard → Keyboard Shortcuts → Mission Control", comment: "macOS System Settings path for Mission Control shortcuts")
                         )
                     }
                 case .spaceNotFound, .failed:
@@ -740,9 +741,10 @@ final class AppModel {
         if showFeedback && state.settings.showVisualFeedback,
            let display = liveActiveDisplay() ?? displayManager.primaryDisplay {
             let appLabel = resolvedAppName ?? bundleID
+            let workspaceTitle = targetWorkspace.localizedDisplayName
             overlayController.flashToast(
                 on: display,
-                title: "Sent to \(targetWorkspace.displayName)",
+                title: String(localized: "Sent to \(workspaceTitle)", comment: "Toast title after sending an application to an App Workspace"),
                 subtitle: appLabel
             )
         }
@@ -753,7 +755,7 @@ final class AppModel {
     /// prefers an active App Workspace name when set, otherwise the display's active Desktop name.
     func activeWorkspaceDisplayName(forDisplayID displayID: String) -> String? {
         if let logical = activeLogicalWorkspace {
-            return logical.displayName
+            return logical.localizedDisplayName
         }
         guard let space = activeSpace(forDisplayID: displayID) else { return nil }
         return displayName(for: space)
@@ -769,7 +771,7 @@ final class AppModel {
     /// display a single concise name.
     var menuBarWorkspaceLabel: String? {
         if let logical = activeLogicalWorkspace {
-            return logical.displayName
+            return logical.localizedDisplayName
         }
         let ordered = displayManager.orderedDisplays
         guard !ordered.isEmpty else {
@@ -917,7 +919,7 @@ final class AppModel {
                 persist()
             case .failure(let error):
                 state.settings.launchAtLogin = LaunchAtLoginManager.isEnabled
-                launchAtLoginError = "Could not update Launch at Login: \(error.localizedDescription)"
+                launchAtLoginError = String(localized: "Could not update Launch at Login: \(error.localizedDescription)", comment: "Error shown when toggling Launch at Login fails")
             }
         }
     }
@@ -1058,7 +1060,11 @@ final class AppModel {
         let layout = activeLayout(forDisplayID: display.id)
         let success = windowManager.center(window, on: display, outerMargin: layout.outerMargin)
         if success && showFeedback && state.settings.showVisualFeedback {
-            overlayController.flashToast(on: display, title: "Centered Window", subtitle: window.appName ?? "")
+            overlayController.flashToast(
+                on: display,
+                title: String(localized: "Centered Window", comment: "Toast title after centering the focused window"),
+                subtitle: window.appName ?? ""
+            )
         }
     }
 
@@ -1125,10 +1131,8 @@ final class AppModel {
         let count = windowManager.tileWindows(windows, in: layout, on: display, spaceID: spaceID)
         if showFeedback && state.settings.showVisualFeedback {
             let title = count == 0
-                ? String(localized: "No Windows to Tile")
-                : (count == 1
-                    ? String(localized: "Tiled 1 Window")
-                    : String(localized: "Tiled \(count) Windows"))
+                ? String(localized: "No Windows to Tile", comment: "Toast title when no eligible windows exist to tile")
+                : String(localized: "Tiled \(count) Windows", comment: "Toast title reporting how many windows were tiled")
             overlayController.flashToast(on: display, title: title, subtitle: layout.name)
         }
         return count
@@ -1293,7 +1297,11 @@ final class AppModel {
         let restored = windowManager.undoLastSnap(for: window)
         if restored && showFeedback && state.settings.showVisualFeedback, let display = displayForWindow(window) {
             cachedActiveDisplayID = display.id
-            overlayController.flashToast(on: display, title: "Restored Window", subtitle: window.appName ?? "")
+            overlayController.flashToast(
+                on: display,
+                title: String(localized: "Restored Window", comment: "Toast title after undoing the last snap"),
+                subtitle: window.appName ?? ""
+            )
         }
     }
 
@@ -1317,8 +1325,8 @@ final class AppModel {
         if showFeedback && state.settings.showVisualFeedback, let targetDisplay {
             let spacePrefix = activeWorkspaceDisplayName(forDisplayID: targetDisplay.id).map { "\($0) • " } ?? ""
             let layoutSummary = nextLayout.isMosaic
-                ? "Dynamic Mosaic • \(nextLayout.summaryLabel)"
-                : "\(nextLayout.rowCount) rows × \(nextLayout.columnCount) columns"
+                ? String(localized: "Dynamic Mosaic • \(nextLayout.localizedSummaryLabel)", comment: "Toast subtitle for a dynamic mosaic layout")
+                : String(localized: "\(nextLayout.rowCount) rows × \(nextLayout.columnCount) columns", comment: "Toast subtitle for a regular grid layout")
             overlayController.flashToast(
                 on: targetDisplay,
                 title: nextLayout.name,
@@ -1333,10 +1341,12 @@ final class AppModel {
            let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay {
             overlayController.flashToast(
                 on: targetDisplay,
-                title: isPaused ? "TesserGrid Paused" : "TesserGrid Resumed",
+                title: isPaused
+                    ? String(localized: "TesserGrid Paused", comment: "Toast title when TesserGrid is paused")
+                    : String(localized: "TesserGrid Resumed", comment: "Toast title when TesserGrid is resumed"),
                 subtitle: isPaused
-                    ? "Drag-to-snap and shortcuts paused"
-                    : "Window snapping active"
+                    ? String(localized: "Drag-to-snap and shortcuts paused", comment: "Toast subtitle when TesserGrid is paused")
+                    : String(localized: "Window snapping active", comment: "Toast subtitle when TesserGrid is resumed")
             )
         }
     }
@@ -1504,11 +1514,11 @@ final class AppModel {
                 subtitleParts.append(appliedLayout.name)
             }
             if !assignedSet.isEmpty {
-                subtitleParts.append(assignedSet.count == 1 ? "1 app" : "\(assignedSet.count) apps")
+                subtitleParts.append(String(localized: "\(assignedSet.count) apps", comment: "App count shown in workspace activation toast"))
             }
             overlayController.flashToast(
                 on: targetDisplay,
-                title: workspace.displayName,
+                title: workspace.localizedDisplayName,
                 subtitle: subtitleParts.joined(separator: " • ")
             )
         }
@@ -1667,7 +1677,7 @@ final class AppModel {
                 launchAtLoginError = nil
             case .failure(let error):
                 defaults.launchAtLogin = LaunchAtLoginManager.isEnabled
-                launchAtLoginError = "Could not update Launch at Login: \(error.localizedDescription)"
+                launchAtLoginError = String(localized: "Could not update Launch at Login: \(error.localizedDescription)", comment: "Error shown when toggling Launch at Login fails")
             }
         } else {
             defaults.launchAtLogin = false
@@ -1763,10 +1773,12 @@ final class AppModel {
            let targetDisplay = liveActiveDisplay() ?? displayManager.primaryDisplay {
             overlayController.flashToast(
                 on: targetDisplay,
-                title: lockGridLayout ? "Grid Layout Locked" : "Grid Layout Unlocked",
+                title: lockGridLayout
+                    ? String(localized: "Grid Layout Locked", comment: "Toast title when grid layout is locked")
+                    : String(localized: "Grid Layout Unlocked", comment: "Toast title when grid layout is unlocked"),
                 subtitle: lockGridLayout
-                    ? "Dividers protected from accidental resize"
-                    : "Linked window resizing resumed"
+                    ? String(localized: "Dividers protected from accidental resize", comment: "Toast subtitle when grid layout is locked")
+                    : String(localized: "Linked window resizing resumed", comment: "Toast subtitle when grid layout is unlocked")
             )
         }
     }
@@ -1932,13 +1944,13 @@ final class AppModel {
             guard let self else { return (nil, nil) }
             switch scope {
             case .displayDefault:
-                return (nil, "Monitor Default")
+                return (nil, String(localized: "Monitor Default", comment: "Badge showing Grid Editor is editing the monitor default grid"))
             case .workspace(let explicitSpaceID):
                 if chosenDisplay.id == targetDisplay.id {
                     let space = self.spaceManager.space(withID: explicitSpaceID, onDisplayID: chosenDisplay.id)
                     let name = space.map { self.displayName(for: $0) }
                         ?? self.state.customName(forSpaceID: explicitSpaceID)
-                        ?? "Workspace"
+                        ?? String(localized: "Workspace", comment: "Fallback workspace name")
                     return (explicitSpaceID, name)
                 }
                 let active = self.activeSpace(forDisplayID: chosenDisplay.id)

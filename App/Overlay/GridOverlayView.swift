@@ -500,35 +500,36 @@ struct GridOverlayView: View {
         switch target {
         case .regular(let span):
             if span.isSingleCell {
-                return "Row \(span.rowStart + 1) · Col \(span.colStart + 1)"
+                return String(localized: "Row \(span.rowStart + 1) · Col \(span.colStart + 1)", comment: "Single regular grid cell badge in snap overlay")
             }
-            return "\(span.rowCount) × \(span.columnCount) Span  (R\(span.rowStart + 1)–\(span.rowEnd + 1) · C\(span.colStart + 1)–\(span.colEnd + 1))"
+            return String(localized: "\(span.rowCount) × \(span.columnCount) Span  (R\(span.rowStart + 1)–\(span.rowEnd + 1) · C\(span.colStart + 1)–\(span.colEnd + 1))", comment: "Multi-cell regular grid span badge in snap overlay")
 
         case .mosaic(let ids):
             if ids.count == 1,
                let onlyID = ids.first,
                let tile = tiles.first(where: { $0.leafID == onlyID }) {
-                return "Tile \(tile.displayIndex)"
+                return String(localized: "Tile \(tile.displayIndex)", comment: "Single mosaic tile badge in snap overlay")
             }
-            return "Spanning \(ids.count) Tiles"
+            return String(localized: "Spanning \(ids.count) Tiles", comment: "Multi-tile mosaic span badge in snap overlay")
         }
     }
 
     private var hintText: String {
         if viewModel.isSweepSpanning {
-            return "Sweep across tiles · Release mouse to snap"
+            return String(localized: "Sweep across tiles · Release mouse to snap", comment: "Drag-to-snap overlay hint while sweeping across tiles")
         }
+        let sweepSymbol = viewModel.sweepModifierSymbol
         switch viewModel.triggerModifier {
         case .none:
-            return "Release to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or Right-click to cancel"
+            return String(localized: "Release to snap · Hold \(sweepSymbol) to sweep · Esc or Right-click to cancel", comment: "Drag-to-snap overlay hint when no activation modifier is required")
         case .shift:
-            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or release ⇧ to cancel"
+            return String(localized: "Release mouse to snap · Hold \(sweepSymbol) to sweep · Esc or release ⇧ to cancel", comment: "Drag-to-snap overlay hint for Shift trigger")
         case .option:
-            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or release ⌥ to cancel"
+            return String(localized: "Release mouse to snap · Hold \(sweepSymbol) to sweep · Esc or release ⌥ to cancel", comment: "Drag-to-snap overlay hint for Option trigger")
         case .control:
-            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or release ⌃ to cancel"
+            return String(localized: "Release mouse to snap · Hold \(sweepSymbol) to sweep · Esc or release ⌃ to cancel", comment: "Drag-to-snap overlay hint for Control trigger")
         case .command:
-            return "Release mouse to snap · Hold \(viewModel.sweepModifierSymbol) to sweep · Esc or release ⌘ to cancel"
+            return String(localized: "Release mouse to snap · Hold \(sweepSymbol) to sweep · Esc or release ⌘ to cancel", comment: "Drag-to-snap overlay hint for Command trigger")
         }
     }
 }
