@@ -91,7 +91,6 @@ private func axWindowLifecycleCallback(
     guard pid != 0 else { return }
     nonisolated(unsafe) let createdElement = element
     Task { @MainActor [weak manager = bridge.manager] in
-        manager?.onWindowMembershipChanged?()
         manager?.handleAXWindowCreated(element: createdElement, pid: pid)
     }
 }
@@ -250,9 +249,10 @@ final class WindowManager {
 
     /// Removes tracked snapped windows for a bundle identifier (e.g., when added to Excluded Apps).
     func removeTrackedWindows(forBundleID bundleID: String) {
+        let targetBundle = bundleID.lowercased()
         let matchingKeys = Set(
             snappedWindows.compactMap { key, entry in
-                entry.window.bundleIdentifier == bundleID ? key : nil
+                entry.window.bundleIdentifier?.lowercased() == targetBundle ? key : nil
             }
         )
         for key in matchingKeys {
@@ -262,6 +262,10 @@ final class WindowManager {
         if !matchingKeys.isEmpty {
             snappedWindowOrder.removeAll { matchingKeys.contains($0) }
         }
+    }
+
+    private static func normalizedBundleIDs(_ bundleIDs: Set<String>) -> Set<String> {
+        Set(bundleIDs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
     }
 
     // MARK: - Window Discovery
@@ -280,7 +284,9 @@ final class WindowManager {
         }
 
         guard let app = targetApp, !app.isTerminated else { return nil }
-        if let bundleID = app.bundleIdentifier, excluded.contains(bundleID) {
+        if !excluded.isEmpty,
+           let bundleID = app.bundleIdentifier?.lowercased(),
+           Self.normalizedBundleIDs(excluded).contains(bundleID) {
             return nil
         }
 
@@ -308,7 +314,9 @@ final class WindowManager {
         guard pid != 0, pid != ProcessInfo.processInfo.processIdentifier else { return nil }
 
         let runningApp = NSRunningApplication(processIdentifier: pid)
-        if let bundleID = runningApp?.bundleIdentifier, excluded.contains(bundleID) {
+        if !excluded.isEmpty,
+           let bundleID = runningApp?.bundleIdentifier?.lowercased(),
+           Self.normalizedBundleIDs(excluded).contains(bundleID) {
             return nil
         }
 
@@ -347,19 +355,19 @@ final class WindowManager {
 
     /// Automatic tiling must leave dialogs and floating utility windows alone.
     func automaticTilingCandidates(excluding: Set<String>) -> [(window: ManagedWindow, frame: CGRect)] {
-        visibleStandardWindowsWithFrames(on: nil, excludingBundleIDs: excluding).filter {
-            stringAttribute(kAXSubroleAttribute as CFString, on: $0.window.element) == kAXStandardWindowSubrole as String
-        }
+        visibleStandardWindowsWithFrames(on: nil, excludingBundleIDs: excluding, requireStandardSubrole: true)
     }
 
     /// Internal helper returning visible standard windows alongside their already-fetched AX frames
     /// and caching `NSRunningApplication` per PID to eliminate duplicate IPC/process lookups.
     private func visibleStandardWindowsWithFrames(
         on display: DisplayInfo?,
-        excludingBundleIDs excluded: Set<String> = []
+        excludingBundleIDs excluded: Set<String> = [],
+        requireStandardSubrole: Bool = false
     ) -> [(window: ManagedWindow, frame: CGRect)] {
         guard AccessibilityPermissions.isTrusted else { return [] }
 
+        let normalizedExcluded = Self.normalizedBundleIDs(excluded)
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let rawInfo = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
@@ -397,7 +405,7 @@ final class WindowManager {
                 appsByPID[pid] = resolved
                 app = resolved
             }
-            if let bundleID = app?.bundleIdentifier, excluded.contains(bundleID) {
+            if let bundleID = app?.bundleIdentifier?.lowercased(), normalizedExcluded.contains(bundleID) {
                 continue
             }
             orderedCGEntries.append((pid: pid, windowID: CGWindowID(widNum.uint32Value), bounds: bounds))
@@ -414,7 +422,9 @@ final class WindowManager {
                 candidates = cached
             } else {
                 let app = appsByPID[cgEntry.pid] ?? nil
-                let discovered = app.map { standardResizableWindows(for: $0) } ?? []
+                let discovered = app.map {
+                    standardResizableWindows(for: $0, requireStandardSubrole: requireStandardSubrole)
+                } ?? []
                 let mapped = discovered.compactMap { win -> (ManagedWindow, CGWindowID?, CGRect)? in
                     guard let winFrame = frame(of: win) else { return nil }
                     return (win, cgWindowID(for: win), winFrame)
@@ -691,10 +701,11 @@ final class WindowManager {
     func handleAXWindowCreated(element: AXUIElement, pid: pid_t) {
         guard AccessibilityPermissions.isTrusted else { return }
         applyShortTimeout(to: element)
-        if automaticTilingExclusions != nil,
-           let observer = axObserversByPID[pid],
-           isStandardWindowSubrole(element) {
-            observeWindowLifecycle(element, observer: observer, pid: pid)
+        if automaticTilingExclusions != nil, isStandardWindowSubrole(element) {
+            if let observer = axObserversByPID[pid] {
+                observeWindowLifecycle(element, observer: observer, pid: pid)
+            }
+            onWindowMembershipChanged?()
         }
         guard !observedRuleBundleIDs.isEmpty else { return }
         guard let app = NSRunningApplication(processIdentifier: pid),
@@ -867,12 +878,16 @@ final class WindowManager {
         return elements
     }
 
-    private func standardResizableWindows(for app: NSRunningApplication) -> [ManagedWindow] {
+    private func standardResizableWindows(
+        for app: NSRunningApplication,
+        requireStandardSubrole: Bool = false
+    ) -> [ManagedWindow] {
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
         applyShortTimeout(to: appElement)
         return windowElements(of: appElement).compactMap { element -> ManagedWindow? in
             applyShortTimeout(to: element)
-            guard isStandardMovableWindow(element), !isMinimized(element) else { return nil }
+            guard isStandardMovableWindow(element, requireStandardSubrole: requireStandardSubrole),
+                  !isMinimized(element) else { return nil }
             let managed = ManagedWindow(
                 element: element,
                 pid: app.processIdentifier,
@@ -1119,13 +1134,14 @@ final class WindowManager {
         layout: GridLayout,
         excludingBundleIDs excludedBundles: Set<String> = []
     ) {
+        let normalizedExcluded = Self.normalizedBundleIDs(excludedBundles)
         var staleKeys: [WindowKey] = []
         for (key, entry) in snappedWindows {
             guard entry.displayID == display.id else { continue }
             if let spaceID, let entrySpaceID = entry.spaceID, entrySpaceID != spaceID {
                 continue
             }
-            if let bundleID = entry.window.bundleIdentifier, excludedBundles.contains(bundleID) {
+            if let bundleID = entry.window.bundleIdentifier?.lowercased(), normalizedExcluded.contains(bundleID) {
                 continue
             }
             guard frame(of: entry.window) != nil else {
@@ -1226,6 +1242,7 @@ final class WindowManager {
         excludingBundleIDs excludedBundles: Set<String> = [],
         tolerance: CGFloat = 28
     ) -> [SnappedWindowEntry] {
+        let normalizedExcluded = Self.normalizedBundleIDs(excludedBundles)
         var result: [SnappedWindowEntry] = []
         var staleKeys: [WindowKey] = []
 
@@ -1236,7 +1253,7 @@ final class WindowManager {
             if let spaceID, let entrySpaceID = entry.spaceID, entrySpaceID != spaceID {
                 continue
             }
-            if let bundleID = entry.window.bundleIdentifier, excludedBundles.contains(bundleID) {
+            if let bundleID = entry.window.bundleIdentifier?.lowercased(), normalizedExcluded.contains(bundleID) {
                 continue
             }
             guard let liveFrame = frame(of: entry.window) else {
@@ -1492,11 +1509,14 @@ final class WindowManager {
         return nil
     }
 
-    private func isStandardMovableWindow(_ window: AXUIElement) -> Bool {
+    private func isStandardMovableWindow(_ window: AXUIElement, requireStandardSubrole: Bool = false) -> Bool {
         if booleanAttribute(Self.fullScreenAttribute, on: window) == true {
             return false
         }
-        if let subrole = stringAttribute(kAXSubroleAttribute as CFString, on: window) {
+        let subrole = stringAttribute(kAXSubroleAttribute as CFString, on: window)
+        if requireStandardSubrole {
+            guard subrole == (kAXStandardWindowSubrole as String) else { return false }
+        } else if let subrole {
             let allowedSubroles: Set<String> = [
                 kAXStandardWindowSubrole as String,
                 kAXDialogSubrole as String,

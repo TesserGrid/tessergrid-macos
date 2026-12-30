@@ -474,6 +474,9 @@ private struct MenuBarContentView: View {
         Toggle("Drag-to-Snap Overlay", isOn: $model.isDragToSnapEnabled)
             .disabled(!model.hasAccessibilityAccess || model.isPaused)
 
+        Toggle("Automatically Tile Windows", isOn: $model.automaticTiling)
+            .disabled(!model.hasAccessibilityAccess || model.isPaused)
+
         Toggle("Linked Window Resizing", isOn: $model.enableLinkedWindowResizing)
             .disabled(!model.hasAccessibilityAccess || model.lockGridLayout || model.isPaused)
 

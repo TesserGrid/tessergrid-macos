@@ -1451,7 +1451,7 @@ final class AppModel {
             guard !Task.isCancelled, let self, self.automaticTiling, !self.isPaused,
                   self.hasAccessibilityAccess, AccessibilityPermissions.isTrusted else { return }
             guard !self.isGridEditorOpen else { return }
-            guard NSEvent.pressedMouseButtons == 0 else {
+            guard NSEvent.pressedMouseButtons == 0, !self.overlayController.isQuickSnapPickerOpen else {
                 self.scheduleAutomaticTiling()
                 return
             }
@@ -1493,7 +1493,7 @@ final class AppModel {
         on display: DisplayInfo,
         spaceID: String?
     ) {
-        let layout = activeLayout(forDisplayID: display.id)
+        let layout = state.layout(forDisplayID: display.id, spaceID: spaceID)
         var reserved: [CGRect] = []
         var windows: [ManagedWindow] = []
         for (window, frame) in candidates {
@@ -1579,6 +1579,9 @@ final class AppModel {
             on: destinationDisplay,
             spaceID: destSpaceID
         )
+        if success {
+            resetAutomaticMembership()
+        }
         if success && showFeedback && state.settings.showVisualFeedback {
             overlayController.flashSnapFeedback(on: destinationDisplay, layout: destLayout, target: destinationTarget)
         }
