@@ -2,6 +2,18 @@
 
 All notable changes to **TesserGrid** will be documented in this file.
 
+## [0.3.0] - 2026-12-30
+
+### Added
+- **Directional Window Focus** ([#11](https://github.com/TesserGrid/tessergrid-macos/pull/11), thanks `@edequalsawesome`): Focus adjacent visible, resizable standard windows on the current display (`Focus Left`, `Focus Right`, `Focus Up`, `Focus Down`) without rearranging any windows, via the **Snap Front Window → Focus Window** Menu Bar submenu or customizable shortcuts in **Settings → Shortcuts** (unassigned by default). Serializes rapid consecutive focus commands, skips empty grid gaps and excluded apps, tolerates minor 1–4 pt edge overlaps, and keeps front-to-back tie-breaking.
+- **Tile Windows with Dwindle** ([#12](https://github.com/TesserGrid/tessergrid-macos/pull/12), thanks `@edequalsawesome`): One-shot action in **Snap Front Window → Tile Windows with Dwindle** and **Settings → Shortcuts → Quick Snap** (unassigned by default) that arranges eligible visible windows using alternating half-splits starting from the display's longer axis (left/right then top/bottom on landscape; top/bottom then left/right on portrait) without modifying your saved grid layout. Respects active margins and gaps, guards against `> 13` windows or tiles smaller than `80 × 80 pt`, preserves Undo history, and reports partial placement counts when apps refuse a move.
+- **Opt-In Automatic Window Tiling** ([#13](https://github.com/TesserGrid/tessergrid-macos/pull/13), thanks `@edequalsawesome`): Added an **Automatically Tile Windows** toggle (off by default) in **Settings → General** and the Menu Bar that automatically reflows standard windows on each affected display into its active Desktop grid whenever windows open, close, minimize, hide (`⌘H`), or return. Preserves your current arrangement on enable, resume, cross-display moves, and Desktop switches until the next window change; defers while dragging, editing grids, or using the Quick Snap Overlay; skips excluded apps; and reserves tiles covered by per-app rules.
+
+### Improved & Fixed
+- **Directional Focus Reliability**: Distinguished no-neighbor edges (quiet no-op) from actual activation failures, added `AXFrontmost` fallback and multi-window re-raise support for macOS 14+ cross-app focus, extended focus settle verification with `AXMainWindow` and `CGWindowID` fallbacks, cancelled in-flight focus tasks on Pause, and placed the **Focus Window** shortcuts section below **Move Window**.
+- **Automatic Tiling Performance & Exclusions**: Filtered `AXObserver` window lifecycle notifications to standard windows (`kAXStandardWindowSubrole`), deduplicated per-PID focus fallback observers, enforced short AX messaging timeouts on all observed windows/apps, eliminated duplicate subrole AX IPC lookups, added 4 pt edge-spillover tolerance for rule-reserved tiles, and unified case-insensitive bundle ID matching across all Excluded Apps checks.
+- **Localization & Tests**: Added complete Brazilian Portuguese (`pt-BR`) translations for all new actions, settings, and toast notifications in `Localizable.xcstrings`, and expanded automated test coverage to **71 `GridCore` tests** and **31 app tests**.
+
 ## [0.2.2] - 2026-12-29
 
 ### Added
