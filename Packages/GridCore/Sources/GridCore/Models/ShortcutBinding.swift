@@ -10,6 +10,10 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
     case moveToPreviousDisplay
     case moveToNextDesktop
     case moveToPreviousDesktop
+    case focusLeft
+    case focusRight
+    case focusUp
+    case focusDown
     case swapLeft
     case swapRight
     case swapUp
@@ -57,6 +61,10 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
         case .moveToPreviousDisplay: "Move Window to Previous Display"
         case .moveToNextDesktop: "Move Window to Next Desktop"
         case .moveToPreviousDesktop: "Move Window to Previous Desktop"
+        case .focusLeft: "Focus Window Left"
+        case .focusRight: "Focus Window Right"
+        case .focusUp: "Focus Window Up"
+        case .focusDown: "Focus Window Down"
         case .swapLeft: "Swap Window Left"
         case .swapRight: "Swap Window Right"
         case .swapUp: "Swap Window Up"
@@ -92,6 +100,8 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
 
     public var category: ShortcutCategory {
         switch self {
+        case .focusLeft, .focusRight, .focusUp, .focusDown:
+            .focus
         case .moveLeft, .moveRight, .moveUp, .moveDown,
              .moveToNextDisplay, .moveToPreviousDisplay,
              .moveToNextDesktop, .moveToPreviousDesktop,
@@ -113,6 +123,7 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
 }
 
 public enum ShortcutCategory: String, CaseIterable, Identifiable, Sendable {
+    case focus = "Focus Window"
     case move = "Move Window"
     case expand = "Expand Span"
     case shrink = "Shrink Span"

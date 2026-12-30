@@ -2561,6 +2561,106 @@
         }
       }
     },
+    "Unable to Focus Window": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível focar a janela"
+          }
+        }
+      }
+    },
+    "Focus Down": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focar Abaixo"
+          }
+        }
+      }
+    },
+    "Focus Left": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focar à Esquerda"
+          }
+        }
+      }
+    },
+    "Focus Right": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focar à Direita"
+          }
+        }
+      }
+    },
+    "Focus Up": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focar Acima"
+          }
+        }
+      }
+    },
+    "Focus Window": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focar Janela"
+          }
+        }
+      }
+    },
+    "Focus Window Down": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focar Janela Abaixo"
+          }
+        }
+      }
+    },
+    "Focus Window Left": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focar Janela à Esquerda"
+          }
+        }
+      }
+    },
+    "Focus Window Right": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focar Janela à Direita"
+          }
+        }
+      }
+    },
+    "Focus Window Up": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focar Janela Acima"
+          }
+        }
+      }
+    },
     "Follow window when moving to another Desktop": {
       "localizations": {
         "pt-BR": {

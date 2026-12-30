@@ -39,6 +39,27 @@ struct TesserGridAppTests {
         ]
     }
 
+    @Test("Rapid focus commands wait for activation and pause discards queued commands")
+    func focusOrder() async {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = AppModel(store: store, enableOnboardingPrompt: false)
+        var position = 0
+        model.enqueueFocus {
+            await Task.yield()
+            position = 1
+        }
+        await model.enqueueFocus { position += 1 }.value
+        #expect(position == 2)
+
+        model.enqueueFocus { position += 1 }
+        let last = model.enqueueFocus { position += 1 }
+        model.isPaused = true
+        model.isPaused = false
+        await last.value
+        #expect(position == 2)
+    }
+
     @Test("AppModel persists drag-to-snap toggle, excluded apps, and deduplicates shortcuts")
     func appModelPersistenceAndShortcuts() throws {
         let (store, dir) = makeTempStore()
@@ -54,6 +75,8 @@ struct TesserGridAppTests {
         #expect(model.excludedBundleIdentifierList == ["com.example.App"])
 
         // Reassigning an existing shortcut removes the collision from the previous action
+        let focusLeft = ShortcutBinding(keyCode: 123, modifiers: ShortcutModifiers(option: true))
+        model.setShortcut(focusLeft, for: .focusLeft)
         let existingMoveLeft = try #require(model.shortcutBinding(for: .moveLeft))
         model.setShortcut(existingMoveLeft, for: .cycleNextLayout)
         #expect(model.shortcutBinding(for: .cycleNextLayout) == existingMoveLeft)
@@ -61,6 +84,7 @@ struct TesserGridAppTests {
 
         // Reloading from disk preserves persisted toggle, grid lock, and excluded apps
         let reloaded = AppModel(store: store, enableOnboardingPrompt: false)
+        #expect(reloaded.shortcutBinding(for: .focusLeft) == focusLeft)
         #expect(reloaded.isDragToSnapEnabled == false)
         #expect(reloaded.lockGridLayout == true)
         #expect(reloaded.excludedBundleIdentifierList == ["com.example.App"])

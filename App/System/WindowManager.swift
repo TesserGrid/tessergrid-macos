@@ -400,6 +400,36 @@ final class WindowManager {
         return tiledCount
     }
 
+    func focusNeighbor(
+        of primary: ManagedWindow,
+        direction: GridDirection,
+        on display: DisplayInfo,
+        excludingBundleIDs excluded: Set<String>
+    ) async -> Bool {
+        guard let origin = frame(of: primary) else { return false }
+        let candidates = visibleStandardWindowsWithFrames(on: display, excludingBundleIDs: excluded)
+        guard let index = FrameCalculator.neighborIndex(from: origin, direction: direction, frames: candidates.map { $0.frame }) else {
+            return false
+        }
+        let target = candidates[index].window
+        guard let app = NSRunningApplication(processIdentifier: target.pid),
+              app.isActive || app.activate() else { return false }
+        let application = AXUIElementCreateApplication(target.pid)
+        applyShortTimeout(to: application)
+        // Some apps expose AXFocusedWindow as read-only but support AXMain on the window.
+        if AXUIElementSetAttributeValue(application, kAXFocusedWindowAttribute as CFString, target.element) != .success {
+            AXUIElementSetAttributeValue(target.element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        }
+        AXUIElementPerformAction(target.element, kAXRaiseAction as CFString)
+        for attempt in 0...3 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(40)) }
+            guard !Task.isCancelled else { return false }
+            if app.isActive, let focused = elementAttribute(kAXFocusedWindowAttribute as CFString, on: application),
+               CFEqual(focused, target.element) { return true }
+        }
+        return false
+    }
+
     /// Swaps `primary`'s grid tile/span with the adjacent snapped or visible window in `direction`.
     /// Returns the destination `SnapTarget` that `primary` moved into, or `nil` if no adjacent neighbor exists.
     @discardableResult

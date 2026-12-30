@@ -9,6 +9,7 @@ A native macOS menu bar window manager for snapping, spanning, and organizing wi
 
 ## Features
 
+- **Directional Focus**: Use Focus Window in the menu bar or assign shortcuts in Settings to focus another visible, resizable standard window on the same display without rearranging windows. All four shortcuts start unassigned.
 - **Regular `Row × Column` Grids**: Starts with a `2 × 4` layout and expands to any number of rows and columns, with per-monitor layout presets.
 - **Dynamic Mosaic (Split-Tree / Bento) Grids**: Create asymmetric layouts with independent tile sizes, split or merge any tile, convert regular grids to dynamic tiles, and start from built-in presets (*Focus + Stack*, *Ultrawide Bento*, *Dashboard 1 + 3*).
 - **Drag-to-Snap Overlay**: Drag any window while holding a configurable trigger key (`Command` by default, or `Shift`, `Option`, `Control`, or `None`) to snap into single tiles, auto-span across dividers/intersections, or sweep across any multi-tile rectangle.

@@ -59,6 +59,8 @@ final class AppModel {
             guard state.settings.isPaused != newValue else { return }
             state.settings.isPaused = newValue
             if newValue {
+                focusSession = UUID()
+                focusTask?.cancel()
                 overlayController.dismissQuickSnapPicker(invokeCancel: false)
             }
             persist()
@@ -1169,6 +1171,40 @@ final class AppModel {
         }
     }
 
+    @ObservationIgnored
+    private var focusTask: Task<Void, Never>?
+
+    @ObservationIgnored
+    private var focusSession = UUID()
+
+    @discardableResult
+    func enqueueFocus(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = focusTask
+        let session = focusSession
+        let task = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self, self.focusSession == session, !self.isPaused, !Task.isCancelled else { return }
+            await operation()
+        }
+        focusTask = task
+        return task
+    }
+
+    func focusNeighbor(_ direction: GridDirection) {
+        guard !isPaused else { return }
+        enqueueFocus { [weak self] in
+            // Resolve the origin only after the previous activation has settled.
+            guard let self, self.ensureAccessibility(),
+                  let window = self.frontmostWindow(), let display = self.displayForWindow(window) else { return }
+            let success = await self.windowManager.focusNeighbor(
+                of: window, direction: direction, on: display, excludingBundleIDs: self.excludedBundleIDs
+            )
+            if !success, !Task.isCancelled, !self.isPaused, self.state.settings.showVisualFeedback {
+                self.overlayController.flashToast(on: display, title: String(localized: "Unable to Focus Window"), subtitle: "")
+            }
+        }
+    }
+
     /// Swaps the focused window's grid position with the adjacent snapped/visible window in `direction`.
     @discardableResult
     func swapFrontWindow(_ direction: GridDirection, showFeedback: Bool = false) -> Bool {
@@ -1827,6 +1863,10 @@ final class AppModel {
         case .moveToPreviousDisplay: moveFrontWindowToAdjacentDisplay(step: -1, showFeedback: true)
         case .moveToNextDesktop: moveFrontWindowToAdjacentDesktop(step: 1, showFeedback: true)
         case .moveToPreviousDesktop: moveFrontWindowToAdjacentDesktop(step: -1, showFeedback: true)
+        case .focusLeft: focusNeighbor(.left)
+        case .focusRight: focusNeighbor(.right)
+        case .focusUp: focusNeighbor(.up)
+        case .focusDown: focusNeighbor(.down)
         case .swapLeft: _ = swapFrontWindow(.left, showFeedback: true)
         case .swapRight: _ = swapFrontWindow(.right, showFeedback: true)
         case .swapUp: _ = swapFrontWindow(.up, showFeedback: true)

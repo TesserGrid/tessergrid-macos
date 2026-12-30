@@ -40,6 +40,8 @@ extension SweepModifier {
 extension ShortcutCategory {
     var localizedTitle: String {
         switch self {
+        case .focus:
+            String(localized: "Focus Window", comment: "Shortcuts settings section header")
         case .move:
             String(localized: "Move Window", comment: "Shortcuts settings section header")
         case .expand:
@@ -73,6 +75,14 @@ extension ShortcutAction {
             String(localized: "Move Window to Next Desktop", comment: "Global shortcut action name")
         case .moveToPreviousDesktop:
             String(localized: "Move Window to Previous Desktop", comment: "Global shortcut action name")
+        case .focusLeft:
+            String(localized: "Focus Window Left", comment: "Global shortcut action name")
+        case .focusRight:
+            String(localized: "Focus Window Right", comment: "Global shortcut action name")
+        case .focusUp:
+            String(localized: "Focus Window Up", comment: "Global shortcut action name")
+        case .focusDown:
+            String(localized: "Focus Window Down", comment: "Global shortcut action name")
         case .swapLeft:
             String(localized: "Swap Window Left", comment: "Global shortcut action name")
         case .swapRight:
