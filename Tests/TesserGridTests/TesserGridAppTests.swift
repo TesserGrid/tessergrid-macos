@@ -8,6 +8,45 @@ import Testing
 @MainActor
 @Suite("TesserGrid App Layer")
 struct TesserGridAppTests {
+    @Test
+    func automaticTilingTracksMembershipWithinOneSpace() {
+        let a = WindowKey(pid: 2, elementHash: 1)
+        let b = WindowKey(pid: 2, elementHash: 2)
+        let one = AppModel.AutomaticMembership(spaceID: "1", keys: [a])
+        let both = AppModel.AutomaticMembership(spaceID: "1", keys: [a, b])
+        let reordered = AppModel.AutomaticMembership(spaceID: "1", keys: [b, a])
+        let other = AppModel.AutomaticMembership(spaceID: "2", keys: [b])
+        let empty = AppModel.AutomaticMembership(spaceID: "1", keys: [])
+        #expect(!empty.shouldTile(after: nil))
+        #expect(one.shouldTile(after: empty))
+        #expect(!one.shouldTile(after: nil))
+        #expect(both.shouldTile(after: one))
+        #expect(one.shouldTile(after: both))
+        #expect(!reordered.shouldTile(after: both))
+        #expect(!other.shouldTile(after: both))
+    }
+
+    @Test
+    func lifecycleRegistrationAttemptsAllEventsAndReportsFallback() {
+        var requested: [String] = []
+        let complete = WindowManager.registerLifecycleNotifications { name in
+            requested.append(name)
+            return name == kAXWindowMiniaturizedNotification ? .notificationUnsupported : .success
+        }
+        #expect(!complete)
+        #expect(requested == [kAXUIElementDestroyedNotification, kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification])
+        #expect(WindowManager.registerLifecycleNotifications { _ in .notificationAlreadyRegistered })
+    }
+
+    @Test
+    func automaticTilingReservesOnlyOverlappingTilesForAppRules() {
+        let bounds = CGRect(x: 0, y: 0, width: 1600, height: 900)
+        let tiles = FrameCalculator.tiles(for: .defaultTwoByFour(), in: bounds)
+        #expect(AppModel.availableTiles(tiles, reserving: [tiles[0].rect]) == Array(tiles.dropFirst()))
+        #expect(AppModel.availableTiles(tiles, reserving: [bounds]).isEmpty)
+        #expect(AppModel.availableTiles(tiles, reserving: []) == tiles)
+    }
+
     private func makeTempStore() -> (PresetStore, URL) {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("TesserGridAppTests-\(UUID().uuidString)", isDirectory: true)

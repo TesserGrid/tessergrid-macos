@@ -871,6 +871,16 @@
         }
       }
     },
+    "Keep the current arrangement until a window opens, closes, minimizes, or returns. Then use the current grid, leaving tiles occupied by app rules alone.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantém a disposição atual até que uma janela seja aberta, fechada, minimizada ou restaurada. Depois, usa a grade atual e preserva os blocos ocupados por regras de apps."
+          }
+        }
+      }
+    },
     "Assign App…": {
       "localizations": {
         "pt-BR": {
@@ -938,6 +948,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Automático (⌥ / ⇧)"
+          }
+        }
+      }
+    },
+    "Automatically Tile Windows": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organizar Janelas Automaticamente"
           }
         }
       }
