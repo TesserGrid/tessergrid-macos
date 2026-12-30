@@ -74,6 +74,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     public var overlayOpacity: Double
     /// Whether to automatically realign snapped windows when display resolution, arrangement, or Dock visibility changes.
     public var autoRealignOnDisplayChange: Bool
+    /// Whether to automatically tile standard windows on each affected display when windows open, close, minimize, or return.
     public var automaticTiling: Bool
     /// Opt-in automatic update checks against GitHub Releases (at most once per 24 hours; off by default).
     public var checkForUpdatesAutomatically: Bool

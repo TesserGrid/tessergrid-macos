@@ -1468,19 +1468,22 @@ final class AppModel {
                 spaceID: activeSpaceID(forDisplayID: display.id),
                 keys: Set(windows.map { $0.window.key })
             )
-            if membership.shouldTile(after: automaticMembership[display.id]),
-               !reflow(windows, on: display, spaceID: membership.spaceID) {
-                continue // Retry on the next event if every tile was reserved or a snap failed.
+            if membership.shouldTile(after: automaticMembership[display.id]) {
+                reflow(windows, on: display, spaceID: membership.spaceID)
             }
+            // Always advance the membership baseline so unmovable windows or fully-reserved layouts
+            // cannot trigger repeated reflows on subsequent focus-change notifications.
             automaticMembership[display.id] = membership
         }
     }
 
-    static func availableTiles(_ tiles: [ResolvedTile], reserving frames: [CGRect]) -> [ResolvedTile] {
-        tiles.filter { tile in
-            !frames.contains { frame in
-                let overlap = tile.rect.intersection(frame)
-                return !overlap.isEmpty
+    static func availableTiles(_ tiles: [ResolvedTile], reserving frames: [CGRect], overlapTolerance: CGFloat = 4.0) -> [ResolvedTile] {
+        let standardizedFrames = frames.map(\.standardized)
+        return tiles.filter { tile in
+            let tileRect = tile.rect.standardized
+            return !standardizedFrames.contains { frame in
+                let overlap = tileRect.intersection(frame)
+                return !overlap.isNull && overlap.width > overlapTolerance && overlap.height > overlapTolerance
             }
         }
     }
@@ -1489,7 +1492,7 @@ final class AppModel {
         _ candidates: [(window: ManagedWindow, frame: CGRect)],
         on display: DisplayInfo,
         spaceID: String?
-    ) -> Bool {
+    ) {
         let layout = activeLayout(forDisplayID: display.id)
         var reserved: [CGRect] = []
         var windows: [ManagedWindow] = []
@@ -1501,17 +1504,13 @@ final class AppModel {
                 windows.append(window)
             }
         }
-        guard !windows.isEmpty else { return true }
+        guard !windows.isEmpty else { return }
         let tiles = Self.availableTiles(FrameCalculator.tiles(for: layout, in: display.visibleFrameAX), reserving: reserved)
-        guard !tiles.isEmpty else { return false }
+        guard !tiles.isEmpty else { return }
         dragMonitor?.cancelPendingSettle()
-        var success = true
         for (window, tile) in zip(windows, tiles) {
-            if !windowManager.snap(window, to: tile.snapTarget, in: layout, on: display, spaceID: spaceID) {
-                success = false
-            }
+            _ = windowManager.snap(window, to: tile.snapTarget, in: layout, on: display, spaceID: spaceID)
         }
-        return success
     }
 
     private func syncObservedWindowRules() {

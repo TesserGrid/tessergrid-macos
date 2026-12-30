@@ -45,6 +45,34 @@ struct TesserGridAppTests {
         #expect(AppModel.availableTiles(tiles, reserving: [tiles[0].rect]) == Array(tiles.dropFirst()))
         #expect(AppModel.availableTiles(tiles, reserving: [bounds]).isEmpty)
         #expect(AppModel.availableTiles(tiles, reserving: []) == tiles)
+
+        // Touching edges (cellGap == 0) and 2pt spillover into a neighbor must not reserve the adjacent tile.
+        let flushLayout = GridLayout.uniform(name: "Flush", rows: 1, columns: 2, outerMargin: 0, cellGap: 0)
+        let flushTiles = FrameCalculator.tiles(for: flushLayout, in: bounds)
+        let slightSpillover = CGRect(
+            x: flushTiles[0].rect.minX,
+            y: flushTiles[0].rect.minY,
+            width: flushTiles[0].rect.width + 2,
+            height: flushTiles[0].rect.height
+        )
+        #expect(AppModel.availableTiles(flushTiles, reserving: [flushTiles[0].rect]) == [flushTiles[1]])
+        #expect(AppModel.availableTiles(flushTiles, reserving: [slightSpillover]) == [flushTiles[1]])
+    }
+
+    @Test("AppModel persists automaticTiling toggle and resets it with settings reset")
+    func automaticTilingPersistenceAndReset() {
+        let (store, dir) = makeTempStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let model = AppModel(store: store, enableOnboardingPrompt: false)
+        #expect(!model.automaticTiling)
+
+        model.automaticTiling = true
+        let reloaded = AppModel(store: store, enableOnboardingPrompt: false)
+        #expect(reloaded.automaticTiling)
+
+        reloaded.resetAllSettingsToDefaults()
+        #expect(!reloaded.automaticTiling)
     }
 
     private func makeTempStore() -> (PresetStore, URL) {

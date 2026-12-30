@@ -100,6 +100,10 @@ private func axWindowLifecycleCallback(
 /// snapped-window tracking, undo history, window swapping, auto-tiling, and per-app rule observation.
 @MainActor
 final class WindowManager {
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.tessergrid.app",
+        category: "WindowManager"
+    )
     private static let enhancedUserInterfaceAttribute = "AXEnhancedUserInterface" as CFString
     private static let fullScreenAttribute = "AXFullScreen" as CFString
     /// Short IPC timeout (200ms) so unresponsive/hung apps never freeze the main actor or disable CGEventTap.
@@ -116,11 +120,14 @@ final class WindowManager {
     private var ruleAppliedWindowKeyOrder: [WindowKey] = []
     private var observedRuleBundleIDs: Set<String> = []
     private nonisolated(unsafe) var axObserversByPID: [pid_t: AXObserver] = [:]
+    private var focusFallbackObservedPIDs: Set<pid_t> = []
     private nonisolated(unsafe) var retainedObserverBridge: Unmanaged<WindowRuleObserverBridge>?
     private(set) var lastExternalApplication: NSRunningApplication?
     private nonisolated(unsafe) var appActivationObserver: NSObjectProtocol?
     private nonisolated(unsafe) var appLaunchObserver: NSObjectProtocol?
     private nonisolated(unsafe) var appTerminationObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var appHideObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var appUnhideObserver: NSObjectProtocol?
     var onWindowMembershipChanged: (@MainActor () -> Void)?
     private var automaticTilingExclusions: Set<String>?
     var onExternalAppActivated: (@MainActor () -> Void)?
@@ -176,6 +183,33 @@ final class WindowManager {
                 self.pruneTrackedWindows(forPID: pid)
             }
         }
+
+        appHideObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didHideApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let hidden = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            Task { @MainActor in
+                guard let self, let app = hidden, self.automaticTilingExclusions != nil, self.shouldObserve(app) else { return }
+                self.onWindowMembershipChanged?()
+            }
+        }
+
+        appUnhideObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didUnhideApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let unhidden = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            Task { @MainActor in
+                guard let self, let app = unhidden, self.automaticTilingExclusions != nil, self.shouldObserve(app) else { return }
+                if self.axObserversByPID[app.processIdentifier] == nil {
+                    self.attachAXObserverIfNeeded(for: app)
+                }
+                self.onWindowMembershipChanged?()
+            }
+        }
     }
 
     deinit {
@@ -187,6 +221,12 @@ final class WindowManager {
         }
         if let appTerminationObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(appTerminationObserver)
+        }
+        if let appHideObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(appHideObserver)
+        }
+        if let appUnhideObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(appUnhideObserver)
         }
         for observer in axObserversByPID.values {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
@@ -614,19 +654,22 @@ final class WindowManager {
     private func shouldObserve(_ app: NSRunningApplication) -> Bool {
         guard app.activationPolicy == .regular, !app.isTerminated,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              let bundle = app.bundleIdentifier else { return false }
-        return observedRuleBundleIDs.contains(bundle.lowercased()) || automaticTilingExclusions?.contains(bundle) == false
+              let bundle = app.bundleIdentifier?.lowercased() else { return false }
+        return observedRuleBundleIDs.contains(bundle) || automaticTilingExclusions?.contains(bundle) == false
     }
 
     func updateObservedRuleBundleIDs(_ bundleIDs: Set<String>, automaticExclusions: Set<String>? = nil) {
-        if automaticTilingExclusions != automaticExclusions {
+        let normalizedAutomaticExclusions = automaticExclusions.map {
+            Set($0.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+        }
+        if automaticTilingExclusions != normalizedAutomaticExclusions {
             for pid in Array(axObserversByPID.keys) { detachAXObserver(forPID: pid) }
-            automaticTilingExclusions = automaticExclusions
+            automaticTilingExclusions = normalizedAutomaticExclusions
         }
         let normalized = Set(bundleIDs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
         observedRuleBundleIDs = normalized
 
-        guard AccessibilityPermissions.isTrusted, !normalized.isEmpty || automaticExclusions != nil else {
+        guard AccessibilityPermissions.isTrusted, !normalized.isEmpty || normalizedAutomaticExclusions != nil else {
             for pid in Array(axObserversByPID.keys) {
                 detachAXObserver(forPID: pid)
             }
@@ -647,7 +690,10 @@ final class WindowManager {
 
     func handleAXWindowCreated(element: AXUIElement, pid: pid_t) {
         guard AccessibilityPermissions.isTrusted else { return }
-        if automaticTilingExclusions != nil, let observer = axObserversByPID[pid] {
+        applyShortTimeout(to: element)
+        if automaticTilingExclusions != nil,
+           let observer = axObserversByPID[pid],
+           isStandardWindowSubrole(element) {
             observeWindowLifecycle(element, observer: observer, pid: pid)
         }
         guard !observedRuleBundleIDs.isEmpty else { return }
@@ -656,7 +702,6 @@ final class WindowManager {
               observedRuleBundleIDs.contains(bid) else {
             return
         }
-        applyShortTimeout(to: element)
         // Brief settle delay so newly created windows finish exposing title, role, and frame
         nonisolated(unsafe) let targetElement = element
         Task { @MainActor [weak self] in
@@ -762,8 +807,11 @@ final class WindowManager {
             observeFocusChanges(observer, pid: pid)
         }
         if automaticTilingExclusions != nil {
-            // Include already minimized windows so restoring them also triggers a reflow.
+            // Include already minimized standard windows so restoring them also triggers a reflow,
+            // while skipping popovers/sheets/dialogs that do not support window lifecycle notifications.
             for window in windowElements(of: appElement) {
+                applyShortTimeout(to: window)
+                guard isStandardWindowSubrole(window) else { continue }
                 observeWindowLifecycle(window, observer: observer, pid: pid)
             }
         }
@@ -780,6 +828,10 @@ final class WindowManager {
         return complete
     }
 
+    private func isStandardWindowSubrole(_ window: AXUIElement) -> Bool {
+        stringAttribute(kAXSubroleAttribute as CFString, on: window) == (kAXStandardWindowSubrole as String)
+    }
+
     private func observeWindowLifecycle(_ window: AXUIElement, observer: AXObserver, pid: pid_t) {
         guard let refcon = retainedObserverBridge?.toOpaque() else { return }
         let complete = Self.registerLifecycleNotifications { name in
@@ -789,16 +841,19 @@ final class WindowManager {
     }
 
     private func observeFocusChanges(_ observer: AXObserver, pid: pid_t) {
-        guard let refcon = retainedObserverBridge?.toOpaque() else { return }
+        guard let refcon = retainedObserverBridge?.toOpaque(),
+              focusFallbackObservedPIDs.insert(pid).inserted else { return }
         // Some apps expose only application-level focus changes. Membership comparison ignores simple focus shifts.
         let app = AXUIElementCreateApplication(pid)
+        applyShortTimeout(to: app)
         let fallback = AXObserverAddNotification(observer, app, kAXFocusedWindowChangedNotification as CFString, refcon)
         if fallback != .success && fallback != .notificationAlreadyRegistered {
-            Logger().debug("Window lifecycle observation is incomplete for PID \(pid)")
+            Self.logger.debug("Window lifecycle observation is incomplete for PID \(pid)")
         }
     }
 
     private func detachAXObserver(forPID pid: pid_t) {
+        focusFallbackObservedPIDs.remove(pid)
         guard let observer = axObserversByPID.removeValue(forKey: pid) else { return }
         CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
     }
