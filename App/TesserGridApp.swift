@@ -345,6 +345,9 @@ private struct MenuBarContentView: View {
             Button(menuLabel("Tile All Open Windows", action: .tileAllWindows)) {
                 _ = model.tileAllOpenWindows(showFeedback: true)
             }
+            Button(menuLabel("Tile Windows with Dwindle", action: .tileDwindle)) {
+                _ = model.tileAllOpenWindows(dwindle: true, showFeedback: true)
+            }
             Divider()
             Button(menuLabel("Full Grid", action: .snapFullGrid)) {
                 model.snapFrontWindowFullGrid(showFeedback: true)

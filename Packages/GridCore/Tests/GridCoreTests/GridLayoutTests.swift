@@ -4,6 +4,27 @@ import Testing
 
 @Suite("GridLayout & CellSpan")
 struct GridLayoutTests {
+    @Test("Dwindle preserves spacing, alternates axes, and rejects unusable layouts")
+    func dwindle() throws {
+        let grid = GridLayout.defaultTwoByFour()
+        let bounds = CGRect(x: -1200, y: 40, width: 1200, height: 800)
+        let single = try #require(grid.dwindle(windowCount: 1, in: bounds))
+        let margin = CGFloat(grid.outerMargin)
+        #expect(FrameCalculator.tiles(for: single, in: bounds).first?.rect == bounds.insetBy(dx: margin, dy: margin))
+        let layout = try #require(grid.dwindle(windowCount: 5, in: bounds))
+        let frames = FrameCalculator.tiles(for: layout, in: bounds).map(\.rect)
+        try #require(frames.count == 5)
+        let gap = CGFloat(grid.cellGap)
+        #expect(frames[0].maxX + gap == frames[1].minX)
+        #expect(frames[1].maxY + gap == frames[2].minY)
+        #expect(frames[2].maxX + gap == frames[3].minX)
+        #expect(frames[3].maxY + gap == frames[4].minY)
+        #expect(grid.mosaicRoot == nil)
+        #expect(grid.dwindle(windowCount: 0, in: bounds) == nil)
+        #expect(grid.dwindle(windowCount: 2, in: CGRect(x: 0, y: 0, width: 120, height: 300)) == nil)
+        #expect(grid.dwindle(windowCount: SplitNode.maxAllowedDepth + 2, in: bounds) == nil)
+    }
+
     @Test("Default layout is 2 rows by 4 columns with equal tracks")
     func defaultTwoByFour() {
         let layout = GridLayout.defaultTwoByFour()

@@ -129,6 +129,8 @@ extension ShortcutAction {
             String(localized: "Quick Snap Overlay", comment: "Global shortcut action name")
         case .tileAllWindows:
             String(localized: "Tile All Open Windows", comment: "Global shortcut action name")
+        case .tileDwindle:
+            String(localized: "Tile Windows with Dwindle", comment: "Global shortcut action name")
         case .snapFullGrid:
             String(localized: "Snap to Full Grid", comment: "Global shortcut action name")
         case .undoLastSnap:

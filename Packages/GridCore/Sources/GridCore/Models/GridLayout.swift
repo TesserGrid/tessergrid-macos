@@ -122,6 +122,21 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         )
     }
 
+    /// One-shot layout. Stop before depth sanitization or tiny tiles would lose windows on the next pass.
+    public func dwindle(windowCount: Int, in bounds: CGRect) -> GridLayout? {
+        guard (1...(SplitNode.maxAllowedDepth + 1)).contains(windowCount) else { return nil }
+        var root = SplitNode.leaf(id: UUID())
+        for depth in (0..<(windowCount - 1)).reversed() {
+            root = .split(id: UUID(), axis: depth.isMultiple(of: 2) ? .column : .row,
+                          ratio: 0.5, first: .leaf(id: UUID()), second: root)
+        }
+        let layout = GridLayout.mosaic(name: "Dwindle", root: root, outerMargin: outerMargin, cellGap: cellGap)
+        let tiles = FrameCalculator.tiles(for: layout, in: bounds)
+        // Match the minimum visible window dimensions in WindowManager.
+        guard tiles.allSatisfy({ $0.rect.width >= 80 && $0.rect.height >= 80 }) else { return nil }
+        return layout
+    }
+
     /// Creates a Dynamic Mosaic grid layout backed by a split tree.
     public static func mosaic(
         id: UUID = UUID(),

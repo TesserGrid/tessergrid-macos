@@ -377,7 +377,8 @@ final class WindowManager {
         _ windows: [ManagedWindow],
         in layout: GridLayout,
         on display: DisplayInfo,
-        spaceID: String? = nil
+        spaceID: String? = nil,
+        trackSnappedState: Bool = true
     ) -> Int {
         let tiles = FrameCalculator.tiles(for: layout, in: display.visibleFrameAX)
         guard !tiles.isEmpty, !windows.isEmpty else { return 0 }
@@ -393,7 +394,7 @@ final class WindowManager {
             } else {
                 continue
             }
-            if snap(window, to: target, in: layout, on: display, spaceID: spaceID) {
+            if snap(window, to: target, in: layout, on: display, spaceID: spaceID, trackSnappedState: trackSnappedState) {
                 tiledCount += 1
             }
         }
