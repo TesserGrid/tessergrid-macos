@@ -1303,7 +1303,11 @@ final class AppModel {
         if dwindle && !windows.isEmpty {
             guard let temporary = layout.dwindle(windowCount: windows.count, in: display.visibleFrameAX) else {
                 if showFeedback && state.settings.showVisualFeedback {
-                    overlayController.flashToast(on: display, title: String(localized: "Too many windows for Dwindle"), subtitle: layout.name)
+                    overlayController.flashToast(
+                        on: display,
+                        title: String(localized: "Too Many Windows for Dwindle", comment: "Toast title when Dwindle tiles would be too small or exceed max depth"),
+                        subtitle: ""
+                    )
                 }
                 return 0
             }
@@ -1312,14 +1316,19 @@ final class AppModel {
         // Temporary mosaic IDs have no meaning in the active grid.
         let count = windowManager.tileWindows(windows, in: layout, on: display, spaceID: spaceID, trackSnappedState: !dwindle)
         if showFeedback && state.settings.showVisualFeedback {
+            let subtitle = dwindle ? "Dwindle" : layout.name
             if dwindle && count < windows.count {
-                overlayController.flashToast(on: display, title: String(localized: "Tiled \(count) of \(windows.count) Windows"), subtitle: layout.name)
+                overlayController.flashToast(
+                    on: display,
+                    title: String(localized: "Tiled \(count) of \(windows.count) Windows", comment: "Toast title reporting partial Dwindle tiling results"),
+                    subtitle: subtitle
+                )
                 return count
             }
             let title = count == 0
                 ? String(localized: "No Windows to Tile", comment: "Toast title when no eligible windows exist to tile")
                 : String(localized: "Tiled \(count) Windows", comment: "Toast title reporting how many windows were tiled")
-            overlayController.flashToast(on: display, title: title, subtitle: layout.name)
+            overlayController.flashToast(on: display, title: title, subtitle: subtitle)
         }
         return count
     }

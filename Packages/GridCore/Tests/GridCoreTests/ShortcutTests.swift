@@ -31,6 +31,8 @@ struct ShortcutTests {
             #expect(action.category == .focus)
             #expect(ShortcutBinding.defaults[action] == nil)
         }
+        #expect(ShortcutAction.tileDwindle.category == .quickSnap)
+        #expect(ShortcutBinding.defaults[.tileDwindle] == nil)
     }
 
     @Test("Default shortcuts cover core actions with readable macOS display strings")

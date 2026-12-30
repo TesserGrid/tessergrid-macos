@@ -122,18 +122,30 @@ public struct GridLayout: Codable, Identifiable, Equatable, Hashable, Sendable {
         )
     }
 
-    /// One-shot layout. Stop before depth sanitization or tiny tiles would lose windows on the next pass.
+    /// Builds a one-shot Dwindle mosaic layout alternating splits starting from `bounds`' longer axis.
+    /// Returns `nil` when `windowCount` exceeds `SplitNode.maxAllowedDepth + 1` or any tile would fall below 80 × 80 pt.
     public func dwindle(windowCount: Int, in bounds: CGRect) -> GridLayout? {
         guard (1...(SplitNode.maxAllowedDepth + 1)).contains(windowCount) else { return nil }
+        let rect = bounds.standardized
+        let startWithRow = rect.height > rect.width
         var root = SplitNode.leaf(id: UUID())
         for depth in (0..<(windowCount - 1)).reversed() {
-            root = .split(id: UUID(), axis: depth.isMultiple(of: 2) ? .column : .row,
-                          ratio: 0.5, first: .leaf(id: UUID()), second: root)
+            let axis: TrackAxis = (depth.isMultiple(of: 2) != startWithRow) ? .column : .row
+            root = .split(
+                id: UUID(),
+                axis: axis,
+                ratio: 0.5,
+                first: .leaf(id: UUID()),
+                second: root
+            )
         }
         let layout = GridLayout.mosaic(name: "Dwindle", root: root, outerMargin: outerMargin, cellGap: cellGap)
-        let tiles = FrameCalculator.tiles(for: layout, in: bounds)
+        let tiles = FrameCalculator.tiles(for: layout, in: rect)
         // Match the minimum visible window dimensions in WindowManager.
-        guard tiles.allSatisfy({ $0.rect.width >= 80 && $0.rect.height >= 80 }) else { return nil }
+        guard tiles.count == windowCount,
+              tiles.allSatisfy({ $0.rect.width >= 80 && $0.rect.height >= 80 }) else {
+            return nil
+        }
         return layout
     }
 

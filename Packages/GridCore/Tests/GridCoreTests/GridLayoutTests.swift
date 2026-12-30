@@ -4,13 +4,15 @@ import Testing
 
 @Suite("GridLayout & CellSpan")
 struct GridLayoutTests {
-    @Test("Dwindle preserves spacing, alternates axes, and rejects unusable layouts")
+    @Test("Dwindle preserves spacing, adapts to display orientation, and rejects unusable layouts")
     func dwindle() throws {
         let grid = GridLayout.defaultTwoByFour()
         let bounds = CGRect(x: -1200, y: 40, width: 1200, height: 800)
         let single = try #require(grid.dwindle(windowCount: 1, in: bounds))
         let margin = CGFloat(grid.outerMargin)
         #expect(FrameCalculator.tiles(for: single, in: bounds).first?.rect == bounds.insetBy(dx: margin, dy: margin))
+
+        // Landscape display starts with a vertical (column) split and alternates
         let layout = try #require(grid.dwindle(windowCount: 5, in: bounds))
         let frames = FrameCalculator.tiles(for: layout, in: bounds).map(\.rect)
         try #require(frames.count == 5)
@@ -20,9 +22,26 @@ struct GridLayoutTests {
         #expect(frames[2].maxX + gap == frames[3].minX)
         #expect(frames[3].maxY + gap == frames[4].minY)
         #expect(grid.mosaicRoot == nil)
+
+        // Portrait display starts with a horizontal (row) split and alternates
+        let portraitBounds = CGRect(x: 0, y: 0, width: 1080, height: 1920)
+        let portraitLayout = try #require(grid.dwindle(windowCount: 4, in: portraitBounds))
+        let portraitFrames = FrameCalculator.tiles(for: portraitLayout, in: portraitBounds).map(\.rect)
+        try #require(portraitFrames.count == 4)
+        #expect(portraitFrames[0].maxY + gap == portraitFrames[1].minY)
+        #expect(portraitFrames[1].maxX + gap == portraitFrames[2].minX)
+        #expect(portraitFrames[2].maxY + gap == portraitFrames[3].minY)
+
+        // Exact max window count succeeds when display is large enough, while +1 is rejected
+        let largeBounds = CGRect(x: 0, y: 0, width: 16000, height: 16000)
+        let maxLayout = try #require(grid.dwindle(windowCount: SplitNode.maxAllowedDepth + 1, in: largeBounds))
+        #expect(FrameCalculator.tiles(for: maxLayout, in: largeBounds).count == SplitNode.maxAllowedDepth + 1)
+
+        // Unusable counts and tiny/empty bounds return nil
         #expect(grid.dwindle(windowCount: 0, in: bounds) == nil)
-        #expect(grid.dwindle(windowCount: 2, in: CGRect(x: 0, y: 0, width: 120, height: 300)) == nil)
-        #expect(grid.dwindle(windowCount: SplitNode.maxAllowedDepth + 2, in: bounds) == nil)
+        #expect(grid.dwindle(windowCount: 1, in: .zero) == nil)
+        #expect(grid.dwindle(windowCount: 2, in: CGRect(x: 0, y: 0, width: 160, height: 160)) == nil)
+        #expect(grid.dwindle(windowCount: SplitNode.maxAllowedDepth + 2, in: largeBounds) == nil)
     }
 
     @Test("Default layout is 2 rows by 4 columns with equal tracks")

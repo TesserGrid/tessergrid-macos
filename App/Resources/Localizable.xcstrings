@@ -5946,27 +5946,6 @@
         }
       }
     },
-    "Too many windows for Dwindle": {
-      "comment": "Toast when Dwindle tiles would be too small",
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Janelas demais para o Dwindle"
-          }
-        }
-      }
-    },
-    "Tiled %lld of %lld Windows": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld de %lld janelas organizadas"
-          }
-        }
-      }
-    },
     "Tiled %lld Windows": {
       "comment": "Toast title reporting how many windows were tiled",
       "localizations": {
@@ -6008,6 +5987,17 @@
         }
       }
     },
+    "Tiled %lld of %lld Windows": {
+      "comment": "Toast title reporting partial Dwindle tiling results",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de %lld Janelas Organizadas"
+          }
+        }
+      }
+    },
     "Title Filter:": {
       "localizations": {
         "pt-BR": {
@@ -6025,6 +6015,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alternar Bloqueio do Layout da Grade"
+          }
+        }
+      }
+    },
+    "Too Many Windows for Dwindle": {
+      "comment": "Toast title when Dwindle tiles would be too small or exceed max depth",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Janelas Demais para o Dwindle"
           }
         }
       }
