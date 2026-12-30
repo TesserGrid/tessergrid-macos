@@ -125,8 +125,8 @@ public enum ShortcutAction: String, Codable, CaseIterable, Identifiable, Hashabl
 }
 
 public enum ShortcutCategory: String, CaseIterable, Identifiable, Sendable {
-    case focus = "Focus Window"
     case move = "Move Window"
+    case focus = "Focus Window"
     case expand = "Expand Span"
     case shrink = "Shrink Span"
     case quickSnap = "Quick Snap"

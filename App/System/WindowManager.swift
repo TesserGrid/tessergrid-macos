@@ -10,6 +10,16 @@ struct WindowKey: Hashable, Sendable {
     let elementHash: UInt
 }
 
+/// Outcome of a directional window focus request.
+enum FocusNeighborResult: Equatable, Sendable {
+    /// Keyboard focus moved to a neighbor window.
+    case focused
+    /// No eligible visible neighbor window exists in the requested direction on the display.
+    case noNeighbor
+    /// A neighbor window was found, but macOS or the target app did not accept focus in time.
+    case failed
+}
+
 /// Reference to a macOS window managed through the Accessibility API.
 struct ManagedWindow {
     let element: AXUIElement
@@ -427,27 +437,76 @@ final class WindowManager {
         direction: GridDirection,
         on display: DisplayInfo,
         excludingBundleIDs excluded: Set<String>
-    ) async -> Bool {
-        guard let origin = frame(of: primary) else { return false }
+    ) async -> FocusNeighborResult {
+        guard let origin = frame(of: primary) else { return .noNeighbor }
         let candidates = visibleStandardWindowsWithFrames(on: display, excludingBundleIDs: excluded)
-        guard let index = FrameCalculator.neighborIndex(from: origin, direction: direction, frames: candidates.map { $0.frame }) else {
-            return false
+            .filter { $0.window.key != primary.key }
+        guard let index = FrameCalculator.neighborIndex(
+            from: origin,
+            direction: direction,
+            frames: candidates.map(\.frame)
+        ) else {
+            return .noNeighbor
         }
+
         let target = candidates[index].window
-        guard let app = NSRunningApplication(processIdentifier: target.pid),
-              app.isActive || app.activate() else { return false }
+        guard let app = NSRunningApplication(processIdentifier: target.pid), !app.isTerminated else {
+            return .failed
+        }
+
         let application = AXUIElementCreateApplication(target.pid)
         applyShortTimeout(to: application)
-        // Some apps expose AXFocusedWindow as read-only but support AXMain on the window.
-        if AXUIElementSetAttributeValue(application, kAXFocusedWindowAttribute as CFString, target.element) != .success {
-            AXUIElementSetAttributeValue(target.element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        applyShortTimeout(to: target.element)
+        let targetWindowID = cgWindowID(for: target)
+
+        let raiseTargetWindow = {
+            // Some apps expose AXFocusedWindow as read-only but support AXMain on the window.
+            if AXUIElementSetAttributeValue(application, kAXFocusedWindowAttribute as CFString, target.element) != .success {
+                AXUIElementSetAttributeValue(target.element, kAXMainAttribute as CFString, kCFBooleanTrue)
+            }
+            AXUIElementPerformAction(target.element, kAXRaiseAction as CFString)
         }
-        AXUIElementPerformAction(target.element, kAXRaiseAction as CFString)
-        for attempt in 0...3 {
-            if attempt > 0 { try? await Task.sleep(for: .milliseconds(40)) }
-            guard !Task.isCancelled else { return false }
-            if app.isActive, let focused = elementAttribute(kAXFocusedWindowAttribute as CFString, on: application),
-               CFEqual(focused, target.element) { return true }
+
+        let wasActive = app.isActive
+        raiseTargetWindow()
+        if !wasActive {
+            _ = app.activate()
+            // Assert AXFrontmost as well so background accessory activation works reliably on macOS 14+.
+            AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        }
+
+        var didRaiseAfterActivation = wasActive
+        for attempt in 0...8 {
+            if attempt > 0 {
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard !Task.isCancelled else { return .noNeighbor }
+            let isAppFrontmost = app.isActive
+                || NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid
+            guard isAppFrontmost else { continue }
+            if isWindowFocused(target, on: application, targetWindowID: targetWindowID) {
+                return .focused
+            }
+            // If activating a multi-window app initially brought another window to front, raise the target once settled.
+            if !didRaiseAfterActivation {
+                raiseTargetWindow()
+                didRaiseAfterActivation = true
+            }
+        }
+        return .failed
+    }
+
+    private func isWindowFocused(
+        _ target: ManagedWindow,
+        on application: AXUIElement,
+        targetWindowID: CGWindowID?
+    ) -> Bool {
+        let candidate = elementAttribute(kAXFocusedWindowAttribute as CFString, on: application)
+            ?? elementAttribute(kAXMainWindowAttribute as CFString, on: application)
+        guard let candidate else { return false }
+        if CFEqual(candidate, target.element) { return true }
+        if let targetWindowID, AXWindowIDBridge.windowID(for: candidate) == targetWindowID {
+            return true
         }
         return false
     }

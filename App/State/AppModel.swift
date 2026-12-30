@@ -74,8 +74,7 @@ final class AppModel {
             guard state.settings.isPaused != newValue else { return }
             state.settings.isPaused = newValue
             if newValue {
-                focusSession = UUID()
-                focusTask?.cancel()
+                cancelAllFocusTasks()
                 overlayController.dismissQuickSnapPicker(invokeCancel: false)
             }
             persist()
@@ -1190,35 +1189,71 @@ final class AppModel {
     }
 
     @ObservationIgnored
-    private var focusTask: Task<Void, Never>?
+    private var focusTasks: [UUID: Task<Void, Never>] = [:]
+
+    @ObservationIgnored
+    private var focusTailTask: Task<Void, Never>?
 
     @ObservationIgnored
     private var focusSession = UUID()
 
+    private func cancelAllFocusTasks() {
+        focusSession = UUID()
+        for task in focusTasks.values {
+            task.cancel()
+        }
+        focusTasks.removeAll()
+        focusTailTask = nil
+    }
+
     @discardableResult
     func enqueueFocus(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
-        let previous = focusTask
+        let previous = focusTailTask
         let session = focusSession
+        let taskID = UUID()
         let task = Task { @MainActor [weak self] in
+            defer {
+                if let self {
+                    self.focusTasks.removeValue(forKey: taskID)
+                    if self.focusSession == session, self.focusTasks.isEmpty {
+                        self.focusTailTask = nil
+                    }
+                }
+            }
             await previous?.value
             guard let self, self.focusSession == session, !self.isPaused, !Task.isCancelled else { return }
             await operation()
         }
-        focusTask = task
+        focusTasks[taskID] = task
+        focusTailTask = task
         return task
     }
 
     func focusNeighbor(_ direction: GridDirection) {
-        guard !isPaused else { return }
+        guard !isPaused, ensureAccessibility() else { return }
+        dragMonitor?.cancelPendingSettle()
+        let session = focusSession
         enqueueFocus { [weak self] in
             // Resolve the origin only after the previous activation has settled.
-            guard let self, self.ensureAccessibility(),
+            guard let self, self.focusSession == session, self.hasAccessibilityAccess,
                   let window = self.frontmostWindow(), let display = self.displayForWindow(window) else { return }
-            let success = await self.windowManager.focusNeighbor(
-                of: window, direction: direction, on: display, excludingBundleIDs: self.excludedBundleIDs
+            self.setCachedActiveDisplayID(display.id)
+            let result = await self.windowManager.focusNeighbor(
+                of: window,
+                direction: direction,
+                on: display,
+                excludingBundleIDs: self.excludedBundleIDs
             )
-            if !success, !Task.isCancelled, !self.isPaused, self.state.settings.showVisualFeedback {
-                self.overlayController.flashToast(on: display, title: String(localized: "Unable to Focus Window"), subtitle: "")
+            if result == .failed,
+               !Task.isCancelled,
+               self.focusSession == session,
+               !self.isPaused,
+               self.state.settings.showVisualFeedback {
+                self.overlayController.flashToast(
+                    on: display,
+                    title: String(localized: "Unable to Focus Window", comment: "Toast title when focusing a neighboring window fails"),
+                    subtitle: ""
+                )
             }
         }
     }

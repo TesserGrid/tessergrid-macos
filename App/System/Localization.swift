@@ -40,10 +40,10 @@ extension SweepModifier {
 extension ShortcutCategory {
     var localizedTitle: String {
         switch self {
-        case .focus:
-            String(localized: "Focus Window", comment: "Shortcuts settings section header")
         case .move:
             String(localized: "Move Window", comment: "Shortcuts settings section header")
+        case .focus:
+            String(localized: "Focus Window", comment: "Shortcuts settings section header")
         case .expand:
             String(localized: "Expand Span", comment: "Shortcuts settings section header")
         case .shrink:

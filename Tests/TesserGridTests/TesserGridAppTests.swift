@@ -78,7 +78,7 @@ struct TesserGridAppTests {
         ]
     }
 
-    @Test("Rapid focus commands wait for activation and pause discards queued commands")
+    @Test("Rapid focus commands wait for activation and pause cancels both in-flight and queued commands")
     func focusOrder() async {
         let (store, dir) = makeTempStore()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -91,12 +91,35 @@ struct TesserGridAppTests {
         await model.enqueueFocus { position += 1 }.value
         #expect(position == 2)
 
-        model.enqueueFocus { position += 1 }
-        let last = model.enqueueFocus { position += 1 }
+        // Pause must cancel an already-running in-flight focus task AND discard queued followers.
+        var inFlightStarted = false
+        var inFlightSawCancellation = false
+        let inFlight = model.enqueueFocus {
+            inFlightStarted = true
+            try? await Task.sleep(for: .seconds(5))
+            inFlightSawCancellation = Task.isCancelled
+            if !Task.isCancelled {
+                position += 10
+            }
+        }
+        let queued = model.enqueueFocus { position += 1 }
+
+        // Let the first task begin and suspend in Task.sleep before pausing.
+        for _ in 0..<20 where !inFlightStarted {
+            await Task.yield()
+        }
+        #expect(inFlightStarted)
+
         model.isPaused = true
         model.isPaused = false
-        await last.value
+        await inFlight.value
+        await queued.value
+        #expect(inFlightSawCancellation)
         #expect(position == 2)
+
+        // Subsequent focus commands after resuming still execute normally.
+        await model.enqueueFocus { position += 1 }.value
+        #expect(position == 3)
     }
 
     @Test("AppModel persists drag-to-snap toggle, excluded apps, and deduplicates shortcuts")

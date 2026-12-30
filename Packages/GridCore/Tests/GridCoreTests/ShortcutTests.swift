@@ -4,7 +4,7 @@ import Testing
 
 @Suite("ShortcutBinding & Settings Migration")
 struct ShortcutTests {
-    @Test("Directional focus skips empty space, preserves frontmost ties and leaves shortcuts unbound")
+    @Test("Directional focus skips empty space, tolerates minor edge overlap, preserves frontmost ties and leaves shortcuts unbound")
     func directionalFocus() {
         let origin = CGRect(x: 0, y: 0, width: 100, height: 100)
         let frames = [origin.offsetBy(dx: -110, dy: 0), origin.offsetBy(dx: 110, dy: 0),
@@ -13,10 +13,20 @@ struct ShortcutTests {
             #expect(FrameCalculator.neighborIndex(from: origin, direction: direction, frames: frames + frames) == index)
             #expect(FrameCalculator.neighborIndex(from: origin, direction: direction, frames: [origin]) == nil)
         }
+        // Substantially overlapping background window is deprioritized behind a separate adjacent window
         let overlapping = CGRect(x: 10, y: 0, width: 200, height: 100)
         #expect(FrameCalculator.neighborIndex(from: origin, direction: .right, frames: [overlapping, frames[1]]) == 1)
+        // Touching edge (cellGap == 0) and minor 2pt rounding overlap still beat a distant window
+        let touching = CGRect(x: 100, y: 0, width: 100, height: 100)
+        let minorOverlap = CGRect(x: 98, y: 0, width: 100, height: 100)
         let distant = origin.offsetBy(dx: 220, dy: 0)
+        #expect(FrameCalculator.neighborIndex(from: origin, direction: .right, frames: [distant, touching]) == 1)
+        #expect(FrameCalculator.neighborIndex(from: origin, direction: .right, frames: [distant, minorOverlap]) == 1)
+        // Gaps are bridged cleanly when only a distant window exists
         #expect(FrameCalculator.neighborIndex(from: origin, direction: .right, frames: [frames[0], distant]) == 1)
+        // Focus category follows Move Window so Settings → Shortcuts leads with default shortcuts
+        #expect(ShortcutCategory.allCases.first == .move)
+        #expect(ShortcutCategory.allCases.dropFirst().first == .focus)
         for action in [ShortcutAction.focusLeft, .focusRight, .focusUp, .focusDown] {
             #expect(action.category == .focus)
             #expect(ShortcutBinding.defaults[action] == nil)

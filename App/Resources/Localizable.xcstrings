@@ -2581,16 +2581,6 @@
         }
       }
     },
-    "Unable to Focus Window": {
-      "localizations": {
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Não foi possível focar a janela"
-          }
-        }
-      }
-    },
     "Focus Down": {
       "localizations": {
         "pt-BR": {
@@ -6086,6 +6076,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bento Ultrawide (5 blocos)"
+          }
+        }
+      }
+    },
+    "Unable to Focus Window": {
+      "comment": "Toast title when focusing a neighboring window fails",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível focar a janela"
           }
         }
       }

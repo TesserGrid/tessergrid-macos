@@ -651,23 +651,33 @@ public enum FrameCalculator {
         }
     }
 
+    /// Selects the best neighbor frame index in `direction` from `origin`.
     /// Frames use Accessibility coordinates and front-to-back order to break ties.
+    /// Separates meaningfully overlapping background windows from adjacent/separate windows
+    /// while tolerating minor edge rounding overlaps (<= 4 pt).
     public static func neighborIndex(from origin: CGRect, direction: GridDirection, frames: [CGRect]) -> Int? {
-        frames.indices.filter { index in
-            let frame = frames[index]
+        let originRect = origin.standardized
+        let standardizedFrames = frames.map(\.standardized)
+        return standardizedFrames.indices.filter { index in
+            let frame = standardizedFrames[index]
             switch direction {
-            case .left: return frame.midX < origin.minX + 2
-            case .right: return frame.midX > origin.maxX - 2
-            case .up: return frame.midY < origin.minY + 2
-            case .down: return frame.midY > origin.maxY - 2
+            case .left: return frame.midX < originRect.minX + 2
+            case .right: return frame.midX > originRect.maxX - 2
+            case .up: return frame.midY < originRect.minY + 2
+            case .down: return frame.midY > originRect.maxY - 2
             }
-        }.min {
-            let lhsOverlaps = origin.intersects(frames[$0]) && !origin.intersection(frames[$0]).isEmpty
-            let rhsOverlaps = origin.intersects(frames[$1]) && !origin.intersection(frames[$1]).isEmpty
+        }.min { lhs, rhs in
+            let lhsOverlaps = significantlyOverlaps(originRect, standardizedFrames[lhs])
+            let rhsOverlaps = significantlyOverlaps(originRect, standardizedFrames[rhs])
             if lhsOverlaps != rhsOverlaps { return !lhsOverlaps }
-            return directionalScore(from: origin, to: frames[$0], direction: direction)
-                < directionalScore(from: origin, to: frames[$1], direction: direction)
+            return directionalScore(from: originRect, to: standardizedFrames[lhs], direction: direction)
+                < directionalScore(from: originRect, to: standardizedFrames[rhs], direction: direction)
         }
+    }
+
+    private static func significantlyOverlaps(_ lhs: CGRect, _ rhs: CGRect, tolerance: CGFloat = 4.0) -> Bool {
+        let intersection = lhs.intersection(rhs)
+        return !intersection.isNull && intersection.width > tolerance && intersection.height > tolerance
     }
 
     private static func bestDirectionalTile(
